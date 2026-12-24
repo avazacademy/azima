@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "admin/_ui.html" import field, file, owner_fields %}
+{% from "partials/shop_ledger.html" import money_lines with context %}
 {% block title %}{{ sh.name if sh else "Do'kon qo'shish" }}{% endblock %}
 {% block topleft %}<a href="/admin/dokonlar" class="back" aria-label="Orqaga">{{ icon('back', 20, 2) }}</a><div class="grow b">Do'konlar</div>{% endblock %}
 {% block content %}
@@ -24,9 +25,14 @@
       {{ field('Telefon', 'phone', v('phone'), 'tel') }}
       {{ field('Manzil', 'address', v('address'), wide=true) }}
       <label class="f1 wide">Do'kon haqida<textarea class="in" name="about" rows="2">{{ v('about') }}</textarea></label>
-      {{ field('Platforma komissiyasi (%)', 'commission', commission, 'number', extra='min=0 max=50') }}
       {{ file('Logo', 'logo', sh.logo if sh else '') }}
       <div class="wide a-checks"><label><input type="checkbox" name="cash_on" value="1" {{ 'checked' if not sh or sh.cash_on }}> Naqd qabul qiladi</label><label><input type="checkbox" name="card_on" value="1" {{ 'checked' if not sh or sh.card_on }}> Karta (Click/Payme)</label></div>
+    </div></section>
+    {% set bill = sh.billing if sh else old.get('billing', 'commission') %}
+    <section class="a-card" id="shart"><h2>{{ icon('percent', 20) }} Ishlash sharti</h2><div class="a-form a-terms">
+      <div class="wide a-checks"><label><input type="radio" name="billing" value="commission" {{ 'checked' if bill != 'monthly' }}> Har sotuvdan komissiya</label><label><input type="radio" name="billing" value="monthly" {{ 'checked' if bill == 'monthly' }}> Oylik to'lov</label></div>
+      <div class="wide t-com">{{ field('Komissiya (%)', 'commission', v('commission') if not sh and old else commission, 'number', extra='min=0 max=50', hint="Yetkazilgan har bir buyurtmadan ushlanadi. Foiz o'zgarsa, eski savdolar hisobi o'zgarmaydi.") }}</div>
+      <div class="wide t-mon">{{ field("Oylik to'lov (so'm)", 'monthly_fee', v('monthly_fee'), 'number', ph='Masalan: 300000', extra='min=0 inputmode=numeric', hint=("Keyingi to'lov: " ~ sh.monthly_next.strftime('%d.%m.%Y') ~ ". Yangi summa shu kundan ishlaydi.") if sh and sh.billing == 'monthly' and sh.monthly_next else "Birinchi to'lov saqlagan kuningiz yoziladi, keyin har oy avtomatik.") }}</div>
     </div></section>
     <div class="a-sticky"><button class="btn bp lg">{{ icon('check', 18, 2.4) }} {{ 'Saqlash' if sh else "Do'konni qo'shish" }}</button></div>
   </form>
@@ -37,8 +43,9 @@
       <form class="body" method="post" enctype="multipart/form-data" action="/admin/dokonlar/{{ sh.id }}/mahsulot/{{ p.id }}">{{ product_fields(p) }}<div class="row mt12"><button class="btn bp">Saqlash</button><button class="btn bg err" formnovalidate formaction="/admin/dokonlar/{{ sh.id }}/mahsulot/{{ p.id }}/ochir" onclick="return confirm('Mahsulot o\'chirilsinmi?')">O'chirish</button></div></form></details>{% endfor %}</section>{% endif %}
 </div><div class="a-col">
   {% if sh %}<section class="a-card"><h2>{{ icon('wallet', 20) }} Hisob-kitob</h2>
-    {% for t, x in [('Yetkazilgan buyurtmalar', mo.n), ('Savdo', money(mo.gross) ~ " so'm"), ('Karta orqali', money(mo.card) ~ " so'm"), ('Naqd', money(mo.cash) ~ " so'm"), ('Komissiya (' ~ sh.commission ~ '%)', money(mo.commission) ~ " so'm")] %}<div class="a-line"><span class="grow">{{ t }}</span><b>{{ x }}</b></div>{% endfor %}
-    <div class="a-pay {{ 'done' if mo.balance >= 0 else 'due' }} mt12"><span>{{ "Do'konga o'tkazish kerak" if mo.balance >= 0 else "Do'kon platformaga to'lashi kerak" }}</span><b class="sum">{{ money(mo.balance|abs) }} so'm</b><small>Barcha vaqt uchun. O'tkazilgan pullar hisobga olinmagan.</small></div></section>
+    {{ money_lines(mo, 'a-line') }}
+    <div class="a-pay {{ 'due' if mo.balance < 0 else 'done' }} mt12"><span>{{ "Do'kon platformaga to'lashi kerak" if mo.balance < 0 else ("Do'konga berish kerak" if mo.balance else "Hisob teng, qarz yo'q") }}</span><b class="sum">{{ money(mo.balance|abs) }} so'm</b><small>Barcha vaqt bo'yicha.</small></div>
+    <a class="btn bs full mt12" href="/admin/dokonlar/{{ sh.id }}/hisob">Batafsil hisob va to'lov yozish</a></section>
   <section class="a-card stack s10"><h2 style="margin:0">{{ icon('shield', 20) }} Holat</h2><form method="post" action="/admin/dokonlar/{{ sh.id }}/holat"><button class="btn {{ 'bg' if sh.status == 'active' else 'bok' }} full">{{ "Do'konni yopish" if sh.status == 'active' else "Do'konni ochish" }}</button></form><a class="btn bg full" href="/admin/yozishmalar?u={{ sh.owner_id }}">Egasiga yozish</a></section>
   {% else %}<section class="a-card"><h2>{{ icon('list', 20) }} Qanday ishlaydi</h2><div class="stack s10 small"><div><b>1.</b> Do'kon egasiga login va parol berasiz.</div><div><b>2.</b> Mahsulotni siz ham, do'kon egasi ham qo'sha oladi.</div><div><b>3.</b> Karta puli platformaga, naqd pul do'konga tushadi. Hisob-kitob avtomatik ko'rinadi.</div></div></section>{% endif %}
 </div></div>

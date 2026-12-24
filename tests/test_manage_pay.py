@@ -158,9 +158,80 @@ for a in ("qabul", "yolga", "yetkazildi"):
     post(seller, f"/sotuvchi/buyurtma/{o.id}/{a}")
 ok(payme("CancelTransaction", id="tx3", reason=5)["error"]["code"] == -31007, "yetkazilganini qaytarib bo'lmaydi")
 with SessionLocal() as s:
-    mo = sv.shop_money(s.scalars(select(m.Order).where(m.Order.status == "delivered")).all(), 15)
+    mo = sv.shop_report(s, s.get(m.Shop, sh.id))
 ok(mo["n_cash"] == 1 and mo["n_card"] == 1 and mo["gross"] == 360000 and mo["commission"] == 54000 and mo["balance"] == 126000,
    "hisob-kitob: karta, naqd, komissiya")
+
+print("4a. Do'kon hisobi: komissiya, oylik, daftar")
+
+
+def rep(oy="hammasi"):
+    with SessionLocal() as s:
+        per = sv.month_period(oy)
+        return sv.shop_report(s, s.get(m.Shop, sh.id), per["start"], per["end"])
+
+
+ok(rep("")["gross"] == 360000 and rep("2026-01")["gross"] == 0 and rep("xato")["n"] == 2, "savdo oy bo'yicha ajraladi")
+base = dict(name="Atir Olami", kind="Parfyumeriya", cash_on="1", card_on="1")
+H, T = f"/admin/dokonlar/{sh.id}/hisob", f"/admin/dokonlar/{sh.id}/tahrir"
+post(admin, T, **base, billing="commission", commission="40")
+ok(get(m.Shop).commission == 40 and rep()["commission"] == 54000, "foiz o'zgarsa eski savdo komissiyasi o'zgarmaydi")
+for d in (dict(kind="payout", amount="0", method="naqd"), dict(kind="x", amount="5", method="naqd"), dict(kind="payout", amount="-5", method="karta"),
+          dict(kind="payout", amount="5", method="x")):
+    post(admin, H, **d)
+ok(get(m.ShopEntry) is None, "xato yozuv daftarga tushmaydi")
+for _ in range(2):
+    post(admin, H, kind="payout", amount="100000", method="karta", note="dekabr")
+ok(rep()["payout"] == 100000 and rep()["balance"] == 26000, "do'konga berilgan pul bir marta yoziladi")
+post(admin, H, kind="payout", amount="26000", method="naqd")
+ok(rep()["balance"] == 0 and "Hisob teng" in seller.get("/sotuvchi/hisob").text, "to'liq berilgach qarz qolmaydi")
+post(admin, f"{H}/{get(m.ShopEntry).id}/bekor")
+ok(rep()["balance"] == 26000 and get(m.ShopEntry).void, "bekor qilingan yozuv qoldiqqa kirmaydi, tarixda qoladi")
+post(seller, H, kind="payout", amount="999", method="naqd")
+ok(rep()["balance"] == 26000, "do'kon egasi daftarga yoza olmaydi")
+post(admin, T, **base, billing="monthly", monthly_fee="")
+ok(get(m.Shop).billing == "commission", "oylik summasiz saqlanmaydi")
+post(admin, T, **base, billing="monthly", monthly_fee="300 000")
+ok(rep()["monthly"] == 300000 and rep()["balance"] == -274000 and get(m.Shop).monthly_next == sv.next_month(date.today()),
+   "oylikka o'tganda birinchi to'lov yoziladi")
+admin.get(H), seller.get("/sotuvchi/hisob")
+post(admin, T, **base, billing="commission", commission="15")
+post(admin, T, **base, billing="monthly", monthly_fee="300000")
+ok(rep()["monthly"] == 300000, "bir oy ikki marta yozilmaydi")
+order("naqd")
+for a in ("qabul", "yolga", "yetkazildi"):
+    post(seller, f"/sotuvchi/buyurtma/{get(m.Order).id}/{a}")
+ok(get(m.Order).fee == 0 and rep()["commission"] == 54000 and rep()["n_cash"] == 2, "oylik do'kondan komissiya olinmaydi")
+ok("274 000" in seller.get("/sotuvchi/hisob").text and "300 000" in seller.get("/sotuvchi/profil").text and "274 000" in admin.get("/admin/dokonlar").text,
+   "qarz do'kon egasi va adminga ko'rinadi")
+post(seller, "/sotuvchi/hisob/tolash", method="click")
+p = get(m.Payment)
+ok(p.purpose == "shop_fee" and p.amount == 274000, "qarz uchun to'lov ochiladi")
+click(p.id, "274000", 0, trans="901")
+click(p.id, "274000", 1, trans="901", prepare=str(p.id))
+click(p.id, "274000", 1, trans="901", prepare=str(p.id))
+ok(rep()["income"] == 274000 and rep()["balance"] == 0, "onlayn to'lov daftarga bir marta tushadi")
+post(admin, f"{H}/{get(m.ShopEntry).id}/bekor")
+ok(not get(m.ShopEntry).void, "onlayn to'lov yozuvi bekor qilinmaydi")
+ok(post(seller, "/sotuvchi/hisob/tolash", method="click") == "/sotuvchi/hisob", "qarz bo'lmasa to'lov ochilmaydi")
+nxt = get(m.Shop).monthly_next
+with SessionLocal() as s:
+    ok(sv.charge_monthly(s, today=nxt - timedelta(days=1)) == 0 and sv.charge_monthly(s, today=sv.next_month(nxt)) == 2
+       and sv.charge_monthly(s, today=sv.next_month(nxt)) == 0, "har oy bir marta yoziladi")
+    s.get(m.Shop, sh.id).status = "blocked"
+    s.commit()
+    ok(sv.charge_monthly(s, today=date(2030, 1, 1)) == 0, "yopilgan do'konga oylik yozilmaydi")
+    s.get(m.Shop, sh.id).status = "active"
+    s.get(m.Order, get(m.Order).id).fee = None
+    s.commit()
+    sv.fill_old_fees(s)
+ok(get(m.Order).fee is not None, "eski buyurtma komissiyasi to'ldiriladi")
+ok(sv.next_month(date(2026, 12, 24)) == date(2027, 1, 24) and sv.next_month(date(2026, 1, 31)) == date(2026, 3, 1)
+   and sv.next_month(date(2026, 11, 30)) == date(2027, 1, 1) and sv.next_month(date(2026, 12, 31)) == date(2027, 2, 1), "oy hisobi")
+for u in (H, H + "?oy=hammasi", H + "?oy=2026-11", H + "?oy=9999-99", "/admin/dokonlar?oy=hammasi", "/admin/tolovlar"):
+    ok(admin.get(u).status_code == 200, u)
+ok(seller.get("/sotuvchi/hisob?oy=hammasi").status_code == 200 and seller.get(H, follow_redirects=False).status_code == 303, "begona hisob yopiq")
+post(admin, T, **base, billing="commission", commission="15")
 
 print("5. To'lanmagan buyurtma, usullar, o'chirish")
 order("click")

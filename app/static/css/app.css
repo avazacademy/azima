@@ -585,3 +585,7 @@ input,select,textarea,button{max-width:100%}
 .tg-bar button{min-height:40px;border:0;border-radius:99px;font:inherit;font-weight:600;cursor:pointer}
 .tg-bar .y{padding:0 18px;background:#7a1638;color:#fff}
 .tg-bar .n{width:40px;background:none;color:inherit}
+
+.per-nav{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+.per-nav b{padding:0 6px;font-size:15px}
+.per-nav a{display:inline-flex;align-items:center;justify-content:center;min-width:40px;height:40px;padding:0 14px;border-radius:99px;background:#fff;border:1px solid rgba(80,20,50,.16);font-size:14px;font-weight:600;text-decoration:none}

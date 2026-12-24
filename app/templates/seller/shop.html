@@ -1,8 +1,12 @@
 {% extends "base.html" %}
+{% from "partials/shop_ledger.html" import money_lines with context %}
 {% block title %}Do'kon profili{% endblock %}
 {% block content %}
 <div class="s-head">{{ icon('building', 38, 1.6) }}<div><h1>Do'kon profili</h1><p>Mijozlar ko'radigan ma'lumotlar va to'lov usullari</p></div></div>
 {% if shop.status != 'active' %}<div class="s-low">{{ icon('alert', 20) }}<span><b>Do'kon yopilgan.</b> Mahsulotlaringiz mijozlarga ko'rinmaydi. Admin bilan bog'laning.</span></div>{% endif %}
+<section class="s-table pad s-led"><h2>Hisob: {{ per.label }}<a href="/sotuvchi/hisob">Batafsil</a></h2>
+  <div class="s-line"><span class="grow">Ishlash sharti</span><b>{{ terms }}</b></div>{{ money_lines(mo, 's-line') }}
+  <div class="s-line"><span class="grow">{{ "Siz platformaga to'laysiz" if mo.balance < 0 else 'Platforma sizga beradi' }}<small>Barcha vaqt bo'yicha</small></span><b>{{ money(mo.balance|abs) }} so'm</b></div></section>
 <form method="post" enctype="multipart/form-data" class="s-form">
   <label class="wide"><span>Do'kon nomi <i>*</i></span><input name="name" required maxlength="100" value="{{ shop.name }}"></label>
   <label>Turi<select name="kind">{% for k in kinds %}<option {{ 'selected' if k == shop.kind }}>{{ k }}</option>{% endfor %}</select></label>

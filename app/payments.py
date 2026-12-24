@@ -92,6 +92,11 @@ def apply_paid(db: Session, p: m.Payment):
             sv.notify(db, order.seller_id, f"Yangi buyurtma #{order.id} to'landi")
     elif p.purpose == "question":
         db.add(m.ChatMessage(client_id=user.id, from_client=True, text=p.meta, paid_extra=True))
+    elif p.purpose == "shop_fee":
+        shop = db.get(m.Shop, p.ref_id)
+        if shop:
+            db.add(m.ShopEntry(shop_id=shop.id, kind="income", amount=p.amount, method=p.provider, note="Onlayn to'lov", payment_id=p.id))
+            sv.notify_admins(db, f"«{shop.name}» do'koni {sv.money(p.amount)} so'm to'ladi", user)
     elif p.purpose == "deposit":
         b = db.get(m.Booking, p.ref_id)
         if b:

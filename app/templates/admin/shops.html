@@ -1,13 +1,25 @@
 {% extends "base.html" %}
+{% from "partials/shop_ledger.html" import period_nav with context %}
 {% block title %}Do'konlar{% endblock %}
 {% block content %}
 <div class="a-hero"><div><h1>Do'konlar</h1><p>Kosmetika, parfyumeriya va boshqa do'konlar</p></div><div class="acts"><a class="btn bp" href="/admin/dokonlar/yangi">{{ icon('plus', 18, 2.4) }} Do'kon qo'shish</a></div></div>
+{% macro kpi(cls, ic, label, value, note) %}<div class="a-kpi {{ cls }}"><i>{{ icon(ic, 22) }}</i><span><small>{{ label }}</small><b>{{ value }}</b><em>{{ note }}</em></span></div>{% endmacro %}
+{{ period_nav(per, ('&tur=' ~ tur|urlencode if tur else '') ~ ('&q=' ~ q|urlencode if q else '')) }}
+<div class="a-kpis">
+  {{ kpi('', 'bag', 'Savdo', mln(sums.gross), sums.n ~ ' ta buyurtma') }}
+  {{ kpi('green', 'coins', 'Naqd', mln(sums.cash), sums.n_cash ~ " ta, do'konlarda") }}
+  {{ kpi('blue', 'card', 'Karta', mln(sums.card), sums.n_card ~ ' ta, platformada') }}
+  {{ kpi('gold', 'percent', 'Platforma daromadi', mln(sums.platform), 'komissiya ' ~ mln(sums.commission) ~ ', oylik ' ~ mln(sums.monthly)) }}
+</div>
+{% if sums.owe or sums.debt %}<div class="a-card a-owe"><span>Do'konlarga berish kerak: <b>{{ money(sums.owe) }} so'm</b></span><span>Do'konlar qarzi: <b>{{ money(sums.debt) }} so'm</b></span></div>{% endif %}
 <div class="a-bar"><nav class="a-tabs"><a href="?" class="{{ 'on' if not tur }}">Hammasi<em>{{ total }}</em></a>{% for k in kinds %}<a href="?tur={{ k|urlencode }}" class="{{ 'on' if tur == k }}">{{ k }}</a>{% endfor %}</nav>
   <form class="search">{{ icon('search', 18, 2) }}{% if tur %}<input type="hidden" name="tur" value="{{ tur }}">{% endif %}<input name="q" value="{{ q }}" aria-label="Qidirish" placeholder="Do'kon yoki egasi"></form></div>
 {% if rows %}<div class="a-grid">{% for r in rows %}{% set sh = r.sh %}
   <article class="a-item"><div class="in-b" style="padding-top:16px"><div class="row"><span class="a-logo">{% if sh.logo %}<img src="{{ sh.logo }}" alt="">{% else %}{{ icon('bag', 24) }}{% endif %}</span><div class="grow"><h3><a href="/admin/dokonlar/{{ sh.id }}">{{ sh.name }}</a></h3><span class="small muted">{{ sh.kind }}</span></div><span class="chip {{ 'c-ok' if sh.status == 'active' else 'c-err' }}">{{ 'Faol' if sh.status == 'active' else 'Yopilgan' }}</span></div>
     <div class="a-meta"><span>{{ icon('user', 14) }} {{ sh.owner.full_name }}</span><span>{{ pretty_phone(sh.owner.phone) }}</span></div>
-    <div class="a-facts"><div>Mahsulot<b>{{ r.products }}</b></div><div>Savdo (oy)<b>{{ mln(r.mo.gross) }}</b></div><div>Komissiya<b>{{ mln(r.mo.commission) }}</b></div></div>
-    <div class="acts"><a class="btn bs sm" href="/admin/dokonlar/{{ sh.id }}">{{ icon('edit', 15) }} Boshqarish</a><a class="btn bg sm" href="/admin/dokonlar/{{ sh.id }}#mahsulotlar">Mahsulotlar</a></div></div></article>{% endfor %}</div>
+    <div class="a-facts"><div>Savdo<b>{{ mln(r.mo.gross) }}</b></div><div>Naqd<b>{{ mln(r.mo.cash) }}</b></div><div>Karta<b>{{ mln(r.mo.card) }}</b></div></div>
+    <div class="a-line"><span class="grow small">{{ r.terms }}</span><b>{{ mln(r.mo.platform) }} so'm</b></div>
+    <div class="a-line"><span class="grow small">{{ "Do'kon qarzi" if r.mo.balance < 0 else "Do'konga berish kerak" }}</span><b>{{ money(r.mo.balance|abs) }} so'm</b></div>
+    <div class="acts"><a class="btn bs sm" href="/admin/dokonlar/{{ sh.id }}">{{ icon('edit', 15) }} Boshqarish</a><a class="btn bg sm" href="/admin/dokonlar/{{ sh.id }}/hisob">Hisob</a><a class="btn bg sm" href="/admin/dokonlar/{{ sh.id }}#mahsulotlar">Tovar: {{ r.products }}</a></div></div></article>{% endfor %}</div>
 {% else %}<div class="a-card a-empty">{{ icon('bag', 40, 1.5) }}<h3>Do'kon yo'q</h3>Kosmetika yoki parfyumeriya do'konini qo'shing.<br><a class="btn bp" href="/admin/dokonlar/yangi">Do'kon qo'shish</a></div>{% endif %}
 {% endblock %}

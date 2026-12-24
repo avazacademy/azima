@@ -147,10 +147,12 @@ def send_reminders(db, now: datetime) -> int:
 
 
 def _reminder_loop():
+    from . import services
     while True:
         try:
             with SessionLocal() as db:
                 send_reminders(db, datetime.now())
+                services.charge_monthly(db)
         except Exception:
             log.exception("Eslatmalarda xato")
         time.sleep(120)

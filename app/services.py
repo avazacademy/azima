@@ -525,15 +525,124 @@ def order_sales(o: m.Order) -> int:
     return o.total - o.delivery_fee + o.bonus_used
 
 
-def shop_money(orders, commission_pct: int) -> dict:
-    """Yetkazilgan buyurtmalar bo'yicha hisob-kitob. Karta puli platformada, naqd pul do'konda turadi."""
+def close_order(o: m.Order):
+    """Yetkazilganda komissiya qotadi: keyin shart o'zgarsa ham eski savdo hisobi o'zgarmaydi."""
+    shop = o.seller.shop
+    pct = shop.commission if shop and shop.billing != "monthly" else 0
+    o.fee, o.done_at = round(order_sales(o) * pct / 100), datetime.now()
+
+
+def fill_old_fees(db: Session):
+    """Komissiya qotirilmagan eski yetkazilgan buyurtmalar."""
+    for o in db.scalars(select(m.Order).where(m.Order.status == "delivered", m.Order.fee.is_(None))).all():
+        pct = o.seller.shop.commission if o.seller.shop else SELLER_COMMISSION
+        o.fee, o.done_at = round(order_sales(o) * pct / 100), o.done_at or o.created_at
+    db.commit()
+
+
+def shop_terms(shop: m.Shop) -> str:
+    return f"Oyiga {money(shop.monthly_fee)} so'm" if shop.billing == "monthly" else f"Savdodan {shop.commission}% komissiya"
+
+
+def terms_problem(f) -> str:
+    if f.get("billing") == "monthly" and to_int(f.get("monthly_fee")) <= 0:
+        return "Oylik to'lov summasini kiriting"
+    return ""
+
+
+def set_terms(db: Session, shop: m.Shop, f):
+    """Komissiya yoki oylik. Oylikka o'tganda birinchi to'lov shu kuni yoziladi, to'langan oy ikkinchi marta yozilmaydi."""
+    shop.commission = to_int(f.get("commission"), shop.commission, 0, 50)
+    shop.monthly_fee = to_int(f.get("monthly_fee"), shop.monthly_fee, 0, 1_000_000_000)
+    if f.get("billing") in ("commission", "monthly"):
+        if f.get("billing") == "monthly" and shop.billing != "monthly":
+            shop.monthly_next = max(shop.monthly_next or date.today(), date.today())
+        shop.billing = f.get("billing")
+    db.flush()
+    charge_monthly(db, shop)
+
+
+def next_month(d: date) -> date:
+    """Keyingi oyning shu kuni; 29-31-sanalar uchun undan keyingi oyning 1-kuni."""
+    y, mon = d.year + d.month // 12, d.month % 12 + 1
+    return date(y, mon, d.day) if d.day <= 28 else date(y + mon // 12, mon % 12 + 1, 1)
+
+
+def charge_monthly(db: Session, shop: m.Shop | None = None, today: date | None = None) -> int:
+    """Muddati kelgan oylik to'lovlarni daftarga yozadi. Yopilgan do'konga yozilmaydi."""
+    from sqlalchemy import update
+    today, n = today or date.today(), 0
+    q = select(m.Shop).where(m.Shop.billing == "monthly", m.Shop.status == "active", m.Shop.monthly_fee > 0,
+                             m.Shop.monthly_next <= today)
+    for sh in db.scalars(q.where(m.Shop.id == shop.id) if shop else q).all():
+        while sh.monthly_next <= today:
+            start, end = sh.monthly_next, next_month(sh.monthly_next)
+            # sana bazada shartli suriladi: bir oy ikki marta yozilmaydi
+            mine = db.execute(update(m.Shop).where(m.Shop.id == sh.id, m.Shop.monthly_next == start).values(monthly_next=end)
+                              .execution_options(synchronize_session=False)).rowcount == 1
+            db.refresh(sh, ["monthly_next"])
+            if not mine:
+                break
+            period = f"{start:%d.%m.%Y} – {end - timedelta(days=1):%d.%m.%Y}"
+            db.add(m.ShopEntry(shop_id=sh.id, kind="monthly", amount=sh.monthly_fee, note=period,
+                               created_at=datetime.combine(start, time.min)))
+            notify(db, sh.owner_id, f"Oylik to'lov yozildi: {money(sh.monthly_fee)} so'm ({period})")
+            n += 1
+    db.commit()
+    return n
+
+
+def shop_money(orders) -> dict:
+    """Yetkazilgan buyurtmalar: qancha savdo, qanchasi karta, qanchasi naqd, komissiya."""
     card, cash = [o for o in orders if o.method != "naqd"], [o for o in orders if o.method == "naqd"]
-    gross = sum(map(order_sales, orders))
-    fee = round(gross * commission_pct / 100)
-    # platforma do'konga: karta tushumi + bonus bilan yopilgan qism; do'kon platformaga: komissiya
-    balance = sum(o.total + o.bonus_used for o in card) + sum(o.bonus_used for o in cash) - fee
-    return dict(n=len(orders), gross=gross, card=sum(o.total for o in card), cash=sum(o.total for o in cash),
-                n_card=len(card), n_cash=len(cash), commission=fee, balance=balance, net=gross - fee)
+    return dict(n=len(orders), gross=sum(map(order_sales, orders)), card=sum(o.total for o in card), cash=sum(o.total for o in cash),
+                n_card=len(card), n_cash=len(cash), commission=sum(o.fee or 0 for o in orders),
+                bonus=sum(o.bonus_used for o in orders), delivery=sum(o.delivery_fee for o in orders))
+
+
+def shop_balance(db: Session, shop: m.Shop) -> int:
+    """Barcha vaqt uchun qoldiq. Musbat: platforma do'konga beradi, manfiy: do'kon platformaga to'laydi.
+    Karta puli platformada, naqd pul do'konda turadi; bonus bilan yopilgan qismini platforma qoplaydi."""
+    from sqlalchemy import case
+    sold = db.scalar(select(func.sum(case((m.Order.method != "naqd", m.Order.total), else_=0) + m.Order.bonus_used
+                                     - func.coalesce(m.Order.fee, 0)))
+                     .where(m.Order.seller_id == shop.owner_id, m.Order.status == "delivered")) or 0
+    moved = db.scalar(select(func.sum(case((m.ShopEntry.kind == "income", m.ShopEntry.amount), else_=-m.ShopEntry.amount)))
+                      .where(m.ShopEntry.shop_id == shop.id, m.ShopEntry.void == False)) or 0  # noqa: E712
+    return sold + moved
+
+
+def shop_report(db: Session, shop: m.Shop, start: datetime | None = None, end: datetime | None = None) -> dict:
+    """Tanlangan davr savdosi va daftari; qoldiq har doim barcha vaqt uchun."""
+    oq = select(m.Order).where(m.Order.seller_id == shop.owner_id, m.Order.status == "delivered")
+    eq = select(m.ShopEntry).where(m.ShopEntry.shop_id == shop.id)
+    if start:
+        oq = oq.where(m.Order.done_at >= start, m.Order.done_at < end)
+        eq = eq.where(m.ShopEntry.created_at >= start, m.ShopEntry.created_at < end)
+    orders = db.scalars(oq.order_by(m.Order.done_at.desc(), m.Order.id.desc())).all()
+    entries = db.scalars(eq.order_by(m.ShopEntry.created_at.desc(), m.ShopEntry.id.desc())).all()
+    total = lambda kind: sum(e.amount for e in entries if e.kind == kind and not e.void)
+    mo = shop_money(orders)
+    mo.update(orders=orders, entries=entries, monthly=total("monthly"), payout=total("payout"), income=total("income"),
+              balance=shop_balance(db, shop))
+    mo["platform"] = mo["commission"] + mo["monthly"]
+    return mo
+
+
+def month_period(key: str) -> dict:
+    """?oy=2026-12 yoki ?oy=hammasi. Noto'g'ri qiymat: shu oy."""
+    if key == "hammasi":
+        return dict(key=key, label="Barcha vaqt", start=None, end=None, prev=None, next=None)
+    now = date.today().replace(day=1)
+    try:
+        cur = datetime.strptime(key, "%Y-%m").date()
+        cur = cur if date(2000, 1, 1) <= cur <= now else now
+    except ValueError:
+        cur = now
+    after = next_month(cur)
+    return dict(key=f"{cur:%Y-%m}", label=f"{MONTHS[cur.month - 1].capitalize()} {cur.year}",
+                start=datetime.combine(cur, time.min), end=datetime.combine(after, time.min),
+                prev=f"{cur - timedelta(days=1):%Y-%m}", next=f"{after:%Y-%m}" if after <= now else None)
 
 
 # ---------- bonus ----------

@@ -1,0 +1,12 @@
+{# Do'kon hisobi: admin va do'kon egasi uchun umumiy matnlar #}
+{% set KIND = {'monthly': "Oylik to'lov yozildi", 'payout': "Platforma do'konga berdi", 'income': "Do'kon platformaga to'ladi"} %}
+{% set HOW = {'naqd': 'Naqd', 'karta': "Karta / o'tkazma", 'click': 'Click', 'payme': 'Payme'} %}
+{% macro money_lines(mo, cls) %}{% for t, x in [
+    ("Savdo (" ~ mo.n ~ " ta buyurtma)", mo.gross),
+    ("Naqd: do'kon oldi (" ~ mo.n_cash ~ " ta)", mo.cash),
+    ("Karta: platformaga tushdi (" ~ mo.n_card ~ " ta)", mo.card),
+    ("Shundan yetkazib berish haqi", mo.delivery),
+    ("Bonus bilan yopilgan (platforma qoplaydi)", mo.bonus),
+    ("Komissiya", mo.commission), ("Oylik to'lov", mo.monthly),
+    ("Platforma do'konga berdi", mo.payout), ("Do'kon platformaga to'ladi", mo.income)] %}{% if x or loop.index < 4 %}<div class="{{ cls }}"><span class="grow">{{ t }}</span><b>{{ money(x) }} so'm</b></div>{% endif %}{% endfor %}{% endmacro %}
+{% macro period_nav(per, extra='') %}<nav class="per-nav" aria-label="Davr">{% if per.prev %}<a href="?oy={{ per.prev }}{{ extra }}" aria-label="Oldingi oy">‹</a>{% endif %}<b>{{ per.label }}</b>{% if per.next %}<a href="?oy={{ per.next }}{{ extra }}" aria-label="Keyingi oy">›</a>{% endif %}{% if per.key == 'hammasi' %}<a href="?oy={{ extra }}">Shu oy</a>{% else %}<a href="?oy=hammasi{{ extra }}">Barcha vaqt</a>{% endif %}</nav>{% endmacro %}

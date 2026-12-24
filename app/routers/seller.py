@@ -74,6 +74,7 @@ def order_action(oid: int, action: str, request: Request, db: Session = Depends(
         sv.notify_admins(db, f"Buyurtma #{o.id} bekor bo'ldi: mijozga {sv.money(o.total)} so'm qaytarish kerak", o.client)
     if new == "delivered":
         o.paid = True
+        sv.close_order(o)
         plan = sv.user_plan(db, o.client)
         pct = 7 if sv.has_premium(plan) else sv.BONUS_PCT
         sv.add_bonus(db, o.client, round((o.total - o.delivery_fee) * pct / 100), f"Buyurtma #{o.id}")
@@ -199,7 +200,10 @@ def customers(request: Request, q: str = "", db: Session = Depends(get_db), user
 def shop_profile(request: Request, db: Session = Depends(get_db), user=Depends(S)):
     shop = sv.ensure_shop(db, user)
     db.commit()
-    return render(request, "seller/shop.html", db, user, "dokonim", shop=shop, kinds=sv.SHOP_KINDS,
+    per = sv.month_period("")
+    sv.charge_monthly(db, shop)
+    return render(request, "seller/shop.html", db, user, "dokonim", shop=shop, per=per, terms=sv.shop_terms(shop),
+                  mo=sv.shop_report(db, shop, per["start"], per["end"]), kinds=sv.SHOP_KINDS,
                   new_count=new_orders(db, user))
 
 
@@ -217,13 +221,22 @@ async def shop_save(request: Request, db: Session = Depends(get_db), user=Depend
 
 
 @router.get("/hisob")
-def account(request: Request, db: Session = Depends(get_db), user=Depends(S)):
-    start = datetime.combine(date.today().replace(day=1), datetime.min.time())
-    delivered = db.scalars(select(m.Order).where(m.Order.seller_id == user.id, m.Order.status == "delivered",
-                                                 m.Order.created_at >= start)).all()
+def account(request: Request, oy: str = "", db: Session = Depends(get_db), user=Depends(S)):
+    shop, per = sv.ensure_shop(db, user), sv.month_period(oy)
+    db.commit()
+    sv.charge_monthly(db, shop)
+    return render(request, "seller/account.html", db, user, "hisob", shop=shop, per=per, terms=sv.shop_terms(shop),
+                  mo=sv.shop_report(db, shop, per["start"], per["end"]), new_count=new_orders(db, user))
+
+
+@router.post("/hisob/tolash")
+def pay_debt(request: Request, method: str = Form(""), db: Session = Depends(get_db), user=Depends(S)):
     shop = sv.ensure_shop(db, user)
     db.commit()
-    all_rows = db.scalars(select(m.Order).where(m.Order.seller_id == user.id).order_by(m.Order.id.desc()).limit(20)).all()
-    return render(request, "seller/account.html", db, user, "hisob", mo=sv.shop_money(delivered, shop.commission),
-                  rows=all_rows, pct=shop.commission,
-                  new_count=new_orders(db, user))
+    debt = -sv.shop_balance(db, shop)
+    if debt <= 0 or method not in pay.card_methods():
+        flash(request, "Qarzingiz yo'q" if debt <= 0 else pay.NO_CARD, "err")
+        return redirect("/sotuvchi/hisob")
+    p = pay.create_payment(db, user, "shop_fee", debt, f"Do'kon to'lovi · {shop.name}"[:200], method, ref_id=shop.id)
+    request.session["pay_back"] = request.session["pay_next"] = "/sotuvchi/hisob"
+    return redirect(pay.checkout_url(p))

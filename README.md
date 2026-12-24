@@ -27,12 +27,12 @@ Sinash uchun namunaviy ma'lumot: `python -m app.seed`. **Bu buyruq bazani tozala
 
 **Admin**
 - Salon arizalarini tasdiqlaydi, salon qo'shadi, tahrirlaydi, bloklaydi, o'chiradi; xizmatlari, narxlari va rasmlarini boshqaradi.
-- Do'kon ochadi (kosmetika, parfyumeriya va boshqalar), komissiya va to'lov turlarini belgilaydi.
+- Do'kon ochadi (kosmetika, parfyumeriya va boshqalar), ishlash shartini (komissiya yoki oylik) va to'lov turlarini belgilaydi; hisobini yuritadi.
 - To'lovlar, qaytariladigan pullar, shikoyatlar, foydalanuvchilar va ommaviy xabarlar.
 
 **Salon egasi:** jadval (kunni yopish bilan), so'rovlar, xizmatlar, mijozlar, aksiyalar, sharhlar, statistika.
 
-**Sotuvchi:** buyurtmalar, mahsulotlar, mijozlar, do'kon profili; hisobda karta, naqd va komissiya alohida.
+**Sotuvchi:** buyurtmalar, mahsulotlar, mijozlar, do'kon profili; hisobda savdo, naqd, karta, komissiya yoki oylik, qarz va to'lovlar daftari.
 
 **Mijoz:** salonga yozilish, do'kon va savat, obuna, bonuslar, teri testi, kosmetolog, to'y paketi.
 
@@ -40,7 +40,14 @@ Sinash uchun namunaviy ma'lumot: `python -m app.seed`. **Bu buyruq bazani tozala
 
 Salon egasi qo'shilish uchun ham, ishlatish uchun ham pul to'lamaydi. U `/app/salon-ochish` sahifasida ariza beradi, admin tasdiqlagach salon mijozlarga ko'rinadi. Admin salonni o'zi ham qo'sha oladi, bunda u darhol faol bo'ladi.
 
-Do'kon egalaridan sotuv bo'yicha komissiya olinadi (foizi har bir do'konda alohida).
+## Do'konlar bilan hisob-kitob
+
+Admin har bir do'konga ikki shartdan birini tanlaydi:
+
+- **Komissiya:** yetkazilgan har bir buyurtmadan foiz. Foiz yetkazilgan paytda buyurtmaga yoziladi, keyin o'zgarsa eski savdo o'zgarmaydi.
+- **Oylik:** belgilangan summa tanlangan kuni va keyin har oy avtomatik yoziladi. Yopilgan do'konga yozilmaydi.
+
+Karta puli platformaga, naqd pul do'konga tushadi. Qoldiq = karta tushumi + bonus bilan yopilgan qism − komissiya − oylik − do'konga berilgan pul + do'kondan olingan pul. Berilgan va olingan pulni admin `/admin/dokonlar/ID/hisob` sahifasida yozadi; xato yozuv o'chirilmaydi, bekor qilinadi. Do'kon egasi shu hisobni `/sotuvchi/hisob` da ko'radi va provayder ulangan bo'lsa qarzini Click/Payme orqali to'laydi.
 
 ## Karta to'lovi (Click / Payme)
 
@@ -60,7 +67,7 @@ Kaliti to'liq bo'lmagan provayder mijozga ko'rsatilmaydi va faqat naqd qoladi. `
 ## Hali ulanmagan
 
 - **SMS:** `app/services.py` dagi `send_sms_code()` ga provayder ulanishi kerak. Hozir kod ekranda ko'rinadi.
-- **Do'konlarga pul o'tkazish** hisoblanadi, lekin o'tkazilgani qayd etilmaydi.
+- **Do'konlarga pul o'tkazish** avtomatik emas: pulni admin o'zi o'tkazadi va daftarga yozadi.
 
 ## Testlar
 

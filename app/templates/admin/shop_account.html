@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% from "admin/_ui.html" import field %}
+{% from "partials/shop_ledger.html" import KIND, HOW, money_lines, period_nav with context %}
+{% block title %}{{ sh.name }}: hisob{% endblock %}
+{% block topleft %}<a href="/admin/dokonlar/{{ sh.id }}" class="back" aria-label="Orqaga">{{ icon('back', 20, 2) }}</a><div class="grow b">{{ sh.name }}</div>{% endblock %}
+{% block content %}
+{% macro kpi(cls, ic, label, value, note) %}<div class="a-kpi {{ cls }}"><i>{{ icon(ic, 22) }}</i><span><small>{{ label }}</small><b>{{ value }}</b><em>{{ note }}</em></span></div>{% endmacro %}
+<div class="a-hero"><div><h1>{{ sh.name }}: hisob</h1><p>{{ terms }}{% if sh.billing == 'monthly' and sh.monthly_next %}, keyingi to'lov {{ sh.monthly_next.strftime('%d.%m.%Y') }}{% endif %} · <a href="/admin/dokonlar/{{ sh.id }}#shart">shartni o'zgartirish</a></p></div>{{ period_nav(per) }}</div>
+<div class="a-kpis">
+  {{ kpi('', 'bag', 'Savdo', mln(mo.gross), mo.n ~ ' ta buyurtma') }}
+  {{ kpi('green', 'coins', 'Naqd', mln(mo.cash), mo.n_cash ~ " ta, do'konda") }}
+  {{ kpi('blue', 'card', 'Karta', mln(mo.card), mo.n_card ~ ' ta, platformada') }}
+  {{ kpi('gold', 'percent', 'Platforma daromadi', mln(mo.platform), 'komissiya va oylik') }}
+</div>
+<div class="a-two a-acc"><div class="a-col">
+  <section class="a-card"><h2>{{ icon('list', 20) }} Sotilgan buyurtmalar <span class="r small muted">{{ mo.n }} ta</span></h2>
+    {% for o in mo.orders[:300] %}<div class="a-line"><span class="grow"><b>#{{ o.id }} · {{ o.client.full_name }}</b><small>{% for it in o.items %}{{ it.product.name }} × {{ it.qty }}{{ ', ' if not loop.last }}{% endfor %}</small><small>{{ o.done_at.strftime('%d.%m.%Y %H:%M') }} · {{ 'Naqd' if o.method == 'naqd' else 'Karta (' ~ PAY_NAMES.get(o.method, o.method) ~ ')' }}</small></span><span class="a-sum"><b>{{ money(o.total) }} so'm</b><small>komissiya {{ money(o.fee or 0) }}</small></span></div>
+    {% else %}<p class="muted" style="margin:0">Bu davrda yetkazilgan buyurtma yo'q.</p>{% endfor %}
+    {% if mo.n > 300 %}<p class="small muted">Oxirgi 300 tasi ko'rsatildi. Yuqoridagi summalar hammasini hisoblaydi.</p>{% endif %}</section>
+</div><div class="a-col">
+  <section class="a-card"><h2>{{ icon('wallet', 20) }} Qoldiq</h2>
+    <div class="a-pay {{ 'due' if mo.balance < 0 else 'done' }}"><span>{{ "Do'kon platformaga to'lashi kerak" if mo.balance < 0 else ("Do'konga berish kerak" if mo.balance else "Hisob teng, qarz yo'q") }}</span><b class="sum">{{ money(mo.balance|abs) }} so'm</b><small>Barcha vaqt bo'yicha, berilgan va olingan pullar hisobga olingan.</small></div>
+    <form method="post" class="mt12"><div class="a-form">
+      <div class="wide a-checks"><label><input type="radio" name="kind" value="income" {{ 'checked' if mo.balance < 0 }} required> Do'kondan oldim</label><label><input type="radio" name="kind" value="payout" {{ 'checked' if mo.balance > 0 }}> Do'konga berdim</label></div>
+      {{ field("Summa (so'm)", 'amount', (mo.balance|abs) or '', 'number', req=true, extra='min=1 inputmode=numeric') }}
+      <label class="f1">Turi<select class="in" name="method"><option value="naqd">Naqd</option><option value="karta">Karta / o'tkazma</option></select></label>
+      {{ field('Izoh', 'note', '', ph='ixtiyoriy', wide=true, extra='maxlength=200') }}</div>
+      <button class="btn bp full mt12">Daftarga yozish</button></form></section>
+  <section class="a-card"><h2>{{ icon('percent', 20) }} {{ per.label }}</h2>{{ money_lines(mo, 'a-line') }}</section>
+  <section class="a-card"><h2>{{ icon('list', 20) }} Daftar</h2>
+    {% for e in mo.entries %}<div class="a-line {{ 'void' if e.void }}"><span class="grow"><b>{{ KIND[e.kind] }}</b><small>{{ e.created_at.strftime('%d.%m.%Y') }}{% if e.method %} · {{ HOW.get(e.method, e.method) }}{% endif %}{% if e.note %} · {{ e.note }}{% endif %}{% if e.void %} · bekor qilingan{% endif %}</small></span><b>{{ money(e.amount) }}</b>{% if not e.void and not e.payment_id %}<form method="post" action="/admin/dokonlar/{{ sh.id }}/hisob/{{ e.id }}/bekor"><button class="btn bg sm" onclick="return confirm('Yozuv bekor qilinsinmi?')">Bekor</button></form>{% endif %}</div>
+    {% else %}<p class="muted" style="margin:0">Bu davrda yozuv yo'q.</p>{% endfor %}</section>
+</div></div>
+{% endblock %}

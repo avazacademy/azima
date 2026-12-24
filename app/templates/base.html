@@ -4,16 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>{% block title %}{{ SITE }}{% endblock %} · {{ SITE }}</title>
-<link rel="stylesheet" href="/static/css/app.css?v=10">
+<link rel="stylesheet" href="/static/css/app.css?v=11">
 <link rel="icon" href="/static/img/azima-logo.png" type="image/png">
 {% set client_ui = user and ui_role in ('client', 'master', 'seller', 'salon') %}
 {% if client_ui %}<link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&display=swap">
 <link rel="stylesheet" href="/static/css/client.css?v=8">
 <link rel="stylesheet" href="/static/css/pages.css?v=10">{% endif %}
-{% if user and ui_role in ('seller', 'salon') %}<link rel="stylesheet" href="/static/css/seller.css?v=7">{% endif %}
+{% if user and ui_role in ('seller', 'salon') %}<link rel="stylesheet" href="/static/css/seller.css?v=8">{% endif %}
 {% if user and ui_role == 'salon' %}<link rel="stylesheet" href="/static/css/owner.css?v=8">{% endif %}
-{% if user and ui_role == 'admin' %}<link rel="stylesheet" href="/static/css/admin.css?v=1">{% endif %}
+{% if user and ui_role == 'admin' %}<link rel="stylesheet" href="/static/css/admin.css?v=2">{% endif %}
 </head>
 <body{% if client_ui %} class="cl{{ ' sl' if ui_role == 'salon' }}"{% endif %}>
 {% if flashes %}<div class="flash">{% for k, t in flashes %}<div class="fl-{{k}}">{{ t }}</div>{% endfor %}</div>{% endif %}

@@ -314,21 +314,22 @@ def salon_service_delete(sid: int, xid: int, request: Request, db: Session = Dep
 
 # ---------------- Do'konlar ----------------
 @router.get("/dokonlar")
-def shops(request: Request, tur: str = "", q: str = "", db: Session = Depends(get_db), user=Depends(A)):
+def shops(request: Request, tur: str = "", q: str = "", oy: str = "", db: Session = Depends(get_db), user=Depends(A)):
     query = select(m.Shop).join(m.User, m.User.id == m.Shop.owner_id)
     if tur:
         query = query.where(m.Shop.kind == tur)
     if q.strip():
         like = f"%{q.strip()}%"
         query = query.where(or_(m.Shop.name.ilike(like), m.User.first_name.ilike(like), m.User.phone.ilike(like)))
-    month = datetime.combine(date.today().replace(day=1), datetime.min.time())
-    rows = []
+    sv.charge_monthly(db)
+    per, rows = sv.month_period(oy), []
     for sh in db.scalars(query.order_by(m.Shop.id.desc())):
-        done = db.scalars(select(m.Order).where(m.Order.seller_id == sh.owner_id, m.Order.status == "delivered",
-                                                m.Order.created_at >= month)).all()
-        rows.append(dict(sh=sh, mo=sv.shop_money(done, sh.commission), products=db.scalar(select(func.count(m.Product.id)).where(
+        rows.append(dict(sh=sh, mo=sv.shop_report(db, sh, per["start"], per["end"]), terms=sv.shop_terms(sh), products=db.scalar(select(func.count(m.Product.id)).where(
             m.Product.seller_id == sh.owner_id, m.Product.status == "active")) or 0))
-    return render(request, "admin/shops.html", db, user, "dokonlar", rows=rows, tur=tur, q=q, kinds=sv.SHOP_KINDS,
+    sums = {k: sum(r["mo"][k] for r in rows) for k in ("n", "gross", "cash", "card", "n_cash", "n_card", "commission", "monthly", "platform")}
+    sums["owe"] = sum(max(r["mo"]["balance"], 0) for r in rows)  # platforma do'konlarga beradi
+    sums["debt"] = sum(max(-r["mo"]["balance"], 0) for r in rows)  # do'konlar platformaga to'laydi
+    return render(request, "admin/shops.html", db, user, "dokonlar", rows=rows, per=per, sums=sums, tur=tur, q=q, kinds=sv.SHOP_KINDS,
                   total=db.scalar(select(func.count(m.Shop.id))) or 0)
 
 
@@ -346,7 +347,9 @@ async def shop_create(request: Request, db: Session = Depends(get_db), user=Depe
         if u.role == m.SELLER:
             return "Bu odamning do'koni allaqachon bor"
         return "Bu odam salon egasi. Do'kon uchun boshqa raqam kiriting" if u.role == m.SALON_OWNER else ""
-    owner, problem = _owner_for(db, f, taken) if (f.get("name") or "").strip() else (None, "Do'kon nomini kiriting")
+    owner, problem = None, sv.terms_problem(f) if (f.get("name") or "").strip() else "Do'kon nomini kiriting"
+    if not problem:
+        owner, problem = _owner_for(db, f, taken)
     if problem:
         db.rollback()
         request.session["shop_form"] = {k: str(v)[:300] for k, v in f.items() if isinstance(v, str) and k != "password"}
@@ -355,9 +358,9 @@ async def shop_create(request: Request, db: Session = Depends(get_db), user=Depe
     owner.role = m.SELLER
     sh = sv.ensure_shop(db, owner, f.get("name").strip()[:100])
     await sv.fill_shop(sh, f)
-    sh.commission, sh.status = sv.to_int(f.get("commission"), sv.SELLER_COMMISSION, 0, 50), "active"
-    owner.shop_name = sh.name
-    sv.notify(db, owner.id, f"«{sh.name}» do'koni ochildi. Endi mahsulot qo'shishingiz mumkin.")
+    sh.status, owner.shop_name = "active", sh.name
+    sv.set_terms(db, sh, f)
+    sv.notify(db, owner.id, f"«{sh.name}» do'koni ochildi. Shart: {sv.shop_terms(sh)}. Endi mahsulot qo'shishingiz mumkin.")
     db.commit()
     flash(request, "Do'kon qo'shildi. Endi mahsulotlarini kiriting.", "ok")
     return redirect(f"/admin/dokonlar/{sh.id}#mahsulotlar")
@@ -368,9 +371,9 @@ def shop_edit(hid: int, request: Request, db: Session = Depends(get_db), user=De
     sh = db.get(m.Shop, hid)
     if not sh:
         return redirect("/admin/dokonlar")
-    done = db.scalars(select(m.Order).where(m.Order.seller_id == sh.owner_id, m.Order.status == "delivered")).all()
+    sv.charge_monthly(db, sh)
     return render(request, "admin/shop_form.html", db, user, "dokonlar", sh=sh, old={}, kinds=sv.SHOP_KINDS,
-                  commission=sh.commission, owner=sh.owner, mo=sv.shop_money(done, sh.commission),
+                  commission=sh.commission, owner=sh.owner, mo=sv.shop_report(db, sh),
                   categories=sv.product_categories(db, sh.owner_id),
                   products=db.scalars(select(m.Product).where(m.Product.seller_id == sh.owner_id, m.Product.status != "deleted")
                                       .order_by(m.Product.id.desc())).all())
@@ -384,8 +387,14 @@ async def shop_save(hid: int, request: Request, db: Session = Depends(get_db), u
     if not (f.get("cash_on") or f.get("card_on")):
         flash(request, "Kamida bitta to'lov usulini yoqing", "err")
         return redirect(f"/admin/dokonlar/{hid}")
+    if sv.terms_problem(f):
+        flash(request, sv.terms_problem(f), "err")
+        return redirect(f"/admin/dokonlar/{hid}")
+    before = sv.shop_terms(sh)
     await sv.fill_shop(sh, f)
-    sh.commission = sv.to_int(f.get("commission"), sh.commission, 0, 50)
+    sv.set_terms(db, sh, f)
+    if sv.shop_terms(sh) != before:
+        sv.notify(db, sh.owner_id, f"Do'kon sharti o'zgardi: {sv.shop_terms(sh)}")
     sh.owner.shop_name = sh.name
     db.commit()
     flash(request, "Do'kon saqlandi", "ok")
@@ -396,12 +405,60 @@ async def shop_save(hid: int, request: Request, db: Session = Depends(get_db), u
 def shop_block(hid: int, request: Request, db: Session = Depends(get_db), user=Depends(A)):
     sh = db.get(m.Shop, hid)
     if sh:
+        sv.charge_monthly(db, sh)
         sh.status = "blocked" if sh.status == "active" else "active"
         if sh.status == "active":
+            if sh.monthly_next:  # yopiq turgan vaqti uchun oylik yozilmaydi
+                sh.monthly_next = max(sh.monthly_next, date.today())
             sh.owner.role = m.SELLER if sh.owner.role == m.CLIENT else sh.owner.role
         db.commit()
         flash(request, "Do'kon " + ("ochildi" if sh.status == "active" else "yopildi: mahsulotlari mijozlarga ko'rinmaydi"), "ok")
     return redirect(f"/admin/dokonlar/{hid}")
+
+
+@router.get("/dokonlar/{hid}/hisob")
+def shop_account(hid: int, request: Request, oy: str = "", db: Session = Depends(get_db), user=Depends(A)):
+    sh = db.get(m.Shop, hid)
+    if not sh:
+        return redirect("/admin/dokonlar")
+    sv.charge_monthly(db, sh)
+    per = sv.month_period(oy)
+    return render(request, "admin/shop_account.html", db, user, "dokonlar", sh=sh, per=per, terms=sv.shop_terms(sh),
+                  mo=sv.shop_report(db, sh, per["start"], per["end"]))
+
+
+@router.post("/dokonlar/{hid}/hisob")
+def shop_entry_add(hid: int, request: Request, kind: str = Form(""), amount: str = Form(""), method: str = Form(""),
+                   note: str = Form(""), db: Session = Depends(get_db), user=Depends(A)):
+    sh, total = db.get(m.Shop, hid), sv.to_int(amount)
+    if not sh:
+        return redirect("/admin/dokonlar")
+    back = f"/admin/dokonlar/{hid}/hisob"
+    if kind not in ("payout", "income") or method not in ("naqd", "karta") or not 0 < total <= 1_000_000_000:
+        flash(request, "Summa va to'lov turini to'g'ri kiriting", "err")
+        return redirect(back)
+    note = note.strip()[:200]
+    if db.scalar(select(m.ShopEntry.id).where(  # tugma ikki marta bosilsa pul ikki marta yozilmasin
+            m.ShopEntry.shop_id == hid, m.ShopEntry.kind == kind, m.ShopEntry.amount == total, m.ShopEntry.method == method,
+            m.ShopEntry.note == note, m.ShopEntry.void == False, m.ShopEntry.created_at > datetime.now() - timedelta(seconds=15))):  # noqa: E712
+        return redirect(back)
+    db.add(m.ShopEntry(shop_id=hid, kind=kind, amount=total, method=method, note=note))
+    sv.notify(db, sh.owner_id, f"Platforma sizga {sv.money(total)} so'm berdi" if kind == "payout"
+              else f"{sv.money(total)} so'm to'lovingiz qabul qilindi")
+    db.commit()
+    flash(request, "Daftarga yozildi", "ok")
+    return redirect(back)
+
+
+@router.post("/dokonlar/{hid}/hisob/{eid}/bekor")
+def shop_entry_void(hid: int, eid: int, request: Request, db: Session = Depends(get_db), user=Depends(A)):
+    e = db.get(m.ShopEntry, eid)
+    if e and e.shop_id == hid and not e.void and not e.payment_id:  # onlayn tushgan pul bekor qilinmaydi
+        e.void = True
+        sv.notify(db, db.get(m.Shop, hid).owner_id, f"Hisobdagi yozuv bekor qilindi: {sv.money(e.amount)} so'm")
+        db.commit()
+        flash(request, "Yozuv bekor qilindi, qoldiq qayta hisoblandi", "ok")
+    return redirect(f"/admin/dokonlar/{hid}/hisob")
 
 
 @router.post("/dokonlar/{hid}/mahsulot")
@@ -531,15 +588,16 @@ def user_action(uid: int, action: str, request: Request, days: int = Form(7), ro
 def payments(request: Request, holat: str = "", db: Session = Depends(get_db), user=Depends(A)):
     month_start = datetime.combine(date.today().replace(day=1), datetime.min.time())
     paid = db.scalars(select(m.Payment).where(m.Payment.status == "paid", m.Payment.created_at >= month_start)).all()
-    src = {"Mijozlar obunasi": 0, "Do'kon komissiyasi": 0, "Boshqa": 0}
+    src = {"Mijozlar obunasi": 0, "Do'kon komissiyasi": 0, "Do'konlar oylik to'lovi": 0, "Boshqa": 0}
     for p in paid:
         if p.purpose == "subscription":
             src["Mijozlar obunasi"] += p.amount
         elif p.purpose == "question":
             src["Boshqa"] += p.amount
-    delivered = db.scalars(select(m.Order).where(m.Order.status == "delivered", m.Order.created_at >= month_start)).all()
-    pct = {sh.owner_id: sh.commission for sh in db.scalars(select(m.Shop))}
-    src["Do'kon komissiyasi"] = sum(round(sv.order_sales(o) * pct.get(o.seller_id, sv.SELLER_COMMISSION) / 100) for o in delivered)
+    sv.charge_monthly(db)
+    src["Do'kon komissiyasi"] = db.scalar(select(func.sum(m.Order.fee)).where(m.Order.status == "delivered", m.Order.done_at >= month_start)) or 0
+    src["Do'konlar oylik to'lovi"] = db.scalar(select(func.sum(m.ShopEntry.amount)).where(
+        m.ShopEntry.kind == "monthly", m.ShopEntry.void == False, m.ShopEntry.created_at >= month_start)) or 0  # noqa: E712
     total = sum(src.values())
     providers = {}
     for p in paid:

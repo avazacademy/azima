@@ -88,3 +88,9 @@ a.a-kpi:hover{box-shadow:var(--sh);transform:translateY(-2px);color:var(--ink)}
   .a-form{grid-template-columns:minmax(0,1fr)}.a-card{padding:15px}.a-hero .acts,.a-hero .acts .btn{width:100%}
   .a-chart{gap:3px}.a-chart div{font-size:9.5px}.a-sticky{bottom:84px}.a-svc summary{flex-wrap:wrap}
 }
+.a-hero .per-nav{margin:0}
+.a-sum{text-align:right;flex-shrink:0}
+.a-line.void b,.a-line.void small{text-decoration:line-through;opacity:.6}
+.a-owe{display:flex;flex-wrap:wrap;gap:8px 32px;margin-bottom:18px;padding:14px 20px}
+.a-terms:has([value=commission]:checked) .t-mon,.a-terms:has([value=monthly]:checked) .t-com{display:none}
+@media(max-width:1080px){.a-acc>.a-col:last-child{order:-1}}

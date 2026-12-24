@@ -67,13 +67,30 @@ class Shop(Base):
     address: Mapped[str] = mapped_column(String(200), default="")
     about: Mapped[str] = mapped_column(Text, default="")
     logo: Mapped[str] = mapped_column(String(200), default="")
+    billing: Mapped[str] = mapped_column(String(12), default="commission")  # commission / monthly
     commission: Mapped[int] = mapped_column(Integer, default=10)  # platforma ulushi, %
+    monthly_fee: Mapped[int] = mapped_column(Integer, default=0)  # oylik to'lov, so'm
+    monthly_next: Mapped[date | None] = mapped_column(Date, nullable=True)  # keyingi oylik to'lov kuni
     cash_on: Mapped[bool] = mapped_column(Boolean, default=True)
     card_on: Mapped[bool] = mapped_column(Boolean, default=True)
     status: Mapped[str] = mapped_column(String(12), default="active")  # active/blocked
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
 
     owner = relationship("User", back_populates="shop")
+
+
+class ShopEntry(Base):
+    """Do'kon bilan hisob-kitob daftari. O'chirilmaydi, xato yozuv bekor qilinadi (void)."""
+    __tablename__ = "shop_entries"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    shop_id: Mapped[int] = mapped_column(ForeignKey("shops.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(10))  # monthly: oylik yozildi / payout: do'konga berildi / income: do'kondan olindi
+    amount: Mapped[int] = mapped_column(Integer)
+    method: Mapped[str] = mapped_column(String(10), default="")  # naqd/karta/click/payme
+    note: Mapped[str] = mapped_column(String(200), default="")
+    payment_id: Mapped[int | None] = mapped_column(Integer, nullable=True)  # onlayn to'langan bo'lsa
+    void: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
 
 
 class Subscription(Base):
@@ -319,6 +336,8 @@ class Order(Base):
     total: Mapped[int] = mapped_column(Integer)
     paid: Mapped[bool] = mapped_column(Boolean, default=False)
     status: Mapped[str] = mapped_column(String(12), default="new")  # new/accepted/shipping/delivered/cancelled
+    fee: Mapped[int | None] = mapped_column(Integer, nullable=True)  # platforma komissiyasi, yetkazilgan paytda qotadi
+    done_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # yetkazilgan vaqt
     refund: Mapped[str] = mapped_column(String(10), default="")  # "" / due / done — karta puli qaytarilishi
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
 
@@ -344,7 +363,7 @@ class Payment(Base):
     __tablename__ = "payments"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
-    purpose: Mapped[str] = mapped_column(String(20))  # subscription/order/question/deposit
+    purpose: Mapped[str] = mapped_column(String(20))  # subscription/order/question/deposit/shop_fee
     ref_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     description: Mapped[str] = mapped_column(String(200), default="")
     amount: Mapped[int] = mapped_column(Integer)
