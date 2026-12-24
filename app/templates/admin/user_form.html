@@ -22,9 +22,14 @@
     <div class="a-sticky"><button class="btn bp lg">{{ icon('check', 18, 2.4) }} Saqlash</button></div>
   </form>
 </div><div class="a-col">
-  {% if u.role == 'client' %}<section class="a-card"><h2>{{ icon('crown', 20) }} Premium</h2>
+  {% if u.role == 'client' or sub or revoked %}<section class="a-card" id="premium"><h2>{{ icon('crown', 20) }} Premium</h2>
     <p style="margin:0 0 12px">{% if sub %}{{ {'premium':'Premium','trial':'Bepul sinov'}.get(sub.plan, 'Obuna') }}: <b>{{ sub.expires_at.strftime('%d.%m.%Y') }}</b> gacha{% else %}<span class="muted">Obunasi yo'q</span>{% endif %}</p>
-    <form method="post" action="{{ P }}/premium"><input type="hidden" name="back" value="1">{{ field("Necha kun qo'shilsin", 'days', 30, 'number', req=true, extra='min=1 max=365') }}<button class="btn bs full mt12">Premium qo'shish</button></form></section>{% endif %}
+    <form method="post" action="{{ P }}/premium"><input type="hidden" name="back" value="1">{{ field("Necha kun qo'shilsin", 'days', 30, 'number', req=true, extra='min=1 max=365') }}<button class="btn bs full mt12">Premium qo'shish</button></form>
+    {% if sub %}<form method="post" action="{{ P }}/premium-olish" class="rv" onsubmit="return confirm('Obunani qaytarib olasizmi? U shu zahoti to\'xtaydi.')">
+      <label class="f1">Qaytarib olish sababi<textarea class="in" name="reason" rows="2" minlength="3" maxlength="200" required placeholder="Masalan: to'lov kelib tushmadi"></textarea><small>Foydalanuvchi bu sababni ko'radi. Pul o'z-o'zidan qaytarilmaydi.</small></label>
+      <button class="btn bg full mt12 err">{{ 'Sinov muddatini' if sub.plan == 'trial' else 'Premiumni' }} qaytarib olish</button></form>{% endif %}
+    {% if revoked %}<div class="rv"><b class="small">Oldin qaytarib olingan</b>{% for r in revoked %}<p class="small" style="margin:8px 0 0;overflow-wrap:anywhere"><span class="muted">{{ r.revoked_at.strftime('%d.%m.%Y %H:%M') }} · {{ 'Sinov' if r.plan == 'trial' else 'Premium' }} · {{ r.revoked_days }} kun qolgan edi</span><br>{{ r.revoke_reason }}</p>{% endfor %}</div>{% endif %}
+    <style>.rv{margin-top:18px;padding-top:16px;border-top:1px solid var(--line,#e3d6d9)}.rv textarea.in{height:auto;min-height:72px;padding:10px 12px;resize:vertical}</style></section>{% endif %}
   <section class="a-card stack s10"><h2 style="margin:0">{{ icon('shield', 20) }} Hisob</h2>
     {% if place %}<a class="btn bg full" href="{{ place[0] }}">{{ place[1] }}</a>{% endif %}
     <a class="btn bg full" href="/admin/yozishmalar?u={{ u.id }}">Xabar yozish</a>

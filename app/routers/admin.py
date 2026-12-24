@@ -570,7 +570,9 @@ def user_edit(uid: int, request: Request, db: Session = Depends(get_db), user=De
     place = ((f"/admin/salonlar/{salon.id}", f"Saloni: {salon.name}") if u.role == m.SALON_OWNER and salon
              else (f"/admin/dokonlar/{u.shop.id}", f"Do'koni: {u.shop.name}") if u.role == m.SELLER and u.shop else None)
     return render(request, "admin/user_form.html", db, user, "foydalanuvchilar", u=u, old=old if old.get("id") == uid else {},
-                  districts=list(sv.DISTRICT_REGION), place=place, sub=sv.active_subscription(db, u))
+                  districts=list(sv.DISTRICT_REGION), place=place, sub=sv.active_subscription(db, u),
+                  revoked=db.scalars(select(m.Subscription).where(m.Subscription.user_id == uid, m.Subscription.revoked_at.is_not(None))
+                                     .order_by(m.Subscription.revoked_at.desc()).limit(5)).all())
 
 
 @router.post("/foydalanuvchilar/{uid}/tahrir")
@@ -609,6 +611,21 @@ def user_save(uid: int, request: Request, first_name: str = Form(""), last_name:
     db.commit()
     flash(request, "Saqlandi" + (". Yangi parol ishlaydi, eski kirishlar yopildi" if password else ""), "ok")
     return redirect(f"/admin/foydalanuvchilar/{uid}")
+
+
+@router.post("/foydalanuvchilar/{uid}/premium-olish")
+def user_premium_revoke(uid: int, request: Request, reason: str = Form(""), db: Session = Depends(get_db), user=Depends(A)):
+    u, reason = db.get(m.User, uid), " ".join(reason.split())
+    if not u or u.role == m.ADMIN:
+        return redirect("/admin/foydalanuvchilar")
+    if len(reason) < 3:
+        flash(request, "Sababini yozing", "err")
+    elif sv.revoke_subscription(db, u, reason):
+        db.commit()
+        flash(request, f"{u.full_name}: obuna qaytarib olindi, sababi o'ziga yuborildi", "ok")
+    else:
+        flash(request, "Faol obunasi yo'q", "err")
+    return redirect(f"/admin/foydalanuvchilar/{uid}#premium")
 
 
 @router.post("/foydalanuvchilar/{uid}/{action}")

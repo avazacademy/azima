@@ -497,6 +497,22 @@ aid = get(m.User, m.User.role == "admin").id
 post(admin, f"/admin/foydalanuvchilar/{aid}/tahrir", **{**F, "phone": "+998901110000", "username": "boshqa"}, password="buzildi1")
 ok(get(m.User, m.User.id == aid).username == "admin", "admin hisobi bu yerdan o'zgarmaydi")
 ok(post(admin, E + "/premium", days="30", back="1") == E and sv.has_premium(sv.user_plan(SessionLocal(), who())), "Premium shu sahifadan qo'shiladi")
+R = E + "/premium-olish"
+plan = lambda: sv.user_plan(SessionLocal(), who())
+post(nt, R, reason="o'zim")
+post(admin, R, reason="  ")
+ok(plan() == "premium", "sababsiz yoki mijoz tomonidan qaytarib olinmaydi")
+ok("qaytarib olish" in admin.get(E).text and "Qaytarib olish" in admin.get("/admin/foydalanuvchilar").text, "qaytarib olish tugmasi")
+nt = login("sabohat", "yangi777")
+post(admin, R, reason="To'lov <b>kelmadi</b>")
+ok(plan() == "" and sabo not in [x.id for x in sv.premium_clients(SessionLocal())], "Premium shu zahoti to'xtadi")
+ok(all("To&#39;lov &lt;b&gt;kelmadi" in x for x in (nt.get("/app/obuna").text, admin.get(E).text)) and "Sababi: To" in notes(sabo).text,
+   "sababi mijozga va adminga ko'rinadi")
+cnt = len(notes(sabo).text)
+post(admin, R, reason="Ikkinchi marta")
+ok(len(notes(sabo).text) == cnt and "Ikkinchi marta" not in admin.get(E).text, "obunasi yo'q odamdan olinmaydi")
+post(admin, E + "/premium", days="10", back="1")
+ok(plan() == "premium" and "kelmadi" not in nt.get("/app/obuna").text and "kelmadi" in admin.get(E).text, "qayta berilsa ishlaydi, tarix qoladi")
 for x in (vip, me.id):
     ok(admin.get(f"/admin/foydalanuvchilar/{x}").status_code == 200, "boshqa rollar sahifasi")
 

@@ -681,7 +681,10 @@ async def wedding_book(request: Request, db: Session = Depends(get_db), user=Dep
 def subscription(request: Request, db: Session = Depends(get_db), user=Depends(C)):
     sub = sv.active_subscription(db, user)
     days_left = (sub.expires_at - datetime.now()).days + 1 if sub else 0
-    return render(request, "client/subscription.html", db, user, "obuna", sub=sub, days_left=days_left)
+    last = None if sub else db.scalar(select(m.Subscription).where(m.Subscription.user_id == user.id)
+                                      .order_by(m.Subscription.expires_at.desc(), m.Subscription.id.desc()))
+    return render(request, "client/subscription.html", db, user, "obuna", sub=sub, days_left=days_left,
+                  revoked=last if last and last.revoked_at else None)
 
 
 @router.post("/obuna")

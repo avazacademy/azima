@@ -197,6 +197,20 @@ def extend_subscription(db: Session, user: m.User, plan: str, days: int, method=
     return s
 
 
+def revoke_subscription(db: Session, user: m.User, reason: str) -> bool:
+    """Admin obunani muddatidan oldin to'xtatadi; sababi yozib qo'yiladi va foydalanuvchiga boradi."""
+    now, name = datetime.now(), ""
+    for s in db.scalars(select(m.Subscription).where(m.Subscription.user_id == user.id, m.Subscription.expires_at > now)
+                        .order_by(m.Subscription.expires_at)).all():
+        name = "Bepul sinov muddatingiz" if s.plan == "trial" else "Premium obunangiz"
+        s.revoked_days = (s.expires_at - now).days + 1
+        s.expires_at = s.revoked_at = now
+        s.revoke_reason, s.auto_renew = reason[:200], False
+    if name:
+        notify(db, user.id, f"{name} admin tomonidan to'xtatildi. Sababi: {reason[:200]}")
+    return bool(name)
+
+
 # ---------- narx ----------
 def member_pct(plan: str, salon: m.Salon, service: m.Service) -> int:
     base = min(salon.member_discount, service.member_discount)

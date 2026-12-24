@@ -7,6 +7,7 @@
   {% if sub and sub.plan == 'trial' %}<div class="pink-note">{{ icon('gift', 22) }}<span>Bepul sinov muddati: <b>yana {{ days_left }} kun.</b> Obunangiz tugagach avtomatik faollashadi.</span></div>
   {% elif sub %}<div class="pink-note">{{ icon('diamond', 22) }}<span class="grow">Obuna faol: <b>{{ days_left }} kun qoldi.</b> Keyingi to'lov: {{ dayname(sub.expires_at.date()) }} · {{ sub.method|capitalize }}</span>
     <form method="post" action="/app/obuna/avto"><button class="soft-btn">Avto-yangilash: {{ 'yoqilgan' if sub.auto_renew else "o'chiq" }}</button></form></div>
+  {% elif revoked %}<div class="pink-note">⚠<span>{{ 'Bepul sinov muddatingiz' if revoked.plan == 'trial' else 'Premium obunangiz' }} {{ revoked.revoked_at.strftime('%d.%m.%Y') }} kuni admin tomonidan to'xtatildi.<br><b>Sababi:</b> {{ revoked.revoke_reason }}</span></div>
   {% else %}<div class="pink-note">⚠<span>Obunangiz faol emas.</span></div>{% endif %}
 
   <form method="post">

@@ -30,7 +30,7 @@ Bor ma'lumotga tegmasdan 6 ta demo salon va 3 ta demo do'kon qo'shish: `python -
 **Admin**
 - Salon arizalarini tasdiqlaydi, salon qo'shadi, tahrirlaydi, bloklaydi, o'chiradi; xizmatlari, narxlari va rasmlarini boshqaradi.
 - Do'kon ochadi (kosmetika, parfyumeriya va boshqalar), ishlash shartini (komissiya yoki oylik) va to'lov turlarini belgilaydi; hisobini yuritadi.
-- Foydalanuvchining ismi, telefoni, logini, paroli va boshqa ma'lumotlarini o'zgartiradi, Premium qo'shadi, bloklaydi.
+- Foydalanuvchining ismi, telefoni, logini, paroli va boshqa ma'lumotlarini o'zgartiradi, Premium qo'shadi yoki sababini yozib qaytarib oladi, bloklaydi.
 - To'lovlar, qaytariladigan pullar, shikoyatlar, foydalanuvchilar va ommaviy xabarlar.
 
 **Salon egasi:** jadval (kunni yopish bilan), so'rovlar, xizmatlar, mijozlar, aksiyalar, sharhlar, statistika.

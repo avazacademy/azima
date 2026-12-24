@@ -103,6 +103,9 @@ class Subscription(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime)
     auto_renew: Mapped[bool] = mapped_column(Boolean, default=True)
     method: Mapped[str] = mapped_column(String(10), default="click")
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # admin qaytarib olgan
+    revoke_reason: Mapped[str] = mapped_column(String(200), default="")
+    revoked_days: Mapped[int] = mapped_column(Integer, default=0)  # olib qo'yilganda qolgan kunlar
 
 
 class Salon(Base):
