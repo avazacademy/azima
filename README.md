@@ -23,6 +23,8 @@ Birinchi ishga tushishda bo'sh baza (`salon.db`) va admin hisobi yaratiladi. Adm
 
 Sinash uchun namunaviy ma'lumot: `python -m app.seed`. **Bu buyruq bazani tozalaydi, uni haqiqiy serverda ishlatmang.** Tayyor loginlar uchun `DEMO_LOGINS=1` qiling.
 
+Bor ma'lumotga tegmasdan 6 ta demo salon va 3 ta demo do'kon qo'shish: `python -m app.demo`. Yashirish: `python -m app.demo yashir`. Rasmlari `app/static/img/demo` da (Unsplash).
+
 ## Kim nima qiladi
 
 **Admin**

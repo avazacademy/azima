@@ -44,7 +44,8 @@
       <h3 class="sd-cat">{{ catname }}</h3>
       <div>
         {% for it in items %}
-        <div class="sd-svc">
+        <div class="sd-svc {{ 'pic' if it.x.photo }}">
+          {% if it.x.photo %}<img src="{{ it.x.photo }}" alt="" loading="lazy">{% endif %}
           <div class="grow">
             <b>{{ it.x.name }}</b>
             <small>{{ icon('clock', 14) }} {{ duration_text(it.x.duration) }}{% if it.x.free_for_premium %} · <em>Premium: oyiga 1 marta bepul</em>{% endif %}</small>

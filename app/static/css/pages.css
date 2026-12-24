@@ -412,3 +412,7 @@
 }
 
 @media(min-width:900px){.cl .sub-feats{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px 24px}}
+
+.cl .content a.dark,.cl .content a.dark .b{color:#fff}.cl .content a.dark .muted{color:rgba(255,255,255,.75)}
+.cl .sd-svc>img{width:64px;height:64px;border-radius:14px;object-fit:cover;flex-shrink:0;background:#f9e9e8}
+@media(max-width:700px){.cl .sd-svc.pic .grow{flex:1 1 calc(100% - 76px)}}

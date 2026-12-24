@@ -334,5 +334,25 @@ ok(click(1, "1", 0)["error"] == -8 and "error" in payme("CheckTransaction", key=
 with SessionLocal() as s:
     ok(s.scalar(select(func.count(m.User.id)).where(m.User.username.in_(["mijoz", "salonchi", "dokonchi"]))) == 0, "demo hisoblar ochilmaydi")
 
+print("9. Demo ma'lumot")
+import os.path  # noqa: E402
+from app import demo  # noqa: E402
+with SessionLocal() as s:
+    count = lambda: [s.scalar(select(func.count(x.id))) for x in (m.User, m.Salon, m.Service, m.Shop, m.Product, m.Booking, m.Order)]
+    old, res = count(), demo.add(s)
+    new = count()
+    ok(res["salon"] == 6 and res["dokon"] == 3 and [a - b for a, b in zip(new, old)] == [9, 6, 24, 3, 15, 0, 0], "6 salon, 3 do'kon qo'shildi")
+    demo.add(s)
+    ok(count() == new, "qayta ishga tushsa takrorlanmaydi")
+    pics = [x.cover for x in s.scalars(select(m.Salon)) if "demo" in x.cover] + [x.photo for x in s.scalars(select(m.Service)) if "demo" in x.photo] \
+        + [x.image for x in s.scalars(select(m.Product)) if "demo" in x.image] + [x.path for x in s.scalars(select(m.SalonPhoto)) if "demo" in x.path]
+    ok(len(pics) == 63 and all(os.path.exists("app" + x) for x in pics), "hamma rasm bor")
+    ok(all(x.category in sv.CATEGORIES for x in s.scalars(select(m.Service))), "xizmat turlari to'g'ri")
+    ok("Gulshan SPA" in cl.get("/app/salonlar").text and "Iforlar uyi" in cl.get("/app/dokon").text, "mijozga ko'rinadi")
+    demo.hide(s)
+    ok("Gulshan SPA" not in cl.get("/app/salonlar").text and "Coco Noir" not in cl.get("/app/dokon").text, "yashirsa ko'rinmaydi")
+    demo.add(s)
+    ok("Gulshan SPA" in cl.get("/app/salonlar").text and count() == new, "qayta ochiladi")
+
 print(f"\nNatija: {passed} o'tdi, {failed} xato")
 sys.exit(1 if failed else 0)

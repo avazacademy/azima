@@ -27,20 +27,13 @@
 
   <div class="pd-info">
     <div class="pd-top">
-      <span class="pd-brand">{{ p.brand }}</span>
-      <span class="pd-dot">·</span>
+      {% if p.brand %}<span class="pd-brand">{{ p.brand }}</span>
+      <span class="pd-dot">·</span>{% endif %}
       <span class="pd-cat">{{ p.category }}</span>
     </div>
     <h1 class="pd-name">{{ p.name }}</h1>
     {% if p.description %}<p class="pd-sub">{{ p.description[:80] }}</p>{% endif %}
 
-    <div class="pd-rating">
-      <span class="pd-stars">
-        {% for i in range(5) %}<svg width="16" height="16" viewBox="0 0 24 24" fill="{{ '#F59E0B' if i < 4 else 'none' }}" stroke="#F59E0B" stroke-width="2"><path d="M12 2l3 7h7l-5.5 4.5 2 7.5-6.5-4.5-6.5 4.5 2-7.5L2 9h7z"/></svg>{% endfor %}
-      </span>
-      <b>4.9</b>
-      <span class="muted">(128 ta sharh)</span>
-    </div>
     <p class="pd-stock {{ 'low' if p.stock <= 3 }}">{{ p.stock }} dona mavjud</p>
 
     <div class="pd-badges">
