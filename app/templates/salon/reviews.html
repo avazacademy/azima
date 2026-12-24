@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% from "salon/_ui.html" import head %}
+{% block title %}Sharhlar{% endblock %}
+{% block content %}
+{% macro stars(n) %}<span class="o-stars" aria-label="{{ n }} yulduz">{{ '★' * n }}<i>{{ '★' * (5 - n) }}</i></span>{% endmacro %}
+{{ head('star', 'Sharhlar', 'Mijozlar fikrlari va baholari') }}
+<div class="s-bar">
+  <nav class="s-tabs"><a href="?davr={{ davr }}" class="{{ 'on' if not y }}">Barchasi ({{ cnt }})</a>{% for i in range(5, 0, -1) %}<a href="?y={{ i }}&davr={{ davr }}" class="{{ 'on' if y == i }}"><i class="o-gold">★</i> {{ i }} ({{ dist[i] }})</a>{% endfor %}</nav>
+  <form class="o-chip">{{ icon('calendar', 18) }}{% if y %}<input type="hidden" name="y" value="{{ y }}">{% endif %}<select name="davr" aria-label="Davr" onchange="this.form.submit()">{% for k, t in [(0,'Barcha davr'),(30,'Oxirgi 30 kun'),(90,'Oxirgi 90 kun')] %}<option value="{{ k }}" {{ 'selected' if davr == k }}>{{ t }}</option>{% endfor %}</select></form>
+</div>
+<div class="o-two wide">
+  <div class="o-stack">
+    {% for r in rows[:40] %}
+    <article class="o-card o-review {{ 'need' if not r.reply and r.rating <= 3 }}">
+      <div class="o-rhead"><span class="o-av">{{ r.client.initials }}</span>
+        <div class="grow"><b>{{ r.client.first_name }} {{ r.client.last_name[:1] }}.</b><small>{{ icon('scissors', 14) }} {{ r.booking.service.name }} · {{ r.created_at.strftime('%d.%m.%Y') }}{% if r.hidden %} · <span class="late">admin yashirgan</span>{% endif %}</small></div>
+        {{ stars(r.rating) }} <strong>{{ r.rating }}.0</strong></div>
+      {% if r.text %}<p>{{ r.text }}</p>{% endif %}
+      {% if r.reply %}<div class="o-reply"><b>Sizning javobingiz:</b> {{ r.reply }}</div>
+      {% else %}<form method="post" action="/salon/sharhlar/{{ r.id }}/javob" class="o-answer"><input name="reply" required aria-label="Javob" placeholder="Javobingizni yozing..."><button class="wine-btn">{{ icon('send', 18) }} Javob berish</button></form>{% endif %}
+      <form method="post" action="/salon/sharhlar/{{ r.id }}/shikoyat"><button class="o-report">{{ icon('chat', 16) }} <u>Nomaqbul sharh haqida adminga xabar berish</u></button></form>
+    </article>
+    {% else %}<section class="o-card o-none">Bu bo'limda sharh yo'q</section>{% endfor %}
+  </div>
+  <div class="o-stack">
+    <section class="o-card">
+      <h2>Umumiy reyting</h2>
+      <div class="o-rating">
+        <div><b>{{ rating or '—' }}</b>{{ stars(rating|round|int) }}<small>{{ cnt }} ta sharh</small></div>
+        <div class="grow">{% for i in range(5, 0, -1) %}<p>{{ i }} <i class="o-gold">★</i><span><em style="width:{{ (dist[i] * 100 / cnt)|round|int if cnt else 0 }}%"></em></span>{{ dist[i] }}</p>{% endfor %}</div>
+      </div>
+    </section>
+    <section class="o-card">
+      <h2>So'nggi sharhlar</h2>
+      {% for r in latest %}<div class="o-row"><span class="o-av sm">{{ r.client.initials }}</span><span class="grow"><b>{{ r.client.first_name }} {{ r.client.last_name[:1] }}.</b></span>{{ stars(r.rating) }}<small>{{ r.created_at.strftime('%d.%m.%Y') }}</small></div>{% else %}<p class="o-none">Hali sharh yo'q</p>{% endfor %}
+    </section>
+  </div>
+</div>
+{% endblock %}

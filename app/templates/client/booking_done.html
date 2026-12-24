@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Yozilish tasdiqlandi{% endblock %}
+{% block content %}
+<div style="max-width:520px;margin:12px auto" class="stack">
+  <div class="center col gap8" style="align-items:center">
+    <div style="width:84px;height:84px;border-radius:50%;background:var(--ok-l);color:var(--ok);display:flex;align-items:center;justify-content:center"><svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12l5 5L20 7"></path></svg></div>
+    <h1 style="margin-top:8px">{{ "Siz yozildingiz!" if b.status in ('pending','confirmed') else "Saqlandi" }}</h1>
+    <p class="muted" style="margin:0">{% if b.status == 'pending' %}Salon tasdiqlagach xabar olasiz. {% endif %}Bir kun va 2 soat oldin eslatamiz.</p>
+  </div>
+  <div class="card pad20 stack s10 small">
+    <div class="row between"><span class="muted">Salon</span><b>{{ b.salon.name }}</b></div>
+    <div class="row between"><span class="muted">Xizmat</span><b>{{ b.service.name }}</b></div>
+    <div class="row between"><span class="muted">Salon</span><b>{{ b.salon.name }}</b></div>
+    <div class="row between"><span class="muted">Vaqt</span><b>{{ dayname(b.day) }}, {{ hm(b.start) }}</b></div>
+    {% if b.kind == 'wedding' %}<div class="row between"><span class="muted">Kishilar</span><b>{{ b.group_size }}</b></div>{% endif %}
+    <div class="row between"><span class="muted">To'lov (salonda)</span><b>{{ money(b.final_price) }} so'm</b></div>
+    <div class="row between" style="border-top:1px dashed var(--line2);padding-top:10px"><span class="muted">Siz tejadingiz</span><b class="ok">{{ money(b.discount + b.bonus_used) }} so'm</b></div>
+  </div>
+  <div class="banner bn-plum small">Xizmatdan so'ng +{{ money(future_bonus) }} bonus tushadi, sharh qoldirsangiz yana +500.</div>
+  <a href="https://calendar.google.com/calendar/render?action=TEMPLATE&text={{ (b.service.name ~ ' — ' ~ b.salon.name)|urlencode }}&dates={{ b.day.strftime('%Y%m%d') }}T{{ b.start.strftime('%H%M') }}00/{{ b.day.strftime('%Y%m%d') }}T{{ b.end.strftime('%H%M') }}00" target="_blank" rel="noopener" class="btn bs lg full">Kalendarga qo'shish</a>
+  <a href="/app/yozilishlarim" class="btn bp lg full">Yozilishlarimga o'tish</a>
+</div>
+{% endblock %}

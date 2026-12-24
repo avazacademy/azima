@@ -1,0 +1,72 @@
+{% from "partials/icons.html" import icon %}<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>{% block title %}{{ SITE }}{% endblock %} · {{ SITE }}</title>
+<link rel="stylesheet" href="/static/css/app.css?v=9">
+<link rel="icon" href="/static/img/azima-logo.png" type="image/png">
+{% set client_ui = user and ui_role in ('client', 'master', 'seller', 'salon') %}
+{% if client_ui %}<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&display=swap">
+<link rel="stylesheet" href="/static/css/client.css?v=8">
+<link rel="stylesheet" href="/static/css/pages.css?v=9">{% endif %}
+{% if user and ui_role in ('seller', 'salon') %}<link rel="stylesheet" href="/static/css/seller.css?v=6">{% endif %}
+{% if user and ui_role == 'salon' %}<link rel="stylesheet" href="/static/css/owner.css?v=7">{% endif %}
+</head>
+<body{% if client_ui %} class="cl{{ ' sl' if ui_role == 'salon' }}"{% endif %}>
+{% if flashes %}<div class="flash">{% for k, t in flashes %}<div class="fl-{{k}}">{{ t }}</div>{% endfor %}</div>{% endif %}
+{% if user %}
+<aside class="side">
+  <a class="logo" href="/"><img src="/static/img/azima-logo.png" alt="Azima" style="width:36px;height:36px;object-fit:contain;border-radius:8px">{{ SITE }}</a>
+  {% if client_ui %}<div class="side-tag">{{ {'seller':'Sotuvchi paneli', 'salon':'Salon paneli'}.get(ui_role, "Go'zallik platformasi") }}</div>{% endif %}
+  <div class="role">{{ ROLE_NAMES[ui_role] }}</div>
+  <nav class="nav">
+    {% for id, label, href, ic in nav %}
+    <a href="{{ href }}" class="{{ 'on' if active == id }}">{{ icon(ic, 18, 2) }}{{ label }}{% if id == 'buyurtmalar' and new_count %}<em class="nav-n">{{ new_count }}</em>{% endif %}</a>
+    {% endfor %}
+    {% if switch %}<a href="{{ switch[1] }}" class="nav-switch">{{ icon(switch[2], 18, 2) }}{{ switch[0] }}</a>{% endif %}
+  </nav>
+  <div class="me">
+    <span class="av" style="width:36px;height:36px;font-size:12px">{{ user.initials }}</span>
+    <div class="grow">
+      <div class="b small" style="font-size:13.5px">{{ user.full_name }}</div>
+      <div class="xs muted">{% if plan == 'premium' %}✦ Azima a'zo{% elif plan == 'trial' %}Sinov davri{% elif plan == 'oddiy' %}Azima a'zo{% else %}{{ pretty_phone(user.phone) }}{% endif %}</div>
+    </div>
+    <a href="/chiqish" class="iconbtn" style="width:34px;height:34px;border-radius:9px" aria-label="Chiqish" title="Chiqish">{{ icon('logout', 16, 2) }}</a>
+  </div>
+</aside>
+
+<div class="main">
+  <div class="top">
+    <div class="in-top">
+      {% block topleft %}{% if ui_role in ('client', 'master') %}<form action="/app/salonlar" class="search grow">{{ icon('search', 18, 2) }}<input name="q" aria-label="Qidirish" placeholder="Salon, xizmat yoki krem qidiring..."></form>{% else %}<div class="grow"></div>{% endif %}{% endblock %}
+      {% if switch %}<a href="{{ switch[1] }}" class="top-switch hide-d">{{ icon(switch[2], 16, 2) }}<span>{{ switch[0] }}</span></a>{% endif %}
+      <a href="/xabarlar" class="iconbtn" aria-label="Xabarlar" style="position:relative">
+        {{ icon('bell', 18, 2) }}
+        {% if unread %}<span class="dot">{{ unread }}</span>{% endif %}
+      </a>
+      {% if ui_role in ('client', 'master') %}
+      <a href="/app/salonlar?f=saqlangan" class="iconbtn hide-m" aria-label="Saqlangan salonlar">{{ icon('heart', 18, 2) }}</a>
+      {% set cart_n = request.session.get('cart', {}).values()|sum %}
+      <a href="/app/savat" class="iconbtn hide-m" aria-label="Savat" style="position:relative">{{ icon('bag', 18, 2) }}{% if cart_n %}<span class="dot">{{ cart_n }}</span>{% endif %}</a>
+      <a href="/app/profil" class="userchip hide-m" aria-label="Profil"><span class="av">{{ user.initials }}</span></a>
+      {% endif %}
+      <a href="/chiqish" class="iconbtn hide-d" aria-label="Chiqish">{{ icon('logout', 17, 2) }}</a>
+    </div>
+  </div>
+  <main class="content">{% block content %}{% endblock %}</main>
+</div>
+
+<nav class="tabbar {{ 'dk' if ui_role == 'admin' }}">
+  {% for id, label, href, ic in tabs %}
+  <a href="{{ href }}" class="{{ 'on' if active == id }}">{{ icon(ic, 22, 1.8) }}<span>{{ label }}</span></a>
+  {% endfor %}
+</nav>
+
+{% else %}
+{% block public %}{% endblock %}
+{% endif %}
+{% include "partials/tg.html" %}
+</body>
+</html>

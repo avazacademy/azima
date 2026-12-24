@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Kosmetolog{% endblock %}
+{% block content %}
+<div class="page-h"><h1>Kosmetolog savollari</h1></div>
+<div class="grid ad-chat" style="align-items:start">
+  <div class="card padx list">
+    {% for t in threads %}{% set u = clients[t.client_id] %}
+    <a href="?c={{ t.client_id }}" class="li" style="text-decoration:none;color:var(--ink);{{ 'background:var(--plum-xl);margin:0 -16px;padding:12px 16px' if t.client_id == cur }}">
+      <span class="av">{{ u.initials }}</span><span class="grow"><b class="small">{{ u.full_name }}</b><span class="xs muted" style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ t.text or '[rasm/mahsulot]' }}</span></span>
+      {% if t.from_client %}<span class="dot" style="position:static">!</span>{% endif %}</a>
+    {% else %}<div class="empty small">Savol yo'q</div>{% endfor %}
+  </div>
+  {% if cur_user %}
+  <div class="card">
+    <div class="row pad" style="border-bottom:1px solid var(--line)"><span class="av">{{ cur_user.initials }}</span><div class="grow"><b>{{ cur_user.full_name }}</b><div class="xs muted">Teri turi: {{ cur_user.skin_type or 'aniqlanmagan' }}</div></div></div>
+    <div class="col gap8" style="padding:16px;background:var(--bg);min-height:300px">
+      {% for msg in msgs %}
+      <div class="{{ 'msg-them' if msg.from_client else 'msg-me' }}">{% if msg.image %}<img src="{{ msg.image }}" alt="" style="max-width:220px;border-radius:10px;display:block;margin-bottom:6px">{% endif %}{{ msg.text }}{% if msg.product %}<div class="b small">→ {{ msg.product.name }}</div>{% endif %}<div class="msg-t">{{ msg.created_at.strftime('%d.%m %H:%M') }}{% if msg.paid_extra %} · pullik{% endif %}</div></div>
+      {% endfor %}
+    </div>
+    <form method="post" action="/admin/kosmetolog/{{ cur }}" class="stack s10 pad" style="border-top:1px solid var(--line)">
+      <textarea name="text" class="in" placeholder="Javob…" style="min-height:70px"></textarea>
+      <div class="row" style="gap:8px"><select name="product_id" class="in grow" style="min-width:0" aria-label="Mahsulot tavsiya"><option value="0">Mahsulot tavsiya qilmaslik</option>{% for p in products %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</select><button class="btn bp">Yuborish</button></div>
+    </form>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

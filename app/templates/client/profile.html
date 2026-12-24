@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% from "partials/drop.html" import drop %}
+{% block title %}Profil{% endblock %}
+{% block topleft %}<div class="grow"></div>{% endblock %}
+{% block content %}
+<div class="prof-head">
+  <span class="big-av">{{ user.initials }}</span>
+  <div class="grow"><h1>{{ user.full_name }}</h1><p>{{ pretty_phone(user.phone) }} · {{ district }}</p></div>
+  <a href="?edit=1" class="soft-btn">{{ icon('edit', 18) }} Tahrirlash</a>
+</div>
+<div class="cols">
+  <div class="col-main">
+    {% if edit %}
+    <form method="post" class="panel edit">
+      <label>Ism<input name="first_name" class="in" value="{{ user.first_name }}" required></label>
+      <label>Familiya<input name="last_name" class="in" value="{{ user.last_name }}"></label>
+      <div class="fld-d"><span>Tuman</span>{{ drop('district', 'Tuman', district_items, district) }}</div>
+      <label>Tug'ilgan sana<input type="date" name="birth_date" class="in" value="{{ user.birth_date }}"></label>
+      <label class="wide">Yetkazish manzili<input name="address" class="in" value="{{ user.address }}"></label>
+      <div class="wide row"><button class="wine-btn">Saqlash</button><a href="/app/profil" class="soft-btn">Bekor</a></div>
+    </form>
+    <script src="/static/js/drop.js?v=1"></script>
+    {% endif %}
+    <section class="sub-card">
+      <div class="grow"><small>Obuna</small>
+        <b>{% if sub %}{{ {'trial':'Sinov davri','oddiy':'Azima a\'zo','premium':'Azima a\'zo'}[sub.plan] }}{% else %}Faol emas{% endif %}</b>
+        {% if sub %}<small>{{ icon('calendar', 16) }} {{ 'Tugaydi' if sub.plan == 'trial' or not sub.auto_renew else "Keyingi to'lov" }}: {{ dayname(sub.expires_at.date()) }}</small>{% endif %}</div>
+      <span class="emo" aria-hidden="true">👑</span>
+      <a href="/app/obuna" class="white-btn">Boshqarish</a>
+    </section>
+    <div class="stats3">
+      {% for i, v, t in [('calendar', visits, 'Yozilish'), ('star', money(saved), 'Tejaldi'), ('gift', money(user.bonus), 'Bonus')] %}
+      <div class="panel">{{ icon(i, 28, 1.6) }}<b>{{ v }}</b><small>{{ t }}</small></div>
+      {% endfor %}
+    </div>
+    <h2>Mening</h2>
+    <section class="panel menu">
+      <a class="line" href="/app/yozilishlarim"><span class="ico">{{ icon('calendar', 20) }}</span><b class="grow">Yozilishlarim</b>›</a>
+      <a class="line" href="/app/yozilishlarim#buyurtmalar"><span class="ico">{{ icon('bag', 20) }}</span><b class="grow">Buyurtmalarim</b>›</a>
+      <a class="line" href="/app/teri-test"><span class="ico">{{ icon('check', 20) }}</span><span class="grow"><b>Teri turim:</b> {{ user.skin_type or 'aniqlanmagan' }}</span>›</a>
+      {% for s in saved_salons %}<a class="line" href="/app/salon/{{ s.id }}"><span class="ico">{{ icon('heart', 20) }}</span><b class="grow">{{ s.name }}</b>›</a>{% endfor %}
+    </section>
+  </div>
+  <aside class="col-side">
+    <section class="panel">
+      <h2>Sozlamalar</h2>
+      {% for k, i, t in [('notify_reminders','send','Eslatmalar (Telegram)'),('notify_promos','bell','Aksiya xabarlari'),('hide_photo','image','Profil rasmini salonlardan yashirish')] %}
+      <form method="post" action="/app/profil/sozlama" class="line"><input type="hidden" name="key" value="{{ k }}">{{ icon(i, 22) }}<b class="grow">{{ t }}</b>
+        <button class="toggle {{ 'on' if user[k] }}" role="switch" aria-checked="{{ 'true' if user[k] else 'false' }}" aria-label="{{ t }}"></button></form>
+      {% endfor %}
+      <div class="line">{{ icon('globe', 22) }}<b class="grow">Til</b><span class="muted">O'zbekcha</span></div>
+    </section>
+    <section class="panel">
+      <a class="line" href="https://t.me/AvazCoder_uz" target="_blank" rel="noopener">{{ icon('headset', 22) }}<b class="grow">Yordam va aloqa</b>›</a>
+      <a class="line out" href="/chiqish">{{ icon('logout', 22) }}<b class="grow">Chiqish</b></a>
+    </section>
+  </aside>
+</div>
+{% endblock %}

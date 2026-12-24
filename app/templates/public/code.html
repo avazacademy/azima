@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}SMS kod{% endblock %}
+{% block public %}
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&display=swap">
+<link rel="stylesheet" href="/static/css/landing.css?v=6">
+<link rel="stylesheet" href="/static/css/code.css?v=1">
+
+<div class="az cd">
+  {% include "public/_azhead.html" %}
+
+  <div class="cd-stage">
+    <div class="cd-side" aria-hidden="true"></div>
+    <img class="cd-silk" src="/static/img/code/silk.jpg" alt="">
+
+    <main class="cd-main">
+      <a class="cd-back" href="/kirish" aria-label="Orqaga"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg></a>
+      <div class="cd-icon"><svg width="62" height="62" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M6 20v22h36V20M6 42l13-11M42 42 29 31M6 22l18 13 18-13"/><path d="M11 25V6h26v19"/><path d="M17 15h.1M24 15h.1M31 15h.1" stroke-width="4" stroke-linecap="round"/></svg></div>
+      <h1>SMS kodni kiriting</h1>
+      <p class="cd-sub">{{ phone }} raqamiga 4 xonali kod yuborildi.</p>
+
+      <div class="cd-card">
+        <form method="post" id="code-form">
+          <label for="code">Tasdiqlash kodi</label>
+          <div class="cd-otp">
+            <input id="code" name="code" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="one-time-code" title="4 xonali kod" required autofocus>
+            <span></span><span></span><span></span><span></span>
+          </div>
+          <button class="cd-submit" type="submit">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m4 13 5 5L20 6"/></svg>
+            Tasdiqlash
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg>
+          </button>
+        </form>
+
+        <form method="post" action="/kirish">
+          <input type="hidden" name="phone" value="{{ phone }}">
+          <button class="cd-resend" id="resend" type="submit">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 0 1 14-5.3L20 9M20 4v5h-5M20 12a8 8 0 0 1-14 5.3L4 15M4 20v-5h5"/></svg>
+            <b>Kodni qayta yuborish</b>
+            <span id="timer"></span>
+          </button>
+        </form>
+
+        <p class="cd-safe">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 5 6v6c0 5 3.5 7.5 7 9 3.500-1.500 7-4 7-9V6z"/><path d="m8.500 12 2.500 2.500 4.500-5"/></svg>
+          Sizning ma'lumotlaringiz xavfsiz va himoyalangan.
+        </p>
+      </div>
+    </main>
+  </div>
+</div>
+
+<script>
+(function () {
+  var input = document.getElementById('code');
+  var cells = document.querySelectorAll('.cd-otp span');
+  function paint() {
+    input.value = input.value.replace(/\D/g, '').slice(0, 4);
+    cells.forEach(function (c, i) {
+      c.textContent = input.value[i] || '';
+      c.classList.toggle('on', document.activeElement === input && i === Math.min(input.value.length, 3));
+    });
+  }
+  ['input', 'focus', 'blur'].forEach(function (e) { input.addEventListener(e, paint); });
+  paint();
+
+  var btn = document.getElementById('resend'), out = document.getElementById('timer'), left = 60;
+  function tick() {
+    out.textContent = left > 0 ? '00:' + String(left % 60).padStart(2, '0') : '';
+    if (left === 60) out.textContent = '01:00';
+    btn.disabled = left > 0;
+    if (left-- > 0) setTimeout(tick, 1000);
+  }
+  tick();
+})();
+</script>
+{% endblock %}

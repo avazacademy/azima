@@ -1,0 +1,138 @@
+{% extends "base.html" %}
+{% block title %}Mahsulotlar{% endblock %}
+{% macro pi(name) -%}
+<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+{%- if name == 'Yuz kremi' %}<path d="M4 12h16v6a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3zM4 15h16M6 12c0-3 2-4 4-4 0-2 1.500-4 3-4 0 2 2 2 3 4 1.500 0 2 2 2 4"/>
+{%- elif name == 'Tozalash' %}<path d="M9 4h4M11 4v3M9 7h5v3M8 10h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zM14 4h2"/>
+{%- elif name == 'Niqob' %}<path d="M12 3c4.500 0 7 3 7 8 0 6-3.500 10-7 10s-7-4-7-10c0-5 2.500-8 7-8zM8.500 10.500c.8-.8 2.200-.8 3 0M12.500 10.500c.8-.8 2.200-.8 3 0M10 16h4"/>
+{%- elif name == 'Quyoshdan' %}<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.900 4.900l1.400 1.400M17.700 17.700l1.400 1.400M2 12h2M20 12h2M4.900 19.100l1.400-1.400M17.700 6.300l1.400-1.400"/>
+{%- elif name == 'Serum' %}<path d="m14 4 6 6M16 6l-9.500 9.500a2 2 0 0 0 0 2.800l.2.2a2 2 0 0 0 2.800 0L19 9M10 12l2 2M5 19l-2 2"/>
+{%- elif name == 'Hammasi' %}<path d="M5 19c0-9 5-14 15-14 0 10-5 15-14 15zM5 19 13 11"/>
+{%- elif name == 'Quruq' %}<path d="M12 3s-6 7-6 11a6 6 0 0 0 12 0c0-4-6-11-6-11zM10 16a2 2 0 0 0 2 2"/>
+{%- elif name == "Yog'li" %}<path d="M10 3s-5 6-5 10a5 5 0 0 0 10 0c0-4-5-10-5-10zM15.500 9.500C17 11.500 19 14 19 16a4 4 0 0 1-5 3.900"/>
+{%- elif name == 'Aralash' %}<path d="M12 3v18M7 21h10M5 7h14M5 7l-3 6a3 3 0 0 0 6 0zM19 7l-3 6a3 3 0 0 0 6 0z"/>
+{%- elif name == 'Sezgir' %}<path d="M20 4C10 4 5 9 5 17v3M20 4c0 9-5 14-13 14M9 15l3-3M12 12l3-3"/>
+{%- elif name == 'Normal' %}<path d="M9 5v4M7 7h4M15 9l1.500 4 4 1.500-4 1.500L15 20l-1.500-4-4-1.500 4-1.500zM6 15v3M4.500 16.500h3"/>
+{%- elif name == '__plus' %}<path d="M12 5v14M5 12h14"/>
+{%- elif name == '__down' %}<path d="m6 9 6 6 6-6"/>
+{%- elif name == '__check' %}<path d="m5 12 5 5 9-10"/>
+{%- else %}<path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9zM7.500 7.500h.01"/>
+{%- endif %}</svg>
+{%- endmacro %}
+
+{% macro picker(id, field, label, items, selected, new_label, new_field, new_ph) -%}
+<div class="pk" id="{{ id }}">
+  <span class="pk-lbl" id="{{ id }}-l">{{ label }} <i>*</i></span>
+  <input type="hidden" name="{{ field }}" value="{{ selected }}">
+  <button type="button" class="pk-btn" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="{{ id }}-l {{ id }}-v">
+    <span class="pk-ic">{{ pi(selected) }}</span><span class="pk-v" id="{{ id }}-v">{{ selected }}</span><span class="pk-arr">{{ pi('__down') }}</span></button>
+  <ul class="pk-list" role="listbox" aria-labelledby="{{ id }}-l" hidden>
+    {% for c in items %}
+    <li role="option" tabindex="-1" data-v="{{ c }}" aria-selected="{{ 'true' if c == selected else 'false' }}"><span class="pk-ic">{{ pi(c) }}</span><b>{{ c }}</b><span class="pk-ok">{{ pi('__check') }}</span></li>
+    {% endfor %}
+    <li role="option" tabindex="-1" data-v="__new" class="pk-add" aria-selected="false"><span class="pk-ic">{{ pi('__plus') }}</span><b>{{ new_label }}</b></li>
+  </ul>
+  <label class="pk-new" hidden><span>{{ new_label|replace(" qo'shish", "") }} nomi <i>*</i></span><input name="{{ new_field }}" maxlength="40" placeholder="{{ new_ph }}" disabled></label>
+</div>
+{%- endmacro %}
+
+{% block content %}
+{% set PS = {'active': ('ok','Faol'), 'pending': ('warn','Tekshiruvda'), 'rejected': ('err','Rad etilgan'), 'hidden': ('gray','Yashirilgan')} %}
+{% set ART = {'Yuz kremi':'cat-cream', 'Tozalash':'cat-foam', 'Niqob':'cat-mask', 'Quyoshdan':'cat-sun', 'Serum':'cat-serum'} %}
+<div class="s-prod">
+  <div class="s-prod-main">
+    <div class="s-head">{{ icon('box', 38, 1.6) }}<div><h1>Mahsulotlar ({{ rows|length }})</h1><p>Sotuvga qo'yilgan mahsulotlaringiz ro'yxati</p></div></div>
+    <section class="s-table pad">
+      {% for p in rows %}
+      <details class="s-p">
+        <summary>
+          <img src="{{ p.image or '/static/img/pages/' ~ ART.get(p.category, 'cat-cream') ~ '.jpg' }}" alt="">
+          <span class="grow"><b>{{ p.name }}</b><small>{{ money(p.price) }} so'm · a'zo narxi {{ money(p.member_price) }}</small><small class="{{ 'low' if p.stock <= 3 }}">{{ p.stock }} dona qoldi</small></span>
+          <em class="s-st {{ PS[p.status][0] }}">{{ PS[p.status][1] }}</em>
+        </summary>
+        <form method="post" action="/sotuvchi/mahsulotlar/{{ p.id }}" class="s-edit">
+          <label>Narxi<input type="number" name="price" value="{{ p.price }}" min="1" required></label>
+          <label>A'zo narxi<input type="number" name="member_price" value="{{ p.member_price }}" min="1" required></label>
+          <label>Soni<input type="number" name="stock" value="{{ p.stock }}" min="0" required></label>
+          <button class="wine-btn">Saqlash</button>
+        </form>
+        {% if p.status in ('active','hidden') %}<form method="post" action="/sotuvchi/mahsulotlar/{{ p.id }}/yashir"><button class="soft-btn">{{ "Ko'rsatish" if p.status == 'hidden' else 'Yashirish' }}</button></form>{% endif %}
+      </details>
+      {% else %}
+      <div class="s-empty"><img src="/static/img/seller/bag.jpg" alt=""><h3>Hali mahsulot yo'q</h3><p>Formadan yangi mahsulot qo'shing.</p></div>
+      {% endfor %}
+    </section>
+  </div>
+
+  <form method="post" enctype="multipart/form-data" class="s-form">
+    <h2>{{ icon('plus', 24, 2) }} Yangi mahsulot qo'shish</h2>
+    <label class="s-up s-multi">{{ icon('image', 34, 1.5) }}<span><b>+ Mahsulot rasmlarini yuklash</b><small>JPG, PNG · Maks. 8 MB · 5 tagacha</small></span><input type="file" name="images" accept="image/*" multiple></label>
+    <div class="s-thumbs" hidden></div>
+    <label class="wide"><span>Nomi <i>*</i></span><input name="name" required placeholder="Masalan: Vitamin C serum, 30 ml"></label>
+    <label><span>Brend <i>*</i></span><input name="brand" required placeholder="Brend nomi"></label>
+    <label><span>Soni <i>*</i></span><input name="stock" type="number" min="0" required placeholder="dona"></label>
+    {{ picker('pk-cat', 'category', 'Kategoriya', categories, categories[0], "Yangi kategoriya qo'shish", 'new_category', 'Masalan: Lab parvarishi') }}
+    <label><span>Narxi <i>*</i></span><input name="price" type="number" min="1" required placeholder="so'm"></label>
+    <label><span>A'zo narxi <i>*</i></span><input name="member_price" type="number" min="1" required placeholder="so'm"></label>
+    {{ picker('pk-skin', 'skin', 'Teri turi', skin_types, 'Hammasi', "Yangi teri turi qo'shish", 'new_skin', 'Masalan: Muammoli') }}
+    <label>Qo'llash<input name="usage" placeholder="Kechqurun"></label>
+    <label>Yaroqlilik<input name="expiry" placeholder="2028-yil mart"></label>
+    <label class="wide">Tavsif<textarea name="description" rows="3" placeholder="Mahsulot haqida qisqacha ma'lumot..."></textarea></label>
+    <label class="s-up plain">{{ icon('shield', 30, 1.5) }}<span><b>+ Sertifikat (majburiy)</b><small>JPG, PNG, PDF · Maks. 8 MB</small></span><input type="file" name="certificate" accept="image/*,.pdf" required></label>
+    <button class="wine-btn wide">{{ icon('plus', 20, 2) }} Tekshirishga yuborish</button>
+  </form>
+</div>
+<script>
+document.querySelectorAll('.pk').forEach(function (pk) {
+  var btn = pk.querySelector('.pk-btn'), list = pk.querySelector('.pk-list'), items = [].slice.call(list.children),
+      hid = pk.querySelector('input[type=hidden]'), val = pk.querySelector('.pk-v'), ic = btn.querySelector('.pk-ic'),
+      box = pk.querySelector('.pk-new'), inp = box.querySelector('input');
+  function open(o) {
+    list.hidden = !o; btn.setAttribute('aria-expanded', o); pk.classList.toggle('open', o);
+    if (o) (list.querySelector('[aria-selected=true]') || items[0]).focus();
+  }
+  function pick(li) {
+    var isNew = li.dataset.v === '__new';
+    items.forEach(function (x) { x.setAttribute('aria-selected', x === li); });
+    hid.value = li.dataset.v;
+    val.textContent = isNew ? li.querySelector('b').textContent : li.dataset.v;
+    ic.innerHTML = li.querySelector('.pk-ic').innerHTML;
+    box.hidden = !isNew; inp.disabled = !isNew; inp.required = isNew;
+    open(false);
+    if (isNew) inp.focus(); else btn.focus();
+  }
+  btn.addEventListener('click', function () { open(list.hidden); });
+  btn.addEventListener('keydown', function (e) { if (e.key === 'ArrowDown') { e.preventDefault(); open(true); } });
+  items.forEach(function (li, i) {
+    li.addEventListener('click', function () { pick(li); });
+    li.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowDown') { e.preventDefault(); (items[i + 1] || items[0]).focus(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); (items[i - 1] || items[items.length - 1]).focus(); }
+      else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(li); }
+      else if (e.key === 'Escape' || e.key === 'Tab') { open(false); if (e.key === 'Escape') btn.focus(); }
+    });
+  });
+  document.addEventListener('click', function (e) { if (!pk.contains(e.target)) open(false); });
+});
+document.querySelectorAll('.s-up input').forEach(function (i) {
+  var t = i.parentNode.querySelector('small'), was = t.textContent,
+      thumbs = i.closest('.s-form,.s-up').parentNode.querySelector('.s-thumbs') || i.parentNode.nextElementSibling;
+  i.addEventListener('change', function () {
+    if (i.multiple && thumbs) {
+      var n = Math.min(i.files.length, 5);
+      t.textContent = n ? n + ' ta rasm tanlandi' : was;
+      i.parentNode.classList.toggle('picked', n > 0);
+      thumbs.innerHTML = ''; thumbs.hidden = !n;
+      for (var j = 0; j < n; j++) {
+        var img = document.createElement('img');
+        img.src = URL.createObjectURL(i.files[j]);
+        thumbs.appendChild(img);
+      }
+    } else {
+      t.textContent = i.files.length ? i.files[0].name : was;
+      i.parentNode.classList.toggle('picked', i.files.length > 0);
+    }
+  });
+});
+</script>
+{% endblock %}

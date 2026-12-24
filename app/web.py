@@ -1,0 +1,141 @@
+"""Shablonlar, sessiya, foydalanuvchini aniqlash va rol tekshiruvi."""
+import os
+from fastapi import Request, Depends
+from fastapi.responses import RedirectResponse
+from fastapi.templating import Jinja2Templates
+from sqlalchemy.orm import Session
+from .db import get_db
+from . import models as m, services as sv
+from .config import settings
+
+TEMPLATES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "templates")
+templates = Jinja2Templates(directory=TEMPLATES_DIR)
+templates.env.globals.update(
+    money=sv.money, mln=sv.mln, dayname=sv.dayname, hm=sv.hm, duration_text=sv.duration_text,
+    pretty_phone=sv.pretty_phone, WEEKDAYS=sv.WEEKDAYS, ROLE_NAMES=m.ROLE_NAMES, SITE=settings.SITE_NAME,
+    MONTHS=sv.MONTHS,
+)
+
+ROLE_HOME = {
+    m.CLIENT: "/app",
+    m.SALON_OWNER: "/salon",
+    m.SELLER: "/sotuvchi",
+    m.ADMIN: "/admin",
+    m.MASTER: "/app",  # ustalar login qilsa mijoz sifatida yo'naltiriladi
+}
+
+NAV = {
+    m.CLIENT: [
+        ("bosh", "Asosiy", "/app", "home"),
+        ("salonlar", "Salonlar", "/app/salonlar", "scissors"),
+        ("dokon", "Do'kon", "/app/dokon", "bag"),
+        ("yozilish", "Yozilishlar", "/app/yozilishlarim", "calendar"),
+        ("toy", "To'y paketi", "/app/toy", "crown"),
+        ("kosmetolog", "Kosmetolog", "/app/kosmetolog", "leaf"),
+        ("bonus", "Bonuslar", "/app/bonus", "gift"),
+        ("obuna", "Obuna", "/app/obuna", "diamond"),
+        ("profil", "Profil", "/app/profil", "user"),
+    ],
+    m.SALON_OWNER: [
+        ("panel", "Panel", "/salon", "home"),
+        ("jadval", "Jadval", "/salon/jadval", "calendar"),
+        ("mijozlar", "Mijozlar", "/salon/mijozlar", "users"),
+        ("statistika", "Statistika", "/salon/statistika", "chart"),
+        ("xizmatlar", "Xizmatlar", "/salon/xizmatlar", "list"),
+        ("aksiya", "Aksiyalar", "/salon/aksiya", "tag"),
+        ("sharhlar", "Sharhlar", "/salon/sharhlar", "star"),
+        ("profil", "Salon profili", "/salon/profil", "building"),
+        ("tarif", "Tarif va to'lov", "/salon/tarif", "card"),
+    ],
+    m.SELLER: [
+        ("buyurtmalar", "Buyurtmalar", "/sotuvchi", "bag"),
+        ("mahsulotlar", "Mahsulotlar", "/sotuvchi/mahsulotlar", "box"),
+        ("hisob", "Hisob", "/sotuvchi/hisob", "wallet"),
+    ],
+    m.ADMIN: [
+        ("panel", "Panel", "/admin", "chart"),
+        ("salonlar", "Salonlar", "/admin/salonlar", "building"),
+        ("foydalanuvchilar", "Foydalanuvchilar", "/admin/foydalanuvchilar", "users"),
+        ("tolovlar", "To'lovlar", "/admin/tolovlar", "card"),
+        ("shikoyatlar", "Shikoyatlar", "/admin/shikoyatlar", "alert"),
+        ("mahsulotlar", "Mahsulotlar", "/admin/mahsulotlar", "grid"),
+        ("yozishmalar", "Yozishmalar", "/admin/yozishmalar", "send"),
+        ("kosmetolog", "Kosmetolog", "/admin/kosmetolog", "chat"),
+    ],
+}
+
+TABS = {
+    m.CLIENT: ["bosh", "salonlar", "dokon", "yozilish", "profil"],
+    m.SALON_OWNER: ["panel", "jadval", "mijozlar", "statistika", "menu"],
+    m.SELLER: ["buyurtmalar", "mahsulotlar", "hisob"],
+    m.ADMIN: ["panel", "salonlar", "foydalanuvchilar", "yozishmalar", "tolovlar"],
+}
+
+
+class LoginRequired(Exception):
+    pass
+
+
+class Forbidden(Exception):
+    def __init__(self, home="/"):
+        self.home = home
+
+
+def flash(request: Request, text: str, kind: str = "ok"):
+    request.session.setdefault("flash", []).append([kind, text])
+
+
+def current_user(request: Request, db: Session = Depends(get_db)) -> m.User | None:
+    uid = request.session.get("uid")
+    if not uid:
+        return None
+    u = db.get(m.User, uid)
+    if not u or u.is_blocked:
+        request.session.pop("uid", None)
+        return None
+    return u
+
+
+def require(*roles):
+    def dep(request: Request, db: Session = Depends(get_db)):
+        u = current_user(request, db)
+        if not u:
+            raise LoginRequired()
+        if roles and u.role not in roles:
+            raise Forbidden(ROLE_HOME.get(u.role, "/"))
+        return u
+    return dep
+
+
+def render(request: Request, name: str, db: Session, user: m.User | None = None, active: str = "", **ctx):
+    flashes = request.session.pop("flash", [])
+    plan = sv.user_plan(db, user) if user else ""
+    nav, tabs, ui_role, switch = [], [], "", None
+    if user:
+        role = user.role if user.role != m.MASTER else m.CLIENT
+        if role in (m.SALON_OWNER, m.SELLER):
+            if request.url.path.startswith("/app"):
+                switch = ("Salon paneli" if role == m.SALON_OWNER else "Do'kon paneli", ROLE_HOME[role],
+                          "building" if role == m.SALON_OWNER else "box")
+                role = m.CLIENT
+            else:
+                switch = ("Mijoz bo'limi", "/app", "user")
+        ui_role = role
+        nav = NAV.get(role, [])
+        tab_ids = TABS.get(role, [])
+        menu_item = ("menu", "Ko'proq", "/salon/menu", "menu")
+        all_items = {n[0]: n for n in nav + [menu_item]}
+        tabs = [all_items[t] for t in tab_ids if t in all_items]
+    unread = 0
+    if user:
+        from sqlalchemy import select, func
+        unread = db.scalar(select(func.count(m.Notification.id)).where(
+            m.Notification.user_id == user.id, m.Notification.read == False)) or 0  # noqa
+    return templates.TemplateResponse(request, name, {
+        "user": user, "ui_role": ui_role, "switch": switch, "plan": plan, "is_premium": sv.has_premium(plan), "nav": nav, "tabs": tabs,
+        "active": active, "flashes": flashes, "unread": unread, **ctx,
+    })
+
+
+def redirect(url: str):
+    return RedirectResponse(url, status_code=303)

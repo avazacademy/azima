@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Savat{% endblock %}
+{% block topleft %}<a href="/app/dokon" class="back" aria-label="Orqaga">{{ icon('back', 20, 2) }}</a><div class="grow b">Savat · {{ lines|length }} ta mahsulot</div>{% endblock %}
+{% block content %}
+{% if not lines %}
+<div class="card empty" style="max-width:520px;margin:20px auto">Savat bo'sh. <a href="/app/dokon">Do'konga o'tish</a></div>
+{% else %}
+<form method="post" action="/app/savat/buyurtma" class="grid gside has-cta">
+  <div class="stack">
+    <div class="card padx list">
+      {% for l in lines %}
+      <div class="li">
+        <div class="ph" style="width:64px;height:64px;border-radius:12px;background:#F7EEF2">{% if l.p.image %}<img src="{{ l.p.image }}" alt="">{% else %}Rasm{% endif %}</div>
+        <div class="grow"><div class="b small">{{ l.p.name }}</div><div class="xs muted">{{ l.p.brand }}</div><div class="xb mt4">{{ money(l.total) }} so'm</div></div>
+        <select class="in" style="width:80px" aria-label="Soni" form="q{{ l.p.id }}" name="qty" onchange="document.getElementById('q{{ l.p.id }}').submit()">{% for i in range(0, 11) %}<option value="{{i}}" {{ 'selected' if i == l.qty }}>{{ i if i else 'O\'chir' }}</option>{% endfor %}</select>
+      </div>
+      {% endfor %}
+    </div>
+    <div class="stack s10">
+      <h3>Yetkazib berish</h3>
+      <div class="grid g2" style="gap:8px">
+        <a href="?yetkazish=home&bonus={{ 1 if use_bonus else 0 }}" class="card pad" style="text-decoration:none;color:var(--ink);{{ 'border:2px solid var(--plum);background:var(--plum-xl)' if delivery == 'home' }}"><b class="small">Uyga, ertaga 10–14</b><div class="small {{ 'ok b' if delivery_free else 'muted' }}">{{ 'Bepul (Premium)' if delivery_free else '10 000 so\'m' }}</div></a>
+        <a href="?yetkazish=pickup&bonus={{ 1 if use_bonus else 0 }}" class="card pad" style="text-decoration:none;color:var(--ink);{{ 'border:2px solid var(--plum);background:var(--plum-xl)' if delivery == 'pickup' }}"><b class="small">Salondan olib ketish</b><div class="small muted">Bepul</div></a>
+      </div>
+      <input type="hidden" name="delivery" value="{{ delivery }}">
+      {% if delivery == 'home' %}<input name="address" class="in" aria-label="Manzil" placeholder="Manzil" value="{{ user.address or (user.mahalla ~ ' mahallasi' if user.mahalla else '') }}">
+      {% else %}<select name="salon_id" class="in" aria-label="Salon">{% for s in salons %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select>{% endif %}
+    </div>
+    <div class="stack s10">
+      <h3>To'lov usuli</h3>
+      <div class="grid g3" style="gap:8px">
+        {% for k, t in [('click','Click'),('payme','Payme'),('naqd','Naqd')] %}<label><input class="plan-in" type="radio" name="method" value="{{k}}" {{ 'checked' if loop.first }}><span class="plan center b" style="padding:14px">{{ t }}</span></label>{% endfor %}
+      </div>
+    </div>
+  </div>
+  <div class="stack">
+    <label class="card pad row between" style="cursor:pointer"><span><b>Bonusdan foydalanish</b><br><span class="small muted">Mavjud: {{ money(user.bonus) }}</span></span>
+      <input type="checkbox" name="use_bonus" value="1" {{ 'checked' if use_bonus }} style="width:22px;height:22px;accent-color:var(--plum)" onchange="location.href='?yetkazish={{ delivery }}&bonus='+(this.checked?1:0)"></label>
+    <div class="card pad20 stack s10 small">
+      <div class="row between"><span class="muted">Mahsulotlar</span><span>{{ money(full) }}</span></div>
+      {% if full - sub %}<div class="row between"><span class="muted">A'zo chegirmasi</span><span class="ok">−{{ money(full - sub) }}</span></div>{% endif %}
+      {% if bonus %}<div class="row between"><span class="muted">Bonus</span><span class="ok">−{{ money(bonus) }}</span></div>{% endif %}
+      <div class="row between"><span class="muted">Yetkazish</span><span>{{ money(fee) }}</span></div>
+      <div class="row between" style="border-top:1px dashed var(--line2);padding-top:10px;font-size:17px"><b>Jami</b><b>{{ money(total) }} so'm</b></div>
+      <button class="btn bp lg full hide-m">To'lash · {{ money(total) }} so'm</button>
+    </div>
+  </div>
+  <div class="sticky-cta hide-d"><button class="btn bp lg full">To'lash · {{ money(total) }} so'm</button></div>
+</form>
+{% for l in lines %}<form id="q{{ l.p.id }}" method="post" action="/app/savat/ozgartir/{{ l.p.id }}"></form>{% endfor %}
+{% endif %}
+{% endblock %}

@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Mahsulotlar{% endblock %}
+{% block content %}
+<div class="page-h"><h1>Mahsulotlar tekshiruvi</h1></div>
+<div class="seg" style="margin-bottom:16px"><a href="?tab=pending" class="{{ 'on' if tab == 'pending' }}">Tekshiruvda ({{ counts.pending }})</a><a href="?tab=active" class="{{ 'on' if tab == 'active' }}">Faol ({{ counts.active }})</a><a href="?tab=rejected" class="{{ 'on' if tab == 'rejected' }}">Rad ({{ counts.rejected }})</a></div>
+<div class="grid gauto" style="grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr))">
+  {% for p in rows %}
+  <div class="card pad stack s10">
+    <div class="row"><div class="ph" style="width:60px;height:60px;border-radius:12px;background:#F7EEF2">{% if p.image %}<img src="{{ p.image }}" alt="">{% endif %}</div>
+      <div class="grow"><b>{{ p.name }}</b><div class="xs muted">{{ p.brand }} · {{ p.seller.shop_name }} · {{ money(p.price) }} / a'zo {{ money(p.member_price) }}</div></div></div>
+    {% if p.certificate %}<a href="{{ p.certificate }}" target="_blank" class="btn bg sm" style="align-self:flex-start">Sertifikatni ko'rish</a>{% else %}<span class="chip c-err">Sertifikat yo'q</span>{% endif %}
+    {% if p.status == 'pending' %}<div class="row" style="gap:8px"><form method="post" action="/admin/mahsulotlar/{{ p.id }}/rad" class="grow"><button class="btn bg full">Rad etish</button></form><form method="post" action="/admin/mahsulotlar/{{ p.id }}/tasdiq" class="grow"><button class="btn bok full">Tasdiqlash</button></form></div>{% endif %}
+  </div>
+  {% else %}<div class="card empty">Mahsulot yo'q</div>{% endfor %}
+</div>
+{% endblock %}

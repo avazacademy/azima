@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% from "salon/_ui.html" import head %}
+{% block title %}Statistika{% endblock %}
+{% block content %}
+{% macro delta(v, unit='%', bad_up=false) -%}
+{% if v is not none %}<p><em class="{{ 'down' if (v > 0 if bad_up else v < 0) }}">{{ '↑' if v > 0 else ('↓' if v < 0 else '') }} {{ '+' if v > 0 }}{{ v }}{{ unit }}</em> {{ versus }}</p>{% endif %}
+{%- endmacro %}
+<div class="o-top">{{ head('chart', 'Statistika', "Salon faoliyati bo'yicha asosiy ko'rsatkichlar") }}
+  <div class="o-acts"><span class="o-chip">{{ icon('calendar', 18) }} {{ range_label }}</span><a href="/salon/statistika.csv" class="o-chip">{{ icon('download', 18) }} Excel (CSV) yuklab olish</a></div></div>
+<nav class="s-tabs o-period">{% for k, t in [('kun','Kun'),('hafta','Hafta'),('oy','Oy'),('yil','Yil')] %}<a href="?davr={{ k }}" class="{{ 'on' if davr == k }}">{{ t }}</a>{% endfor %}</nav>
+<div class="s-stats four o-kpi">
+  <div class="s-stat rose"><span>{{ icon('coins', 26) }}</span><div><small>Daromad</small><b>{{ mln(rev) }} so'm</b>{{ delta(change) }}</div></div>
+  <div class="s-stat pink"><span>{{ icon('users', 26) }}</span><div><small>Yozilishlar</small><b>{{ total }}</b>{{ delta(d_total) }}</div></div>
+  <div class="s-stat gold"><span>{{ icon('percent', 26, 2) }}</span><div><small>Kelmay qolgan</small><b>{{ noshow_pct }}%</b>{{ delta(d_noshow, ' p.', true) }}</div></div>
+  <div class="s-stat green"><span>{{ icon('calendar', 26) }}</span><div><small>O'rtacha chek</small><b>{{ money(avg) }} so'm</b>{{ delta(d_avg) }}</div></div>
+</div>
+<div class="o-two wide">
+  <div class="o-stack">
+    <section class="o-card">
+      <h2>Daromad dinamikasi</h2>
+      <div class="o-big">{{ mln(rev) }} so'm</div>
+      <p class="o-muted">Shundan {{ SITE }} orqali: <b>{{ (rev_azima * 100 / rev)|round|int if rev else 0 }}%</b> · grafik: oxirgi 6 oy</p>
+      <div class="o-chart">
+        <div class="o-y">{% for t in ticks %}<span>{{ mln(t) if t else 0 }}</span>{% endfor %}</div>
+        <div class="o-bars">{% for b in bars %}<div class="{{ 'cur' if b.cur }}" title="{{ money(b.v) }} so'm"><i style="height:{{ (b.v * 100 / ticks[0])|round(1) }}%">{% if b.cur %}<em>{{ mln(b.v) }}</em>{% endif %}</i><span>{{ b.label }}</span></div>{% endfor %}</div>
+      </div>
+    </section>
+    <section class="o-card o-peak">
+      <div><span class="o-av">{{ icon('clock', 24) }}</span><p><small>Eng gavjum vaqt</small><b>{{ peak }}</b></p></div>
+      <div><span class="o-av">{{ icon('calendar', 24) }}</span><p><small>Eng mashhur kun</small><b>{{ peak_day }}</b></p></div>
+      <img src="/static/img/salon/calendar.jpg" alt="">
+    </section>
+  </div>
+  <div class="o-stack">
+    <section class="o-card">
+      <h2>Mening reytingim <a href="/salon/sharhlar">Sharhlar →</a></h2>
+      <div class="o-rating">
+        <div><b>{{ my_rating or '—' }}</b><span class="o-stars" aria-label="{{ my_rating }} yulduz">{{ '★' * (my_rating|round|int) }}<i>{{ '★' * (5 - my_rating|round|int) }}</i></span><small>{{ my_cnt }} ta baho</small></div>
+        <div class="grow">{% for x in stars %}<p>{{ x.n }} <i class="o-gold">★</i><span><em style="width:{{ x.pct }}%"></em></span>{{ x.c }}</p>{% endfor %}</div>
+      </div>
+      <div class="o-row"><em class="o-rank {{ 'r' ~ rank if rank and rank <= 3 }}">{{ rank or '—' }}</em><span class="grow"><b>{% if rank %}{{ salon_total }} ta salonchi orasida {{ rank }}-o'rin{% else %}Hali baho yo'q{% endif %}</b><small>Mijozlar yozilishdan keyin qo'ygan 1–5 yulduz asosida</small></span></div>
+      <div class="o-row"><span class="o-av sm">{{ icon('star', 18) }}</span><span class="grow">Shu davrda yangi baholar</span><b>{{ period_reviews }} ta</b></div>
+    </section>
+    <section class="o-card">
+      <h2>Top xizmatlar <a href="/salon/xizmatlar">Barchasi →</a></h2>
+      {% for name, n in top_services %}<div class="o-row"><span class="o-av sm">{{ icon('scissors', 18) }}</span><span class="grow">{{ name }}</span><b>{{ n }} ta</b></div>{% else %}<p class="o-none">Ma'lumot yo'q</p>{% endfor %}
+    </section>
+  </div>
+</div>
+{% endblock %}

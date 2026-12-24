@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Portfolio{% endblock %}
+{% block content %}
+<div class="page-h"><div class="row"><div class="av" style="width:64px;height:64px;font-size:24px">{% if mm.photo %}<img src="{{ mm.photo }}" alt="">{% else %}{{ mm.name[:1] }}{% endif %}</div>
+  <div><h1>{{ mm.name }}</h1><div class="small muted">{{ mm.specialty }} · ★ {{ rating or '—' }} · {{ rcount }} sharh</div></div></div></div>
+<div class="grid gside">
+  <div class="stack">
+    <div class="card pad20 stack s12">
+      <div class="row between"><h2>Ishlarim ({{ works|length }})</h2>
+        <form method="post" enctype="multipart/form-data"><label class="btn bp sm" style="cursor:pointer">+ Rasm yuklash<input type="file" name="files" accept="image/*" multiple style="display:none" onchange="this.form.submit()"></label></form></div>
+      <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px">
+        {% for w in works %}<div style="position:relative"><div class="ph" style="aspect-ratio:1/1;border-radius:10px"><img src="{{ w.path }}" alt="Ish rasmi"></div>
+          <form method="post" action="/usta/portfolio/{{ w.id }}/ochir" style="position:absolute;top:6px;right:6px"><button class="chip c-err" style="border:0;cursor:pointer" aria-label="O'chirish">×</button></form></div>
+        {% else %}{% for _ in range(6) %}<div class="ph" style="aspect-ratio:1/1;border-radius:10px">Ish rasmi</div>{% endfor %}{% endfor %}
+      </div>
+      <div class="xs muted">Rasmlar salon sahifangizda va qidiruvda ko'rinadi</div>
+    </div>
+    <div class="card padx"><h3 style="padding-top:14px">So'nggi sharhlar</h3><div class="list">
+      {% for r in reviews %}<div class="li top"><div class="grow"><div class="row between"><b class="small">{{ r.client.first_name }}</b><span class="stars xs">{{ '★' * r.rating }}</span></div><div class="small muted">{{ r.text }}</div></div></div>
+      {% else %}<div class="empty small">Hali sharh yo'q</div>{% endfor %}</div></div>
+  </div>
+  <div id="daromad" class="card pad20">
+    <div class="row between" style="align-items:baseline"><h2>Daromad · {{ month }}</h2></div>
+    <div style="font-size:30px;font-weight:800;margin:6px 0 2px">{{ money(total) }} so'm</div>
+    <div class="xs muted">Ulushim {{ mm.share_pct }}% · {{ n }} mijoz</div>
+    <div class="list mt12">
+      <div class="li between small"><span class="muted">Xizmatlardan (ulush)</span><b>{{ money(share) }}</b></div>
+      <div class="li between small"><span class="muted">Jami xizmatlar summasi</span><b>{{ money(services_sum) }}</b></div>
+      <div class="li between small"><span class="muted">Reyting bonusi</span><b class="ok">+{{ money(bonus) }}</b></div>
+      <div class="li between small"><span class="muted">Kelmay qolgan mijozlar</span><b>{{ no_shows }} ta</b></div>
+    </div>
+    <div class="xs muted mt8">Reyting 4.8+ va oyiga 10+ mijoz bo'lsa — 100 000 so'm bonus.</div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% from "salon/_ui.html" import head %}
+{% block title %}Aksiyalar{% endblock %}
+{% block content %}
+{{ head('tag', 'Aksiyalar', 'Salon uchun maxsus aksiyalar va chegirmalar') }}
+<div class="o-two wide">
+  <form method="post" class="o-card o-promo">
+    <h2>{{ icon('gift', 30) }} Yangi aksiya qo'shish</h2>
+    <p class="o-lbl">Aksiya turi</p>
+    <div class="o-seg">{% for k, t, ic in [('free_slot',"Bo'sh vaqt",'clock'),('comeback',"Sog'indik",'users'),('holiday','Bayram','calendar')] %}<a href="?tur={{ k }}" class="{{ 'on' if tur == k }}">{{ icon(ic, 20) }} {{ t }}</a>{% endfor %}</div>
+    <input type="hidden" name="tur" value="{{ tur }}">
+    {% if tur == 'free_slot' %}
+    <div class="o-form three">
+      <label>Kun<select name="d">{% for d in days %}<option value="{{ d.isoformat() }}">{{ 'Bugun, ' if loop.first }}{{ dayname(d) }}</option>{% endfor %}</select></label>
+      <label>Boshlanish<input type="time" name="start" value="16:00" required></label>
+      <label>Tugash<input type="time" name="end" value="18:00" required></label>
+    </div>
+    <div class="o-form two">
+      <label>Xizmat<select name="service_id"><option value="0">Barcha xizmatlar</option>{% for x in services %}<option value="{{ x.id }}">{{ x.name }}</option>{% endfor %}</select></label>
+    </div>
+    {% elif tur == 'holiday' %}
+    <div class="o-form two">
+      <label>Aksiya nomi<input name="title" placeholder="8-mart: barcha xizmatlarga −20%"></label>
+      <label>Sana<input type="date" name="d"></label>
+    </div>
+    {% else %}
+    <div class="o-note warn">45 kundan beri kelmagan mijozlaringizga chegirma xabari yuboriladi.</div>
+    {% endif %}
+    <p class="o-lbl">Chegirma</p>
+    <div class="o-pct">{% for p in [10,20,30,50] %}<label><input type="radio" name="pct" value="{{ p }}" {{ 'checked' if p == 30 }}><span>{{ p }}%</span></label>{% endfor %}</div>
+    {% if tur != 'comeback' %}<div class="o-note ok">{{ icon('send', 20) }}<span>Taxminan <b>~{{ money(audience) }} a'zoga</b> Telegram orqali xabar yuboriladi</span></div>{% endif %}
+    <div class="o-send"><button class="wine-btn">{{ icon('send', 22) }} E'lon qilish</button><img src="/static/img/salon/gift.jpg" alt=""></div>
+  </form>
+  <div class="o-stack">
+    <h2 class="o-title">{{ icon('clock', 30) }} Aksiyalar tarixi</h2>
+    {% for p in rows %}
+    <div class="o-card o-hist">
+      <span class="o-av sq">{{ icon('tag', 24) }}</span>
+      <div class="grow"><b>{{ p.title }}</b><small>{% if p.day %}{{ dayname(p.day) }}{% if p.start %} · {{ hm(p.start) }}–{{ hm(p.end) }}{% endif %} · {% endif %}{{ money(p.sent_to) }} kishiga · {{ p.booked }} tasi yozildi</small></div>
+      {% if p.active %}<em class="s-st ok">● Faol</em><form method="post" action="/salon/aksiya/{{ p.id }}/toxtat"><button class="soft-btn">To'xtatish</button></form>{% else %}<em class="s-st gray">Tugagan</em>{% endif %}
+    </div>
+    {% else %}<section class="o-card o-none">Hali aksiya yo'q</section>{% endfor %}
+  </div>
+</div>
+{% endblock %}

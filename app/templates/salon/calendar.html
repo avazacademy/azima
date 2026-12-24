@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% from "salon/_ui.html" import head %}
+{% block title %}Jadval{% endblock %}
+{% block content %}
+{% macro lanes(e) %}{% if e.lanes and e.lanes > 1 %};left:calc(8px + (100% - 16px) * {{ e.lane }} / {{ e.lanes }});right:auto;width:calc((100% - 16px) / {{ e.lanes }} - 4px){% endif %}{% endmacro %}
+<div class="o-top">{{ head('calendar', 'Jadval', 'Kunlik yozuvlaringiz va bo\'sh vaqtlaringiz') }}
+  <button type="button" class="wine-btn pill" onclick="document.getElementById('manual').toggleAttribute('open')">{{ icon('plus', 18, 2) }} Qo'lda yozish</button></div>
+<details id="manual" class="drawer o-card o-manual" {{ 'open' if request.query_params.get('yangi') }}><summary class="hide"></summary>
+  <form method="post" action="/salon/jadval/qolda" class="o-form three">
+    <label>Mijoz ismi<input name="name" required></label>
+    <label>Telefon<input name="phone" placeholder="+998"></label>
+    <label>Xizmat<select name="service_id">{% for x in services %}<option value="{{ x.id }}">{{ x.name }}</option>{% endfor %}</select></label>
+    <label>Sana<input type="date" name="d" value="{{ day.isoformat() }}"></label>
+    <label>Vaqt<input type="time" name="t" step="900" value="10:00"></label>
+    <button class="wine-btn">Saqlash</button>
+  </form>
+</details>
+<div class="o-week">
+  <a href="?d={{ prev }}" class="o-arrow" aria-label="Oldingi hafta">{{ icon('back', 20, 2) }}</a>
+  {% for d in week %}<a href="?d={{ d.isoformat() }}" class="o-day {{ 'on' if d == day }}"><span>{{ WEEKDAYS[d.weekday()] }}</span><b>{{ d.day }}{% if d == day %}{% set dn = dayname(d) %}<small class="o-mon">{{ dn[dn.find('-'):] if '-' in dn else '' }}</small>{% endif %}</b></a>{% endfor %}
+  <a href="?d={{ nextw }}" class="o-arrow" aria-label="Keyingi hafta">{{ icon('next', 20, 2) }}</a>
+</div>
+<div class="o-legend">
+  <span><i class="nf"></i>{{ SITE }} orqali</span><span><i class="mn"></i>Qo'lda / telefon</span><span><i class="pr"></i>Aksiya</span>
+</div>
+<div class="o-cal">
+  <div class="o-cal-in" style="--n:{{ cols|length }}">
+    <div class="o-cal-h"><span>{{ icon('clock', 26) }}</span>
+      {% for c in cols %}<div data-m="{{ c.m.id }}"><span class="o-av">{{ icon('calendar', 22) }}</span><span><b>{{ dayname(day) }}, {{ WEEKDAYS[day.weekday()] }}</b><small>{% if c.off %}Dam olish kuni{% else %}Ish vaqti: {{ hm(c.hours[0]) }} – {{ hm(c.hours[1]) }} · {{ c.evs|selectattr('b')|list|length }} ta yozuv{% endif %}</small></span></div>{% endfor %}
+    </div>
+    <div class="o-cal-b" style="height:{{ grid_h }}px">
+      <div class="o-hours">{% for h in hours %}<div>{{ '%02d:00'|format(h) }}</div>{% endfor %}</div>
+      {% for c in cols %}
+      <div class="o-col {{ 'off' if c.off }}" data-m="{{ c.m.id }}">
+        {% for e in c.evs %}
+          {% if e.b %}<div class="o-ev {{ 'nf' if e.b.source == 'azima' else 'mn' }} {{ 'dn' if e.b.status in ('done','no_show') }}" style="top:{{ e.top }}px;height:{{ e.h }}px{{ lanes(e) }}" title="{{ e.b.display_name }} · {{ e.b.service.name }} · {{ hm(e.b.start) }}–{{ hm(e.b.end) }}"><i></i><span><b>{{ e.b.display_name }}</b><small>{{ e.b.service.name }}{% if e.b.status == 'no_show' %} · kelmadi{% endif %}</small></span><time>{{ hm(e.b.start) }} – {{ hm(e.b.end) }}</time></div>
+          {% else %}<div class="o-ev pr" style="top:{{ e.top }}px;height:{{ e.h }}px{{ lanes(e) }}"><i></i><span><b>Bo'sh · −{{ e.p.pct }}%</b></span><time>{{ hm(e.p.start) }} – {{ hm(e.p.end) }}</time></div>{% endif %}
+        {% endfor %}
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}

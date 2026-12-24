@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block public %}
+<header class="pub-head"><div class="in-top">
+  <a class="logo" href="/" style="padding:0;gap:10px">
+    <img src="/static/img/azima-logo.png" alt="Azima" style="width:36px;height:36px;object-fit:contain">
+    {{ SITE }}
+  </a>
+  {% block headnav %}{% endblock %}
+</div></header>
+<main class="pub-main" style="padding-bottom:40px">{% block body %}{% endblock %}</main>
+{% endblock %}

@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}Do'kon{% endblock %}
+{% block topleft %}<form action="/app/dokon" class="search grow">{{ icon('search', 18, 2) }}<input name="q" value="{{ q }}" aria-label="Mahsulot qidirish" placeholder="Krem, serum, brend yoki kategoriya qidiring...">{% if cat %}<input type="hidden" name="cat" value="{{ cat }}">{% endif %}</form>{% endblock %}
+{% block content %}
+<section class="pg-hero shop">
+  <img src="/static/img/pages/shop-hero.jpg" alt="">
+  <h1>{{ SITE }} <em>Do'koni</em></h1>
+  <p>Original kosmetika mahsulotlari<br> endi bir joyda.</p>
+  <div class="hero-acts">
+    <a class="wine-btn pill" href="#mahsulotlar">Barcha mahsulotlar →</a>
+    {% set cart_n = request.session.get('cart', {}).values()|sum %}
+    <a class="soft-btn pill" href="/app/savat">{{ icon('bag', 18) }} Savat{% if cart_n %} ({{ cart_n }}){% endif %}</a>
+  </div>
+</section>
+
+{% set art = {'Yuz kremi':'cat-cream', 'Tozalash':'cat-foam', 'Niqob':'cat-mask', 'Quyoshdan':'cat-sun', 'Serum':'cat-serum'} %}
+{% set names = {'Quyoshdan':'Quyoshdan himoya'} %}
+<nav class="shop-cats">
+  <a href="/app/dokon" class="{{ 'on' if not cat }}">{{ icon('grid', 30, 1.6) }}<span>Hammasi</span></a>
+  {% for c in categories %}
+  <a href="/app/dokon?cat={{ c|urlencode }}" class="{{ 'on' if cat == c }}"><img src="/static/img/pages/{{ art.get(c, 'cat-cream') }}.jpg" alt=""><span>{{ names.get(c, c) }}</span></a>
+  {% endfor %}
+</nav>
+
+<div class="trust">
+  {% for i, t, d in [('gift','Original mahsulotlar','Faqat asl mahsulot'),('truck','Yetkazib berish',"Denov bo'ylab"),('shield',"Qulay to'lov",'Click, Payme, Uzum yoki naqd'),('percent','Doimiy chegirmalar', SITE ~ " a'zolari uchun")] %}
+  <div>{{ icon(i, 28, 1.6) }}<span><b>{{ t }}</b><small>{{ d }}</small></span></div>
+  {% endfor %}
+</div>
+
+<div class="sec-h" id="mahsulotlar"><h2>Tanlangan mahsulotlar</h2>{% if cat or q %}<a href="/app/dokon">Hammasini ko'rish →</a>{% endif %}</div>
+{% set photos = {'CeraVe':'p-cerave', 'La Roche-Posay':'p-laroche', 'The Ordinary':'p-ordinary'} %}
+<div class="prod-grid">
+  {% for p in products %}
+  {% set photo = photos.get(p.brand) if not p.image else none %}
+  <article class="pcard">
+    <div class="pimg">
+      <a href="/app/mahsulot/{{ p.id }}" tabindex="-1">
+        {% if p.image %}<img src="{{ p.image }}" alt="{{ p.name }}">
+        {% elif photo %}<img class="fill" src="/static/img/pages/{{ photo }}.jpg" alt="{{ p.name }}">
+        {% else %}<span class="ph-cat"><img src="/static/img/pages/{{ art.get(p.category, 'cat-cream') }}.jpg" alt=""></span>{% endif %}
+      </a>
+      {% if p.pct %}<span class="pbadge">−{{ p.pct }}%</span>{% endif %}
+      <form method="post" action="/app/mahsulot/{{ p.id }}/saqlash"><input type="hidden" name="back" value="/app/dokon{{ '?cat=' ~ cat|urlencode if cat }}">
+        <button class="pfav {{ 'on' if p.id in favorites }}" aria-label="Saqlash">{{ icon('heart', 20, 1.8) }}</button></form>
+    </div>
+    <div class="pbody">
+      <a href="/app/mahsulot/{{ p.id }}"><b>{{ p.brand }} {{ p.name }}</b></a>
+      <small>{{ names.get(p.category, p.category) }}</small>
+      <div class="price"><strong>{{ money(p.member_price) }} so'm</strong>{% if p.pct %}<s>{{ money(p.price) }} so'm</s>{% endif %}</div>
+      {% if p.stock > 0 %}
+      <form method="post" action="/app/savat/qosh/{{ p.id }}"><button class="wine-btn full">{{ icon('bag', 18) }} Savatga qo'shish</button></form>
+      {% else %}<button class="soft-btn full" disabled>Tugagan</button>{% endif %}
+    </div>
+  </article>
+  {% else %}<div class="panel center-txt" style="grid-column:1/-1">Mahsulot topilmadi. <a href="/app/dokon">Hammasini ko'rish</a></div>{% endfor %}
+</div>
+<a href="/app/teri-test" class="promo-line">{{ icon('user', 26) }}<span><b>Qaysi krem sizga mos?</b><small>1 daqiqalik teri testi{% if user.skin_type %} · sizniki: {{ user.skin_type }}{% endif %}</small></span><span class="wine-btn">Boshlash →</span></a>
+{% endblock %}

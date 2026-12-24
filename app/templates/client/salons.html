@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% from "partials/drop.html" import drop %}
+{% block title %}Salonlar{% endblock %}
+
+{% macro ci(c) -%}
+{%- set paths = {
+  'all':'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+  'Soch':'M6 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM8.1 7.9L20 20M8.1 16.1L20 4',
+  'Manikyur':'M7 12h10v9H7zM10 12V3h4v9',
+  'Pedikyur':'M9 21c-4 0-1-6-2-10S9 4 12 5s4 6 2 9-1 7-5 7zM16 4h.01M19 7h.01M20 11h.01',
+  'Qosh':'M3 14c5-7 13-7 18-2',
+  'Kiprik':'M3 9c5 7 13 7 18 0M6 12.5 4 16M10 14.500 9.500 18M14 14.500l.5 3.500M18 12.500l2 3.500',
+  'Makiyaj':'M9 11h6v10H9zM10 11V6l4-3v8',
+  'Permanent makiyaj':'M4 20l4-1 11-11-3-3L5 16zM14 7l3 3',
+  'Yuz parvarishi':'M12 21c-5 0-7-5-7-10s3-8 7-8 7 3 7 8-2 10-7 10zM9 11h.01M15 11h.01M10 16h4',
+  'Depilatsiya':'M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z',
+  'Tana parvarishi va SPA':'M12 19c-5 0-9-3-9-8 4 0 9 3 9 8zm0 0c5 0 9-3 9-8-4 0-9 3-9 8zm0 0c-4-3-5-9 0-14 5 5 4 11 0 14z',
+  'Kelin xizmatlari':'M3 7l4.5 4L12 4l4.500 7L21 7l-2 12H5z',
+  'Erkaklar uchun':'M5 3v18M9 3v18M9 6h11M9 10h11M9 14h11M9 18h11',
+  'Bolalar uchun':'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9 10h.01M15 10h.01M8 15c2 2 6 2 8 0',
+  'Pirsing va boshqalar':'M6 3h12l4 6-10 12L2 9zM2 9h20'
+} -%}
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ paths.get(c, 'M12 8v8M8 12h8') }}"/></svg>
+{%- endmacro %}
+
+{% macro qs() -%}
+/app/salonlar?{% set d = {'q': q, 'cat': cat, 'f': f, 'sort': sort if sort != 'reyting' else ''} %}{% for k, v in d.items() %}{% set val = kwargs[k] if k in kwargs else v %}{% if val %}{{ k }}={{ val|urlencode }}&{% endif %}{% endfor %}
+{%- endmacro %}
+
+{% block topleft %}
+<form action="/app/salonlar" class="search grow sl-search">
+  {{ icon('search', 18, 2) }}
+  <input name="q" value="{{ q }}" aria-label="Salon qidirish" placeholder="Salon, xizmat yoki krem nomini kiriting...">
+  {% for k, v in [('cat', cat), ('f', f)] %}{% if v %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endif %}{% endfor %}
+</form>
+{% endblock %}
+
+{% block content %}
+<section class="sl-hero">
+  <img src="/static/img/salons/hero.jpg" alt="">
+  <h1>Salonlar</h1>
+  <p>{{ district }}dagi eng yaxshi go'zallik salonlari <br>va malakali mutaxassislar.</p>
+</section>
+
+<nav class="sl-cats" aria-label="Kategoriyalar">
+  <a class="{{ 'on' if not cat }}" href="{{ qs(cat='') }}">{{ ci('all') }} Hammasi</a>
+  {% for c in categories %}
+  <a class="{{ 'on' if cat == c }}" href="{{ qs(cat=c) }}" {% if loop.index > 8 and cat != c %}data-extra hidden{% endif %}>{{ ci(c) }} {{ c }}</a>
+  {% endfor %}
+  {% if categories|length > 8 %}
+  <button type="button" id="cat-toggle" aria-expanded="false">+ {{ categories|length - 8 }} ta ▾</button>
+  {% endif %}
+</nav>
+
+<div class="sl-bar">
+  <form action="/app/salonlar" class="sl-filters">
+    {% if q %}<input type="hidden" name="q" value="{{ q }}">{% endif %}
+    {% if cat %}<input type="hidden" name="cat" value="{{ cat }}">{% endif %}
+    <span class="sl-place">{{ icon('map', 18) }} {{ district }}</span>
+    {{ drop('f', 'Filtr', [('', 'Istalgan kun', 'calendar'), ('bugun', "Bugun bo'sh", 'calendar'), ('chegirma', 'Chegirmali', 'tag'), ('reyting', 'Reyting 4.5+', 'star'), ('saqlangan', 'Saqlanganlar', 'bookmark')], f, true) }}
+    {{ drop('sort', 'Saralash', [('reyting', "Reyting bo'yicha", 'star'), ('nom', "Nomi bo'yicha", 'az')], 'reyting' if sort == 'reyting' else 'nom', true) }}
+  </form>
+  <div class="sl-view">
+    <span class="on">{{ icon('grid', 16) }} Ro'yxat</span>
+    <a href="https://yandex.uz/maps/?text={{ (district ~ " go'zallik saloni")|urlencode }}" target="_blank" rel="noopener">{{ icon('map', 16) }} Xarita</a>
+  </div>
+</div>
+
+<div class="sl-count">{{ total }} ta salon topildi</div>
+
+{% set art = {'Lola Beauty': 'lola', 'Malika studio': 'malika', 'Gulnora salon': 'gulnora'} %}
+<div class="sl-grid">
+  {% for c in cards %}
+  {% set pick = c.s.services|selectattr('active')|selectattr('category', 'equalto', cat)|list if cat else [] %}
+  {% set baked = not c.s.cover and c.s.member_discount and c.s.name in art %}
+  <article class="sl-card">
+    <div class="sl-img {{ 'baked' if baked }}">
+      <a href="/app/salon/{{ c.s.id }}" tabindex="-1"><img src="{{ c.s.cover or ('/static/img/salons/' ~ art[c.s.name] ~ '.jpg' if baked else '/static/img/client/interior.jpg') }}" alt="{{ c.s.name }}"></a>
+      {% if c.s.member_discount %}<span class="sl-pct">-{{ c.s.member_discount }}%</span>{% endif %}
+      <form method="post" action="/app/salon/{{ c.s.id }}/saqlash">
+        <input type="hidden" name="back" value="{{ qs() }}">
+        <button class="sl-fav {{ 'on' if c.s.id in favorites }}" aria-label="{{ 'Saqlanganlardan olib tashlash' if c.s.id in favorites else 'Salonni saqlash' }}">{{ icon('heart', 22, 1.8) }}</button>
+      </form>
+    </div>
+    <div class="sl-body">
+      <h3><a href="/app/salon/{{ c.s.id }}">{{ c.s.name }}</a></h3>
+      <div class="sl-meta"><i>★</i> <b>{{ c.rating or '—' }}</b> <span>({{ c.cnt }})</span> <span>•</span> {{ icon('map', 16) }} <span>{{ c.s.mahalla }}</span></div>
+      <div class="sl-tags">{{ c.cats[:4]|join(' · ') }}</div>
+      <div class="sl-act">
+        <a class="soft" href="/app/salon/{{ c.s.id }}">Batafsil</a>
+        <a class="main-btn" href="{{ '/app/yozilish/' ~ pick[0].id if pick else '/app/salon/' ~ c.s.id ~ '?tab=xizmatlar' }}">{{ icon('calendar', 18) }} Yozilish</a>
+      </div>
+    </div>
+  </article>
+  {% else %}
+  <div class="sl-empty">
+    {% if q or cat or f %}<b>Hech narsa topilmadi</b>
+    <a href="/app/salonlar">Filtrlarni tozalash</a>
+    {% else %}<b>{{ district }}da hali salon yo'q</b>
+    <a href="/app/profil?edit=1">Tumanni o'zgartirish</a>{% endif %}
+  </div>
+  {% endfor %}
+</div>
+
+<script src="/static/js/drop.js?v=1"></script>
+<script>
+(function () {
+  var b = document.getElementById('cat-toggle');
+  if (!b) return;
+  var closed = b.textContent;
+  b.addEventListener('click', function () {
+    var open = b.getAttribute('aria-expanded') !== 'true';
+    document.querySelectorAll('[data-extra]').forEach(function (e) { e.hidden = !open; });
+    b.setAttribute('aria-expanded', open);
+    b.textContent = open ? "Yig'ish ▴" : closed;
+  });
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+*.pyc
+nafis.db
+.env
+app/static/uploads/*
+!app/static/uploads/.gitkeep

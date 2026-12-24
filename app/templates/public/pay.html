@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}To'lov{% endblock %}
+{% block content %}
+<div style="max-width:460px;margin:20px auto" class="stack">
+  <div class="banner bn-warn small"><b>Sinov rejimi.</b> Haqiqiy pul yechilmaydi. Click/Payme kalitlari ulanganda bu sahifa o'rniga to'lov tizimi sahifasi ochiladi.</div>
+  <div class="card pad24 stack s12">
+    <div class="row between"><span class="muted small">To'lov tizimi</span><span class="chip c-gray">{{ p.provider|upper }}</span></div>
+    <div class="b" style="font-size:17px">{{ p.description }}</div>
+    <div style="font-size:34px;font-weight:800">{{ money(p.amount) }} so'm</div>
+    {% if p.status == 'paid' %}<div class="banner bn-ok">Bu to'lov allaqachon qabul qilingan.</div>
+    {% else %}
+    <form method="post"><input type="hidden" name="result" value="ok"><button class="btn bp lg full">To'lash</button></form>
+    <form method="post"><input type="hidden" name="result" value="fail"><button class="btn bg full">Xatolikni sinash (mablag' yetmadi)</button></form>
+    {% endif %}
+    <a href="{{ back }}" class="btn bg full">Bekor qilish</a>
+  </div>
+</div>
+{% endblock %}

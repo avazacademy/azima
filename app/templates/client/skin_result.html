@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Teri testi natijasi{% endblock %}
+{% block content %}
+{% set TIPS = {"Quruq": "Namlantiruvchi, seramidli kremlar va yumshoq tozalovchilar mos. Spirtli tonikdan saqlaning.",
+               "Yog'li": "Yengil gel-kremlar, niatsinamid va salitsil kislotali tozalovchilar mos.",
+               "Aralash": "T-zonaga yengil, yonoqlarga namlantiruvchi parvarish. Niatsinamid yaxshi natija beradi.",
+               "Sezgir": "Hidsiz, gipoallergen mahsulotlar. Yangi kremni avval kichik joyda sinang.",
+               "Normal": "Oddiy namlantirish va kundalik SPF yetarli."} %}
+<div style="max-width:760px;margin:0 auto" class="stack">
+  <div class="hero"><div class="small muted">Sizning teringiz</div><div style="font-size:32px;font-weight:800">{{ result }}</div><div class="mt8" style="opacity:.9">{{ TIPS.get(result) }}</div></div>
+  <h2>Sizga mos mahsulotlar</h2>
+  <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(170px,1fr))">
+    {% for p in products %}
+    <a href="/app/mahsulot/{{ p.id }}" class="card prod"><div class="ph">{% if p.image %}<img src="{{ p.image }}" alt="">{% else %}Mahsulot{% endif %}</div>
+      <div style="padding:10px 12px"><div class="xs b muted">{{ p.brand|upper }}</div><div class="b small">{{ p.name }}</div><div class="xb mt4">{{ money(p.member_price) }} so'm</div></div></a>
+    {% else %}<div class="card empty">Hozircha mos mahsulot yo'q</div>{% endfor %}
+  </div>
+  <div class="row wrap" style="gap:10px"><a href="/app/kosmetolog" class="btn bp lg">Kosmetologdan so'rash</a><a href="/app/teri-test" class="btn bg lg">Testni qayta topshirish</a></div>
+</div>
+{% endblock %}

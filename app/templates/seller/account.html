@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Hisob{% endblock %}
+{% block content %}
+{% set ST = {'new': ('ok','Yangi'), 'accepted': ('warn','Qabul qilindi'), 'shipping': ('warn',"Yo'lda"), 'delivered': ('done','Yetkazildi'), 'cancelled': ('err','Bekor')} %}
+<div class="s-head">{{ icon('wallet', 38, 1.6) }}<div><h1>Hisob</h1><p>Sotuvchi hisobingiz va shu oydagi moliyaviy ko'rsatkichlar</p></div></div>
+<div class="s-stats four">
+  <div class="s-stat rose"><span>{{ icon('wallet', 26) }}</span><div><small>Yetkazilganlar</small><b>{{ n }}</b></div></div>
+  <div class="s-stat gold"><span>{{ icon('coins', 26) }}</span><div><small>Savdo</small><b>{{ mln(gross) }}</b></div></div>
+  <div class="s-stat pink"><span>{{ icon('percent', 26, 2) }}</span><div><small>Komissiya ({{ pct }}%)</small><b class="neg">−{{ mln(commission) }}</b></div></div>
+  <div class="s-stat green"><span>{{ icon('check', 26, 2) }}</span><div><small>Sizga tushadi</small><b class="pos">{{ mln(net) }}</b></div></div>
+</div>
+<section class="s-table">
+  <div class="s-row acc s-th"><span>#</span><span>Mijoz</span><span>Sana</span><span>Summa</span><span>Holat</span></div>
+  {% for o in rows %}
+  <div class="s-row acc">
+    <span><em class="s-id">#{{ o.id }}</em></span>
+    <span class="s-who"><i class="av">{{ o.client.initials }}</i><span><b>{{ o.client.full_name }}</b></span></span>
+    <span class="s-date">{{ o.created_at.strftime('%d.%m.%Y') }}</span>
+    <span class="s-sum"><b>{{ money(o.total) }} so'm</b></span>
+    <span><em class="s-st {{ ST[o.status][0] }}">{{ ST[o.status][1] }}</em></span>
+  </div>
+  {% else %}
+  <div class="s-empty"><img src="/static/img/seller/wallet.jpg" alt=""><h3>Hali ma'lumot yo'q</h3><p>Bu yerda hisob bo'yicha buyurtmalar ko'rsatiladi.</p></div>
+  {% endfor %}
+</section>
+{% endblock %}

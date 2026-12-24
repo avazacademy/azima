@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Bonuslar{% endblock %}
+{% block topleft %}<div class="grow"></div>{% endblock %}
+{% block content %}
+<div class="pg-head"><h1>Bonuslar</h1><p>Sodiq mijozlar uchun maxsus imtiyozlar va mukofotlar.</p></div>
+<div class="cols">
+  <div class="col-main">
+    <section class="balance-card">
+      <img src="/static/img/pages/giftbox.jpg" alt="">
+      <b class="lbl-w">{{ icon('card', 24) }} Bonus balansi · {{ lvl }} daraja</b>
+      <div class="big-sum">{{ money(user.bonus) }} <span>so'm</span></div>
+      <p>1 bonus = 1 so'm, xizmat va mahsulotlar uchun ishlatiladi</p>
+      <div class="bar"><i style="width:{{ progress }}%"></i></div>
+      <div class="row between wrap"><span>{% if nxt %}{{ nxt[1] }} darajagacha: <b>{{ money(nxt[0] - earned) }} so'm</b>{% else %}Eng yuqori daraja!{% endif %}</span>{% if is_premium %}<span>👑 Premium: 7% bonus</span>{% endif %}</div>
+    </section>
+    <section class="panel ref">
+      <h2>⚡ Sizning taklif kodingiz</h2>
+      <p>Dugonangiz ro'yxatdan o'tib obuna bo'lsa, ikkalangizga <b>1 hafta bepul Premium</b> va 5 000 so'mdan bonus.</p>
+      <div class="ref-row">
+        <div class="code" id="code">{{ user.referral_code }}</div>
+        <button type="button" class="sq" id="copy" aria-label="Kodni nusxalash">{{ icon('copy', 20) }}</button>
+        <a class="wine-btn" target="_blank" rel="noopener" href="https://t.me/share/url?url={{ request.base_url }}kirish&text={{ ('Azima — Denov salonlariga onlayn yozilish. Kodim: ' ~ user.referral_code ~ ' (+5 000 bonus)')|urlencode }}">{{ icon('share', 18) }} Ulashish</a>
+      </div>
+      <small>Taklif qilganlaringiz: <b>{{ invited }} ta</b> · {{ paying }} tasi obuna bo'lgan</small>
+    </section>
+    <section class="contest">
+      <span class="emo">🏆</span>
+      <span class="grow"><b>Oylik konkurs</b><small>Shu oy 3 marta yozilganlar orasida 5 ta sovg'a to'plami o'ynaladi.</small></span>
+      <strong>{{ [month_count, 3]|min }}/3</strong>
+    </section>
+  </div>
+  <aside class="col-side">
+    <section class="panel">
+      <h2>{{ icon('calendar', 22) }} Tarix</h2>
+      {% for t in txs %}
+      <div class="line" {% if loop.index > 6 %}data-more hidden{% endif %}><span class="grow"><b>{{ t.reason }}</b><small>{{ t.created_at.day }}-{{ MONTHS[t.created_at.month-1] }}</small></span><strong class="{{ 'plus' if t.amount > 0 }}">{{ '+' ~ money(t.amount) if t.amount > 0 else '−' ~ money(-t.amount) }}</strong></div>
+      {% else %}<div class="center-txt muted">{{ icon('clock', 40, 1.4) }}<br>Hali bonus yo'q</div>{% endfor %}
+      {% if txs|length > 6 %}<button type="button" class="soft-btn full" onclick="document.querySelectorAll('[data-more]').forEach(function(e){e.hidden=false});this.remove()">Barchasini ko'rish</button>{% endif %}
+    </section>
+  </aside>
+</div>
+<script>
+document.getElementById('copy').addEventListener('click', function () {
+  var b = this; navigator.clipboard.writeText(document.getElementById('code').textContent.trim()).then(function () { b.classList.add('done'); });
+});
+</script>
+{% endblock %}

@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}To'lovlar{% endblock %}
+{% block content %}
+{% set COL = ['#8A2E5C', '#C9A0B4', '#1F1A1D', '#D9A441'] %}
+<div class="page-h"><h1>To'lovlar</h1><span class="small b muted">{{ month }}</span></div>
+<div class="grid gside">
+  <div class="stack">
+    <div class="card pad20">
+      <div class="xs b muted">Jami daromad</div>
+      <div style="font-size:30px;font-weight:800">{{ money(total) }} so'm</div>
+      <div class="row mt12" style="height:10px;border-radius:5px;overflow:hidden;gap:0">{% for k, v in src.items() %}{% if v %}<div style="width:{{ v * 100 / total if total else 0 }}%;height:10px;background:{{ COL[loop.index0] }}"></div>{% endif %}{% endfor %}</div>
+      <div class="grid g2 mt12" style="gap:10px">{% for k, v in src.items() %}<div class="small"><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:{{ COL[loop.index0] }}"></span> {{ k }}<b style="display:block;font-size:15px">{{ mln(v) }}</b></div>{% endfor %}</div>
+    </div>
+    <div class="card padx"><div class="row between" style="padding-top:14px"><h3>So'nggi to'lovlar</h3>
+      <div class="seg"><a href="?" class="{{ 'on' if not holat }}">Hammasi</a><a href="?holat=failed" class="{{ 'on' if holat == 'failed' }}">Xato</a><a href="?holat=paid" class="{{ 'on' if holat == 'paid' }}">OK</a></div></div>
+      <div class="list">
+      {% for p in rows %}
+      <div class="li"><div class="grow"><b>{{ p.user.full_name }}</b><div class="xs muted">{{ p.description }} · {{ p.provider|capitalize }} · {{ p.created_at.strftime('%d.%m %H:%M') }}{% if p.error %} · <span class="err">{{ p.error }}</span>{% endif %}</div></div>
+        <b>{{ money(p.amount) }}</b><span class="chip {{ 'c-ok' if p.status == 'paid' else ('c-err' if p.status == 'failed' else 'c-warn') }}">{{ {'paid':'OK','failed':'Xato','pending':'Kutilmoqda'}[p.status] }}</span></div>
+      {% else %}<div class="empty small">To'lov yo'q</div>{% endfor %}
+      </div></div>
+  </div>
+  <div class="stack">
+    <div class="grid g3" style="gap:8px">{% for k in ['click','payme','uzum'] %}<div class="card pad"><div class="xs muted">{{ k|capitalize }}</div><b>{{ providers.get(k, 0) }}%</b></div>{% endfor %}</div>
+    <form method="post" action="/admin/tolovlar/qayta"><button class="btn bs lg full" {{ 'disabled' if not failed }}>Muvaffaqiyatsizlarga qayta urinish ({{ failed }})</button></form>
+    <div class="banner bn-warn small">To'lovlar sinov rejimida. Click/Payme kalitlarini <code>.env</code> fayliga yozib, <code>PAYMENT_MODE=live</code> qiling.</div>
+  </div>
+</div>
+{% endblock %}

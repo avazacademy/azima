@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Boshqaruv{% endblock %}
+{% block content %}
+<div class="page-h"><h1>Boshqaruv</h1></div>
+<div class="stack" style="max-width:640px">
+  {% for group in [[('/salon/xizmatlar','list','Xizmatlar va narxlar', s.services|length ~ ' ta xizmat'),('/salon/aksiya','tag','Aksiyalar va chegirmalar', promos ~ ' ta faol aksiya')],
+                   [('/salon/profil','building','Salon profili','Manzil, ish vaqti, rasmlar'),('/salon/sharhlar','star','Sharhlar', unanswered ~ ' ta javobsiz sharh'),('/salon/tarif','card',"Tarif va to'lov", plan_name ~ ' · ' ~ money(plan_price) ~ " so'm/oy")]] %}
+  <div class="card padx list">
+    {% for href, ic, t, d in group %}
+    <a class="li" href="{{ href }}" style="text-decoration:none;color:var(--ink);min-height:60px"><span class="qi" style="width:38px;height:38px">{{ icon(ic, 20) }}</span><span class="grow"><b style="display:block">{{ t }}</b><span class="xs muted">{{ d }}</span></span>›</a>
+    {% endfor %}
+  </div>
+  {% endfor %}
+  <div class="card padx list"><a class="li" href="https://t.me/AvazCoder_uz" target="_blank" rel="noopener" style="text-decoration:none;color:var(--ink)"><b class="grow">Yordam markazi</b>›</a><a class="li" href="/chiqish" style="text-decoration:none;color:var(--err)"><b>Chiqish</b></a></div>
+</div>
+{% endblock %}

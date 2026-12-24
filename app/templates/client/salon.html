@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+{% block title %}{{ s.name }}{% endblock %}
+{% block topleft %}
+<a href="/app/salonlar" class="back" aria-label="Orqaga">{{ icon('back', 20, 2) }}</a>
+<div class="grow b" style="font-size:15px">{{ s.name }}</div>
+{% endblock %}
+{% block content %}
+
+<!-- Muqova -->
+<section class="sd-hero">
+  <img src="{{ s.cover or '/static/img/salons/cover.jpg' }}" alt="{{ s.name }}">
+  <div class="sd-badges"><span class="sd-ok">{{ icon('shield', 15, 2) }} Tasdiqlangan</span>{% if s.women_only %}<span>{{ icon('user', 15, 2) }} Faqat ayollar</span>{% endif %}</div>
+  <div class="sd-title">
+    <h1>{{ s.name }}</h1>
+    <p><span class="sd-star">★ {{ rating or '—' }}</span> · {{ cnt }} ta sharh{% if s.mahalla %} · {{ s.mahalla }}{% endif %}</p>
+  </div>
+</section>
+
+<div class="grid gside mt20">
+  <!-- Chap: asosiy kontent -->
+  <div class="stack">
+
+    <div class="sd-info">
+      <p>{{ icon('map', 18) }}<span>{{ s.address }}{% if s.landmark %}, {{ s.landmark }}{% endif %}</span></p>
+      <p>{{ icon('clock', 18) }}<span>{{ s.open_weekday.replace('-', '–') }} (Du–Ju){% if s.open_saturday %} · Shanba {{ s.open_saturday.replace('-', '–') }}{% endif %}{% if s.open_sunday %} · Yakshanba {{ s.open_sunday.replace('-', '–') }}{% endif %}</span></p>
+      <div class="sd-acts">
+        <a target="_blank" rel="noopener" href="https://yandex.uz/maps/?pt={{ s.lng }},{{ s.lat }}&z=17">{{ icon('map', 18) }}<span>Xarita</span></a>
+        <a href="tel:{{ s.phone.replace(' ', '') }}">{{ icon('phone', 18) }}<span>Qo'ng'iroq</span></a>
+        <form method="post" action="/app/salon/{{ s.id }}/saqlash"><button class="{{ 'on' if saved }}">{{ icon('heart', 18) }}<span>{{ 'Saqlangan' if saved else 'Saqlash' }}</span></button></form>
+      </div>
+    </div>
+
+    <!-- Tablar -->
+    <div class="seg full">
+      {% for k, t in [('xizmatlar','Xizmatlar'),('portfolio','Portfolio'),('sharhlar','Sharhlar')] %}
+      <a href="?tab={{k}}" class="{{ 'on' if tab == k }}">{{ t }}</a>
+      {% endfor %}
+    </div>
+
+    <!-- Tab: Xizmatlar -->
+    {% if tab == 'xizmatlar' %}
+    <div class="card padx sd-list">
+      {% for catname, items in groups.items() %}
+      <h3 class="sd-cat">{{ catname }}</h3>
+      <div>
+        {% for it in items %}
+        <div class="sd-svc">
+          <div class="grow">
+            <b>{{ it.x.name }}</b>
+            <small>{{ icon('clock', 14) }} {{ duration_text(it.x.duration) }}{% if it.x.free_for_premium %} · <em>Premium: oyiga 1 marta bepul</em>{% endif %}</small>
+          </div>
+          <div class="sd-price">
+            {% if it.free %}<s>{{ money(it.x.price) }} so'm</s><b class="free">Bepul</b>
+            {% elif it.pct %}<s>{{ money(it.x.price) }} so'm</s><b>{{ money(it.member) }} so'm</b>
+            {% else %}<b>{{ money(it.x.price) }} so'm</b>{% endif %}
+          </div>
+          <a href="/app/yozilish/{{ it.x.id }}" class="sd-pick" aria-label="{{ it.x.name }} — tanlash">Tanlash</a>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}<div class="empty">Xizmatlar hali qo'shilmagan</div>{% endfor %}
+    </div>
+
+    {% elif tab == 'portfolio' %}
+    <div class="grid g4">
+      {% for p in photos %}
+      <div class="ph" style="aspect-ratio:1/1;border-radius:12px"><img src="{{ p.path }}" alt=""></div>
+      {% endfor %}
+      {% for w in works %}
+      <div class="ph" style="aspect-ratio:1/1;border-radius:12px"><img src="{{ w.path }}" alt=""></div>
+      {% endfor %}
+      {% if not photos and not works %}
+      <div class="card empty" style="grid-column:1/-1;padding:48px 24px">
+        <div class="sd-empty-ic">{{ icon('camera', 30) }}</div>
+        Rasmlar hali yuklanmagan
+      </div>
+      {% endif %}
+    </div>
+
+    <!-- Tab: Sharhlar -->
+    {% else %}
+    <div class="stack s10">
+      {% for r in reviews %}
+      <div class="card pad">
+        <div class="row between" style="margin-bottom:8px">
+          <div class="row" style="gap:10px">
+            <div class="av" style="width:36px;height:36px;font-size:12px">{{ r.client.first_name[:1] }}</div>
+            <b>{{ r.client.first_name }} {{ r.client.last_name[:1] }}.</b>
+          </div>
+          <span class="stars">{{ '★' * r.rating }}{{ '☆' * (5 - r.rating) }}</span>
+        </div>
+        {% if r.text %}<div style="color:var(--ink2);line-height:1.6">{{ r.text }}</div>{% endif %}
+        <div class="xs muted mt8">{{ r.booking.service.name }} · {{ r.created_at.strftime('%d.%m.%Y') }}</div>
+        {% if r.reply %}
+        <div class="banner bn-plum mt8" style="font-size:13px">
+          <b>Salon javobi:</b> {{ r.reply }}
+        </div>
+        {% endif %}
+      </div>
+      {% else %}
+      <div class="card empty" style="padding:48px 24px">
+        <div class="sd-empty-ic">{{ icon('chat', 30) }}</div>
+        Hali sharh yo'q
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+  </div>
+
+  <!-- O'ng: salon info -->
+  <div class="stack">
+    <div class="card pad20 stack s12">
+      <h3>Salon haqida</h3>
+      <div class="muted" style="line-height:1.7;font-size:14px">{{ s.about or 'Ma\'lumot qo\'shilmagan.' }}</div>
+      <div class="small stack s10">
+        <div><span class="muted">Telefon:</span> <b>{{ s.phone }}</b></div>
+        {% if s.instagram %}<div><span class="muted">Instagram:</span> <b>@{{ s.instagram.lstrip('@') }}</b></div>{% endif %}
+      </div>
+      <div class="row wrap" style="gap:6px">
+        {% if s.women_only %}<span class="chip c-gray">{{ icon('user', 14) }} Faqat ayollar</span>{% endif %}
+        {% if s.parking %}<span class="chip c-gray">{{ icon('map', 14) }} Avtoturargoh</span>{% endif %}
+        {% if s.home_service %}<span class="chip c-gray">{{ icon('home', 14) }} Uyga chiqib xizmat</span>{% endif %}
+      </div>
+      {% set first = (groups.values()|list)[0][0].x if groups else None %}
+      {% if first %}
+      <a href="/app/yozilish/{{ first.id }}" class="btn bp lg full" style="margin-top:4px">
+        {{ icon('calendar', 18) }} Yozilish
+      </a>
+      {% endif %}
+    </div>
+
+    {% if not is_premium %}
+    <a href="/app/obuna" class="dark" style="text-decoration:none">
+      <div class="b" style="font-size:15px;margin-bottom:6px">Premium bilan −{{ s.member_discount }}% chegirma</div>
+      <div class="small muted">Har oy bitta xizmat bepul va barcha salonlarda chegirma</div>
+      <span class="chip c-warn" style="margin-top:12px;display:inline-flex">Obuna bo'lish →</span>
+    </a>
+    {% endif %}
+  </div>
+
+</div>
+{% endblock %}

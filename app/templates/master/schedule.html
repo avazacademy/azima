@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Jadval{% endblock %}
+{% block content %}
+{% set ST = {'pending': ('c-warn','Kutilmoqda'), 'confirmed': ('c-plum','Tasdiqlangan'), 'arrived': ('c-ok','Keldi'), 'done': ('c-gray','Tugadi'), 'no_show': ('c-err','Kelmadi')} %}
+<div class="page-h">
+  <div><div class="sub">Usta · {{ mm.salon.name }}</div><h1>Salom, {{ user.first_name }}</h1></div>
+  <form method="post" action="/usta/holat"><button class="btn sm {{ 'bok' if mm.is_working_now else 'bg' }}">{{ 'Ishdaman ✓' if mm.is_working_now else 'Ishda emasman' }}</button></form>
+</div>
+<div class="grid gside">
+  <div class="stack s12">
+    <div class="row" style="gap:6px;overflow-x:auto">{% for d in days %}<a href="?d={{ d.isoformat() }}" class="daybtn {{ 'on' if d == day }}"><span>{{ WEEKDAYS[d.weekday()] }}</span><b>{{ d.day }}</b></a>{% endfor %}</div>
+    <h2>{{ dayname(day) }}</h2>
+    {% for b in rows %}
+    <div class="card pad stack s10" style="{{ 'border:2px solid var(--plum)' if b.status == 'arrived' }}{{ ';opacity:.7' if b.status in ('done','no_show') }}">
+      <div class="row"><b class="plum" style="width:52px">{{ hm(b.start) }}</b>
+        <div class="grow"><div class="b">{{ b.display_name }}</div><div class="small muted">{{ b.service.name }} · {{ money(b.final_price) }}{% if b.discount %} · <span class="plum b">a'zo −{{ (b.discount * 100 / b.price)|round|int }}%</span>{% endif %}{% if b.source == 'azima' %} · Azima orqali{% endif %}</div></div>
+        <span class="chip {{ ST[b.status][0] }}">{{ ST[b.status][1] }}</span>
+        {% if b.client %}<a href="tel:{{ b.client.phone }}" class="iconbtn" aria-label="Qo'ng'iroq" style="background:var(--plum-l);color:var(--plum);border:0">{{ icon('phone', 18) }}</a>{% elif b.client_phone %}<a href="tel:{{ b.client_phone }}" class="iconbtn" aria-label="Qo'ng'iroq">{{ icon('phone', 18) }}</a>{% endif %}
+      </div>
+      {% if b.note %}<div class="small" style="background:var(--bg);border-radius:10px;padding:8px 10px;color:var(--ink3)">Izoh: “{{ b.note }}”</div>{% endif %}
+      {% if b.status in ('pending','confirmed') %}
+      <div class="row" style="gap:8px"><form method="post" action="/usta/yozilish/{{ b.id }}/kelmadi" class="grow"><button class="btn bg full">Kelmadi</button></form><form method="post" action="/usta/yozilish/{{ b.id }}/keldi" class="grow"><button class="btn bs full">Keldi</button></form></div>
+      {% elif b.status == 'arrived' %}
+      <form method="post" action="/usta/yozilish/{{ b.id }}/tugadi"><button class="btn bp full">Xizmat tugadi</button></form>
+      {% endif %}
+    </div>
+    {% else %}<div class="card empty">Bu kunga yozilish yo'q</div>{% endfor %}
+  </div>
+  <div class="stack">
+    <div class="grid g2" style="gap:10px">
+      <div class="card pad kpi"><div class="l">Mijozlar</div><div class="v">{{ rows|length }}</div></div>
+      <div class="card pad kpi"><div class="l">Ulushim</div><div class="v">{{ money(share) }}</div></div>
+    </div>
+    <details class="card pad"><summary class="b small plum" style="cursor:pointer">Dam olish kunini so'rash</summary>
+      <form method="post" action="/usta/dam-olish" class="stack s10 mt8"><input type="date" name="d" class="in" required><input name="note" class="in" placeholder="Sabab (ixtiyoriy)"><button class="btn bp sm">Yuborish</button></form></details>
+    <div class="card pad small muted">Ish vaqti: {{ mm.work_start }}–{{ mm.work_end }} · {% for d in WEEKDAYS %}{% if (loop.index0|string) in mm.work_days.split(',') %}{{ d }} {% endif %}{% endfor %}</div>
+  </div>
+</div>
+{% endblock %}

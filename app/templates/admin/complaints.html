@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Shikoyatlar{% endblock %}
+{% block content %}
+{% set K = {'discount': ('c-err','Chegirma berilmadi'), 'review': ('c-warn','Nomaqbul sharh'), 'service': ('c-err','Xizmat sifati'), 'other': ('c-gray','Boshqa')} %}
+<div class="page-h"><h1>Shikoyatlar</h1></div>
+<div class="seg" style="margin-bottom:16px"><a href="?tab=open" class="{{ 'on' if tab == 'open' }}">Ochiq ({{ counts.open }})</a><a href="?tab=progress" class="{{ 'on' if tab == 'progress' }}">Jarayonda ({{ counts.progress }})</a><a href="?tab=closed" class="{{ 'on' if tab == 'closed' }}">Yopilgan ({{ counts.closed }})</a></div>
+<div class="grid gside">
+  <div class="stack s12">
+    {% for c in rows %}
+    <div class="card pad stack s10">
+      <div class="row between"><span class="chip {{ K[c.kind][0] }}">{{ K[c.kind][1] }}</span><span class="xs muted">{{ c.created_at.strftime('%d.%m %H:%M') }}</span></div>
+      <div><b>{{ c.author.full_name }}</b>{% if c.salon %} → <b>{{ c.salon.name }}</b>{% endif %}<div class="mt4" style="color:var(--ink2)">“{{ c.text }}”</div></div>
+      {% if c.booking %}<div class="small" style="background:var(--bg);border-radius:10px;padding:8px 10px;color:var(--ink3)">Yozilish #{{ c.booking.id }} · {{ c.booking.service.name }} · {{ money(c.booking.price) }} so'm{% if c.booking.discount %} · chegirma {{ money(c.booking.discount) }}{% endif %}</div>{% endif %}
+      {% if c.review %}<div class="small" style="background:var(--bg);border-radius:10px;padding:8px 10px;color:var(--ink3)">Sharh ({{ c.review.rating }}★): “{{ c.review.text }}”</div>{% endif %}
+      {% if c.resolution %}<div class="xs muted">Natija: {{ c.resolution }}</div>{% endif %}
+      {% if c.status != 'closed' %}
+      <div class="row" style="gap:8px">
+        {% if c.review %}<form method="post" action="/admin/shikoyatlar/{{ c.id }}/qoldir" class="grow"><button class="btn bg full">Qoldirish</button></form><form method="post" action="/admin/shikoyatlar/{{ c.id }}/yashir" class="grow"><button class="btn bd full">Sharhni yashirish</button></form>
+        {% else %}<form method="post" action="/admin/shikoyatlar/{{ c.id }}/salonga" class="grow"><button class="btn bg full">Salonga yozish</button></form><form method="post" action="/admin/shikoyatlar/{{ c.id }}/bonus" class="grow"><button class="btn bp full">Bonus qaytarish</button></form>{% endif %}
+      </div>
+      <form method="post" action="/admin/shikoyatlar/{{ c.id }}/yop" class="row" style="gap:8px"><input name="text" class="in grow" placeholder="Yopish izohi" style="min-height:38px"><button class="btn bg sm">Yopish</button></form>
+      {% endif %}
+    </div>
+    {% else %}<div class="card empty">Bu bo'limda shikoyat yo'q</div>{% endfor %}
+  </div>
+  <div class="card pad20"><h3>Qoidalar</h3><div class="small mt8" style="color:var(--ink3);line-height:1.6">3 ta tasdiqlangan shikoyat — salon 7 kunga "Top"dan chiqariladi. 2 marta kelmagan mijoz — 30 kun oldindan tasdiqsiz yozila olmaydi.</div></div>
+</div>
+{% endblock %}

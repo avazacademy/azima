@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% block title %}Yozilishlarim{% endblock %}
+{% block content %}
+{% set ST = {'pending': ('warn', 'Kutilmoqda'), 'confirmed': ('ok', 'Tasdiqlangan'), 'arrived': ('ok', 'Keldingiz'), 'done': ('gray', 'Bajarildi'), 'no_show': ('err', 'Kelmadingiz'), 'cancelled': ('gray', 'Bekor qilindi'), 'rejected': ('err', 'Rad etildi')} %}
+{% set DAYS = ['Dushanba','Seshanba','Chorshanba','Payshanba','Juma','Shanba','Yakshanba'] %}
+{% macro when(d) %}{{ d.day }}-{{ MONTHS[d.month-1] }}, {{ DAYS[d.weekday()] }}{% endmacro %}
+<section class="pg-hero">
+  <img src="/static/img/pages/book-hero.jpg" alt="">
+  <h1>Yozilishlarim</h1>
+  <p>Go'zallik parvarishingiz uchun barcha<br> yozilishlaringiz bir joyda.</p>
+  <div class="tabs">
+    <a href="?tab=kelgusi" class="{{ 'on' if tab == 'kelgusi' }}">Kelgusi ({{ upcoming }})</a>
+    <a href="?tab=otgan" class="{{ 'on' if tab == 'otgan' }}">O'tgan</a>
+    <a href="?tab=bekor" class="{{ 'on' if tab == 'bekor' }}">Bekor qilingan</a>
+  </div>
+</section>
+
+<div class="cols">
+  <div class="col-main">
+    {% for b in rows %}
+    <article class="panel book">
+      <div class="book-top">
+        <img src="{{ b.salon.cover or '/static/img/client/interior.jpg' }}" alt="">
+        <div class="grow">
+          <h3><a href="/app/salon/{{ b.salon_id }}">{{ b.salon.name }}</a></h3>
+          <div class="muted">{{ b.service.name }}{% if b.kind == 'wedding' %} • To'y, {{ b.group_size }} kishi{% endif %}</div>
+          <div class="facts">
+            <span>{{ icon('calendar', 18) }} {{ when(b.day) }}</span>
+            <span>{{ icon('clock', 18) }} {{ hm(b.start) }}</span>
+            <span class="tag {{ ST[b.status][0] }}">{{ ST[b.status][1] }}</span>
+            <b>{% if b.is_free_premium %}Bepul{% else %}{{ money(b.final_price) }} so'm{% endif %}</b>
+          </div>
+        </div>
+      </div>
+      {% if b.status in ('pending', 'confirmed') %}
+      <div class="acts" id="b{{ b.id }}">
+        <form method="post" action="/app/yozilish/{{ b.id }}/bekor" onsubmit="return confirm('Yozilishni bekor qilasizmi?')"><button class="soft-btn full">Bekor qilish</button></form>
+        <a class="soft-btn" href="/app/yozilish/{{ b.service_id }}">Boshqa vaqt</a>
+        <a class="soft-btn" href="https://yandex.uz/maps/?pt={{ b.salon.lng }},{{ b.salon.lat }}&z=17" target="_blank" rel="noopener">Yo'l</a>
+      </div>
+      {% elif b.status == 'done' %}
+        {% if b.id in reviewed %}<small>Sharh qoldirilgan. Rahmat!</small>
+        {% else %}
+        <form method="post" action="/app/yozilish/{{ b.id }}/sharh" class="review">
+          <b>Xizmat qanday bo'ldi?</b>
+          <div class="pills">{% for i in range(5, 0, -1) %}<label><input class="pick" type="radio" name="rating" value="{{ i }}" {{ 'checked' if i == 5 }}><span class="f">{{ '★' * i }}</span></label>{% endfor %}</div>
+          <textarea name="text" class="in" placeholder="Fikringiz (ixtiyoriy)" style="min-height:60px"></textarea>
+          <div class="row between"><small>Sharh uchun +500 bonus</small><button class="wine-btn">Yuborish</button></div>
+        </form>
+        {% endif %}
+        <details><summary><small>Muammo bo'ldimi? Adminga yozish</small></summary>
+          <form method="post" action="/app/yozilish/{{ b.id }}/shikoyat" class="review"><select name="kind" class="in"><option value="discount">Chegirma berilmadi</option><option value="service">Xizmat sifati</option><option value="other">Boshqa</option></select><textarea name="text" class="in" required placeholder="Nima bo'ldi?"></textarea><button class="soft-btn">Yuborish</button></form>
+        </details>
+      {% endif %}
+    </article>
+    {% else %}<div class="panel center-txt">Bu bo'limda yozilish yo'q. <a href="/app/salonlar">Salon tanlash</a></div>{% endfor %}
+
+    <div class="cal-row">
+      <section class="panel cal" id="taqvim">
+        <header><a href="?tab={{ tab }}&oy={{ prev_month }}#taqvim" aria-label="Oldingi oy">‹</a><b>{{ MONTHS[month.month-1]|capitalize }} {{ month.year }}</b><a href="?tab={{ tab }}&oy={{ next_month }}#taqvim" aria-label="Keyingi oy">›</a></header>
+        <div class="cal-grid">
+          {% for d in WEEKDAYS %}<i>{{ d }}</i>{% endfor %}
+          {% for w in weeks %}{% for d in w %}<span class="{{ 'out' if d.month != month.month }} {{ 'has' if d in marked }} {{ 'today' if d == today }}">{{ d.day }}</span>{% endfor %}{% endfor %}
+        </div>
+      </section>
+      <section class="panel">
+        <h2>Kelgusi yozilishlar</h2>
+        {% for b in coming[:4] %}
+        <a class="line" href="/app/salon/{{ b.salon_id }}">
+          <span class="ico">{{ icon('calendar', 20) }}</span>
+          <span class="grow"><b>{{ when(b.day) }} · {{ hm(b.start) }}</b><small>{{ b.salon.name }} — {{ b.service.name }}</small></span>
+          <span class="tag {{ ST[b.status][0] }}">{{ ST[b.status][1] }}</span>
+        </a>
+        {% else %}<div class="center-txt muted">Kelgusi yozilish yo'q</div>{% endfor %}
+      </section>
+    </div>
+
+    {% if recent %}
+    <section class="panel"><h2>Yaqinda bo'lgan</h2>
+      {% for b in recent %}
+      <div class="line"><span class="grow"><b>{{ b.service.name }}</b><small>{{ b.salon.name }} · {{ dayname(b.day) }} · {{ money(b.final_price) }} so'm</small></span>
+        {% if b.id not in reviewed %}<a href="?tab=otgan" class="soft-btn">Sharh</a>{% endif %}<a href="/app/yozilish/{{ b.service_id }}" class="wine-btn">Yana yozilish</a></div>
+      {% endfor %}
+    </section>
+    {% endif %}
+  </div>
+
+  <aside class="col-side">
+    <section class="panel">
+      <h2>Tezkor amallar</h2>
+      <div class="quick4">
+        <a href="/app/salonlar">{{ icon('plus', 28) }}<span>Yangi yozilish</span></a>
+        <a href="{{ '/app/yozilish/' ~ coming[0].service_id if coming else '/app/salonlar' }}">{{ icon('refresh', 28) }}<span>Vaqtni o'zgartirish</span></a>
+        {% if coming %}<form method="post" action="/app/yozilish/{{ coming[0].id }}/bekor" onsubmit="return confirm('Eng yaqin yozilishni bekor qilasizmi?')"><button>{{ icon('cancel', 28) }}<span>Bekor qilish</span></button></form>
+        {% else %}<a href="?tab=bekor">{{ icon('cancel', 28) }}<span>Bekor qilinganlar</span></a>{% endif %}
+        <a href="/app/profil">{{ icon('bell', 28) }}<span>Eslatma sozlamalari</span></a>
+      </div>
+    </section>
+    <section class="premium-card">
+      <img src="/static/img/pages/crown.jpg" alt="">
+      <h2>{{ SITE }}<br>Premium</h2>
+      <p>Ustuvor yozilish, maxsus takliflar va ko'proq bonuslar!</p>
+      <a href="/app/obuna" class="gold-btn">{{ 'Obunani boshqarish' if is_premium else "Premium'ga o'tish" }} →</a>
+    </section>
+    <section class="panel" id="buyurtmalar">
+      <h2>Buyurtmalarim</h2>
+      {% set OS = {'new': ('warn','Yangi'), 'accepted': ('ok','Qabul qilindi'), 'shipping': ('ok',"Yo'lda"), 'delivered': ('ok','Yetkazildi'), 'cancelled': ('gray','Bekor')} %}
+      {% for o in orders %}
+      <div class="line"><span class="grow"><b>#{{ o.id }} · {{ money(o.total) }} so'm</b><small>{% for it in o.items %}{{ it.product.name }} ×{{ it.qty }}{{ ', ' if not loop.last }}{% endfor %} · {{ "To'langan" if o.paid else 'Naqd' }} · {{ o.created_at.strftime('%d.%m') }}</small></span><span class="tag {{ OS[o.status][0] }}">{{ OS[o.status][1] }}</span></div>
+      {% else %}<div class="center-txt muted">Buyurtma yo'q. <a href="/app/dokon">Do'konga o'tish</a></div>{% endfor %}
+    </section>
+  </aside>
+</div>
+{% endblock %}

@@ -1,0 +1,16 @@
+<script>
+(function () {
+  var on = location.hash.indexOf('tgWebAppData=') > -1;
+  try { on = on || sessionStorage.getItem('azTg') === '1'; if (on) sessionStorage.setItem('azTg', '1'); } catch (e) {}
+  if (!on) return;
+  var root = document.documentElement;
+  root.classList.add('tg');
+  window.AZ_TG = { auth: {{ (user is not none)|tojson }}, offer: {{ (user is not none and user.role != 'admin' and not user.telegram_id)|tojson }} };
+  function load(src, next) {
+    var s = document.createElement('script');
+    s.src = src; s.onload = next; s.onerror = function () { root.classList.remove('tg'); };
+    document.body.appendChild(s);
+  }
+  load('https://telegram.org/js/telegram-web-app.js', function () { load('/static/js/tg.js?v=1'); });
+})();
+</script>

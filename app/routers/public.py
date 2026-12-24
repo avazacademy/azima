@@ -1,0 +1,234 @@
+from fastapi import APIRouter, Request, Depends, Form
+from sqlalchemy import select, func
+from sqlalchemy.orm import Session
+from ..db import get_db
+from .. import models as m, services as sv, payments as pay
+from ..config import settings
+from ..web import render, redirect, flash, current_user, ROLE_HOME
+
+router = APIRouter()
+
+ADMIN_PHONE = "+998 95 074 02 45"  # salonchi/sotuvchi bo'lmoqchilar shu yerga yozadi
+ADMIN_TG = "https://t.me/AvazCoder_uz"
+
+
+@router.get("/")
+def landing(request: Request, db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if user:
+        return redirect(ROLE_HOME[user.role])
+    stats = dict(
+        salons=db.scalar(select(func.count(m.Salon.id)).where(m.Salon.status == "active")) or 0,
+    )
+    return render(request, "public/landing.html", db, user, stats=stats,
+                  prices=sv.PLAN_PRICES)
+
+
+@router.get("/kirish")
+def login_page(request: Request, db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if user:
+        return redirect(ROLE_HOME[user.role])
+    return render(request, "public/login.html", db, None, admin_phone=ADMIN_PHONE, admin_tg=ADMIN_TG)
+
+
+def find_login_user(db, login: str):
+    """Login (username) yoki telefon raqam bo'yicha foydalanuvchini topadi."""
+    login = login.strip().lstrip("@")
+    if login and all(ch.isdigit() or ch in "+ -()" for ch in login):
+        return db.scalar(select(m.User).where(m.User.phone == sv.normalize_phone(login)))
+    return db.scalar(select(m.User).where(m.User.username == login.lower()))
+
+
+@router.post("/kirish")
+def login_submit(request: Request, login: str = Form(""), password: str = Form(""), db: Session = Depends(get_db)):
+    user = find_login_user(db, login)
+    if not user or not user.password_hash or not sv.verify_password(password, user.password_hash):
+        request.session["last_login"] = login.strip()[:40]
+        flash(request, "Login yoki parol noto'g'ri", "err")
+        return redirect("/kirish")
+    if user.is_blocked:
+        flash(request, "Hisobingiz bloklangan. Admin bilan bog'laning.", "err")
+        return redirect("/kirish")
+    request.session.clear()
+    request.session["uid"] = user.id
+    return redirect(ROLE_HOME[user.role])
+
+
+REG_STEPS = {1: "Ma'lumotlar", 2: "Hisob sozlamalari", 3: "Tasdiqlash"}
+
+
+@router.get("/royxat")
+def register_page(request: Request, qadam: int = 1, db: Session = Depends(get_db)):
+    reg = request.session.get("reg") or {}
+    if qadam >= 2 and not reg.get("first_name"):
+        return redirect("/royxat")
+    if qadam >= 3 and not reg.get("password_hash"):
+        return redirect("/royxat?qadam=2")
+    step = qadam if qadam in REG_STEPS else 1
+    ph = reg.get("phone", "")
+    return render(request, "public/register.html", db, None, phone=sv.pretty_phone(ph) if ph else "",
+                  admin_phone=ADMIN_PHONE, admin_tg=ADMIN_TG, step=step, steps=REG_STEPS, reg=reg, regions=sv.REGIONS)
+
+
+@router.post("/royxat/1")
+async def register_step1(request: Request, db: Session = Depends(get_db)):
+    form = await request.form()
+    reg = dict(request.session.get("reg") or {})
+    keys = ["first_name", "last_name", "phone", "birth_date", "region", "district", "referral"]
+    reg.update({k: (form.get(k) or "").strip() for k in keys})
+    reg["referral"] = reg["referral"].upper()
+    reg["agree"] = bool(form.get("agree"))
+    ph = sv.normalize_phone(reg.get("phone", ""))
+    reg["phone"] = ph
+    request.session["reg"] = reg
+    if not reg["first_name"]:
+        flash(request, "Ismingizni kiriting", "err")
+        return redirect("/royxat")
+    if len(ph) != 13:
+        flash(request, "Telefon raqamni to'liq kiriting: +998 XX XXX XX XX", "err")
+        return redirect("/royxat")
+    if reg["district"] not in sv.REGIONS.get(reg["region"], []):
+        flash(request, "Tumanni tanlang", "err")
+        return redirect("/royxat")
+    if db.scalar(select(m.User.id).where(m.User.phone == ph)):
+        flash(request, "Bu raqam allaqachon ro'yxatdan o'tgan. Boshqa raqam kiriting.", "err")
+        return redirect("/royxat")
+    if not reg["agree"]:
+        flash(request, "Davom etish uchun roziligingizni belgilang", "err")
+        return redirect("/royxat")
+    return redirect("/royxat?qadam=2")
+
+
+def _username_problem(db, username: str) -> str:
+    if not sv.USERNAME_RE.match(username):
+        return "Login 3–30 belgi: kichik lotin harflari, raqam, _ yoki ."
+    if db.scalar(select(m.User.id).where(m.User.username == username)):
+        return "Bu login band. Boshqasini tanlang"
+    return ""
+
+
+@router.get("/royxat/login-tekshir")
+def username_check(u: str = "", db: Session = Depends(get_db)):
+    msg = _username_problem(db, u.strip().lstrip("@").lower())
+    return {"ok": not msg, "msg": msg}
+
+
+@router.post("/royxat/2")
+def register_step2(request: Request, username: str = Form(""), password: str = Form(""), password2: str = Form(""),
+                   db: Session = Depends(get_db)):
+    reg = dict(request.session.get("reg") or {})
+    ph = reg.get("phone", "")
+    if not ph or not reg.get("first_name"):
+        return redirect("/royxat")
+    username = username.strip().lstrip("@").lower()
+    reg["username"] = username
+    request.session["reg"] = reg
+    problem = _username_problem(db, username)
+    if not problem and len(password) < 6:
+        problem = "Parol kamida 6 belgidan iborat bo'lsin"
+    if not problem and password != password2:
+        problem = "Parollar mos kelmadi"
+    if problem:
+        flash(request, problem, "err")
+        return redirect("/royxat?qadam=2")
+    reg["password_hash"] = sv.hash_password(password)
+    request.session["reg"] = reg
+    code = sv.send_sms_code(db, ph)
+    if settings.SMS_MODE == "test":
+        flash(request, f"Sinov rejimi: SMS kod — {code}", "info")
+    return redirect("/royxat?qadam=3")
+
+
+@router.post("/royxat/kod")
+def register_resend(request: Request, db: Session = Depends(get_db)):
+    reg = request.session.get("reg") or {}
+    ph = reg.get("phone", "")
+    if not ph:
+        return redirect("/royxat")
+    code = sv.send_sms_code(db, ph)
+    flash(request, "Kod qayta yuborildi" + (f": {code}" if settings.SMS_MODE == "test" else ""), "info")
+    return redirect("/royxat?qadam=3")
+
+
+@router.post("/royxat/3")
+def register_finish(request: Request, code: str = Form(""), db: Session = Depends(get_db)):
+    reg = request.session.get("reg") or {}
+    ph = reg.get("phone", "")
+    if not ph or not reg.get("password_hash"):
+        return redirect("/kirish")
+    if not sv.check_sms_code(db, ph, code):
+        flash(request, "Kod noto'g'ri yoki eskirgan", "err")
+        return redirect("/royxat?qadam=3")
+    if db.scalar(select(m.User.id).where(m.User.phone == ph)):
+        flash(request, "Bu raqam allaqachon ro'yxatdan o'tgan. Kiring.", "err")
+        return redirect("/kirish")
+    if _username_problem(db, reg.get("username", "")):
+        flash(request, "Bu login band bo'lib qoldi. Boshqasini tanlang", "err")
+        return redirect("/royxat?qadam=2")
+    u = m.User(phone=ph, role=m.CLIENT, first_name=reg["first_name"], last_name=reg.get("last_name", ""),
+               birth_date=reg.get("birth_date", ""), region=reg.get("region", ""), district=reg.get("district", ""),
+               username=reg["username"], password_hash=reg["password_hash"], referral_code=sv.gen_code(6))
+    sv.create_client(db, u, reg.get("referral", ""))
+    sv.notify_new_user(db, u)
+    db.commit()
+    request.session.clear()
+    request.session["uid"] = u.id
+    return redirect("/royxat/tayyor")
+
+
+@router.get("/royxat/tayyor")
+def register_done(request: Request, db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        return redirect("/kirish")
+    return render(request, "public/register_done.html", db, None, home=ROLE_HOME[user.role], role=user.role,
+                  admin_phone=ADMIN_PHONE, admin_tg=ADMIN_TG)
+
+
+@router.get("/chiqish")
+def logout(request: Request):
+    request.session.clear()
+    request.session["tg_off"] = 1
+    return redirect("/")
+
+
+# ---------- To'lov sahifasi (sinov rejimi) ----------
+@router.get("/tolov/{pid}")
+def pay_page(pid: int, request: Request, db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    p = db.get(m.Payment, pid)
+    if not user or not p or p.user_id != user.id:
+        return redirect("/")
+    return render(request, "public/pay.html", db, user, p=p, back=request.session.get("pay_back", "/"))
+
+
+@router.post("/tolov/{pid}")
+def pay_do(pid: int, request: Request, result: str = Form("ok"), db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    p = db.get(m.Payment, pid)
+    if not user or not p or p.user_id != user.id:
+        return redirect("/")
+    back = request.session.pop("pay_back", None) or ROLE_HOME[user.role]
+    if result == "ok":
+        pay.apply_paid(db, p)
+        flash(request, f"To'lov qabul qilindi: {sv.money(p.amount)} so'm", "ok")
+        nxt = request.session.pop("pay_next", None)
+        return redirect(nxt or back)
+    pay.mark_failed(db, p)
+    flash(request, "To'lov o'tmadi: kartada mablag' yetmadi", "err")
+    return redirect(back)
+
+
+@router.get("/xabarlar")
+def notifications(request: Request, db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if not user:
+        return redirect("/kirish")
+    rows = db.scalars(select(m.Notification).where(m.Notification.user_id == user.id)
+                      .order_by(m.Notification.id.desc()).limit(50)).all()
+    resp = render(request, "public/notifications.html", db, user, rows=rows)
+    for r in rows:
+        r.read = True
+    db.commit()
+    return resp

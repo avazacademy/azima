@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Yozilish{% endblock %}
+{% block topleft %}<a href="/app/salon/{{ x.salon_id }}" class="back" aria-label="Orqaga">{{ icon('back', 20, 2) }}</a><div class="grow"><div class="b">Yozilish</div><div class="xs muted">{{ x.salon.name }}</div></div>{% endblock %}
+{% block content %}
+<div class="grid gside has-cta">
+  <div class="stack s24">
+    <div class="card pad row between">
+      <div><div class="xs muted">Tanlangan xizmat</div><div class="b">{{ x.name }}</div><div class="small muted">{{ duration_text(x.duration) }} · {{ money(x.price) }} so'm</div></div>
+      <a href="/app/salon/{{ x.salon_id }}" class="small b">O'zgartirish</a>
+    </div>
+    <div>
+      <h3 style="margin-bottom:10px">1. Kunni tanlang</h3>
+      <div class="row" style="gap:6px;overflow-x:auto;padding-bottom:4px">
+        {% for dd in days %}
+        <a href="?d={{ dd.isoformat() }}" class="daybtn {{ 'on' if dd == day }}"><span>{{ WEEKDAYS[dd.weekday()] }}</span><b>{{ dd.day }}</b></a>
+        {% endfor %}
+      </div>
+    </div>
+    <div>
+      <h3 style="margin-bottom:10px">2. Vaqtni tanlang</h3>
+      {% if slots %}
+      <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:8px">
+        {% for tt, owner in slots %}
+        <a href="?d={{ day.isoformat() }}&t={{ tt }}&bonus={{ bonus }}" class="slot {{ 'on' if tt == t }} {{ 'busy' if not owner }}">{{ tt }}</a>
+        {% endfor %}
+      </div>
+      <div class="xs muted mt8">Chizilgan vaqtlar band yoki o'tib ketgan</div>
+      {% else %}<div class="card empty">Bu kuni salon ishlamaydi. Boshqa kunni tanlang.</div>{% endif %}
+    </div>
+  </div>
+  <div class="stack">
+    <form method="post" class="card pad20 stack s12">
+      <h3>Xulosa</h3>
+      {% if quote %}
+      <input type="hidden" name="d" value="{{ day.isoformat() }}"><input type="hidden" name="t" value="{{ t }}">
+      <div class="row between small"><span class="muted">Salon</span><b>{{ x.salon.name }}</b></div>
+      <div class="row between small"><span class="muted">Sana va vaqt</span><b>{{ dayname(day) }}, {{ t }}</b></div>
+      <div class="row between small"><span class="muted">Narx</span><span>{% if quote.discount %}<s class="muted">{{ money(quote.price) }}</s> {% endif %}<b>{{ money(quote.price - quote.discount) }} so'm</b></span></div>
+      {% if quote.free %}<div class="chip c-ok">Premium: oylik bepul xizmat</div>{% elif quote.promo %}<div class="chip c-warn">Aksiya −{{ quote.promo.pct }}%</div>{% elif quote.pct %}<div class="chip c-plum">A'zo chegirmasi −{{ quote.pct }}%</div>{% endif %}
+      {% if user.bonus and not quote.free %}
+      <label class="check"><input type="checkbox" name="bonus" value="1" {{ 'checked' if bonus }} onchange="location.href='?d={{ day.isoformat() }}&t={{ t }}&bonus='+(this.checked?1:0)"> Bonus bilan to'lash (mavjud {{ money(user.bonus) }})</label>
+      {% if quote.bonus %}<div class="row between small"><span class="muted">Bonus</span><b class="ok">−{{ money(quote.bonus) }}</b></div>{% endif %}
+      {% endif %}
+      <textarea name="note" class="in" placeholder="Izoh (ixtiyoriy): masalan, rang yoki uzunlik" style="min-height:64px"></textarea>
+      <div class="row between" style="border-top:1px dashed var(--line2);padding-top:10px"><b>To'lov (salonda)</b><b style="font-size:20px">{{ money(quote.final) }} so'm</b></div>
+      <div class="xs muted">Bekor qilish — 3 soat oldingacha bepul.</div>
+      <div class="sticky-cta hide-d"><button class="btn bp lg full">Tasdiqlash · {{ money(quote.final) }} so'm</button></div>
+      <button class="btn bp lg full hide-m">Tasdiqlash · {{ money(quote.final) }} so'm</button>
+      {% else %}
+      <div class="muted small">Kun va vaqtni tanlang — narx va chegirma shu yerda hisoblanadi.</div>
+      {% endif %}
+    </form>
+  </div>
+</div>
+{% endblock %}

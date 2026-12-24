@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Obuna{% endblock %}
+{% block topleft %}<div class="grow"></div>{% endblock %}
+{% block content %}
+<div class="narrow">
+  <div class="pg-head"><h1>Obuna</h1></div>
+  {% if sub and sub.plan == 'trial' %}<div class="pink-note">{{ icon('gift', 22) }}<span>Bepul sinov muddati: <b>yana {{ days_left }} kun.</b> Obunangiz tugagach avtomatik faollashadi.</span></div>
+  {% elif sub %}<div class="pink-note">{{ icon('diamond', 22) }}<span class="grow">Obuna faol: <b>{{ days_left }} kun qoldi.</b> Keyingi to'lov: {{ dayname(sub.expires_at.date()) }} · {{ sub.method|capitalize }}</span>
+    <form method="post" action="/app/obuna/avto"><button class="soft-btn">Avto-yangilash: {{ 'yoqilgan' if sub.auto_renew else "o'chiq" }}</button></form></div>
+  {% else %}<div class="pink-note">⚠<span>Obunangiz faol emas.</span></div>{% endif %}
+
+  <form method="post">
+    <div class="sub-promo">
+      <div class="sub-badge">{{ icon('gift', 18) }} 2 oy bepul</div>
+      <div class="sub-top">
+        <span class="sub-label">3 oylik obuna</span>
+        <span class="sub-price">45 000 <small>so'm</small></span>
+      </div>
+      <div class="sub-math">
+        <span>3 oy to'lov + <b>2 oy bonus</b> = <b>5 oy</b></span>
+      </div>
+      <div class="sub-permonth">
+        <span class="sub-pm-num">9 000</span>
+        <span class="sub-pm-label">so'm / oyiga</span>
+      </div>
+      <ul class="sub-feats">
+        <li>{{ icon('check', 16) }} <span>Salonlarga onlayn yozilish va eslatmalar</span></li>
+        <li>{{ icon('check', 16) }} <span>Hamkor salonlarda 20% gacha chegirma</span></li>
+        <li>{{ icon('check', 16) }} <span>Har oy bitta bepul xizmat</span></li>
+        <li>{{ icon('check', 16) }} <span>Kosmetolog maslahati</span></li>
+        <li>{{ icon('check', 16) }} <span>Kremlar a'zo narxida, 7% bonus</span></li>
+        <li>{{ icon('check', 16) }} <span>Bepul yetkazish va ustuvor xizmat</span></li>
+        <li>{{ icon('check', 16) }} <span>To'y paketini birinchi band qilish</span></li>
+      </ul>
+    </div>
+
+    <h2>To'lov usuli</h2>
+    <div class="pay-methods">{% for k, t in [('click','Click'),('payme','Payme'),('uzum','Uzum')] %}<label><input type="radio" name="method" value="{{ k }}" {{ 'checked' if loop.first }}><span><i class="{{ k }}">{{ t[0] }}</i> {{ t }}</span></label>{% endfor %}</div>
+    <p class="secure">{{ icon('lock', 16) }} Har 3 oyda avtomatik yechiladi. Istalgan vaqtda shu sahifada o'chirasiz.</p>
+    <button class="wine-btn full big">{{ icon('card', 22) }} Obuna bo'lish · 45 000 so'm</button>
+  </form>
+</div>
+{% endblock %}

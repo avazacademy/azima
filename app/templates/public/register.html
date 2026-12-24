@@ -1,0 +1,256 @@
+{% extends "base.html" %}
+{% block title %}Ro'yxatdan o'tish{% endblock %}
+
+{% macro ic(name, size=22) -%}
+<svg width="{{ size }}" height="{{ size }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+{%- if name == 'user' %}<circle cx="12" cy="8" r="4"/><path d="M4 21c1-6 15-6 16 0"/>
+{%- elif name == 'phone' %}<path d="M5 3h4l2 5-2.500 1.500a11 11 0 0 0 6 6L16 13l5 2v4c0 1-1 2-2 2C10 21 3 14 3 5c0-1 1-2 2-2z"/>
+{%- elif name == 'calendar' %}<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4M8 14h.01M12 14h.01M16 14h.01M8 17h.01M12 17h.01"/>
+{%- elif name == 'pin' %}<path d="M12 21s-7-6-7-12a7 7 0 0 1 14 0c0 6-7 12-7 12z"/><circle cx="12" cy="9" r="2.500"/>
+{%- elif name == 'heart' %}<path d="M12 20s-8-5-8-11a4.500 4.500 0 0 1 8-2.800A4.500 4.500 0 0 1 20 9c0 6-8 11-8 11z"/>
+{%- elif name == 'star' %}<path d="m12 3 2.700 5.600 6 .8-4.400 4.200 1.100 6-5.400-2.900-5.400 2.900 1.100-6-4.400-4.200 6-.8z"/>
+{%- elif name == 'gift' %}<path d="M4 11h16v10H4zM3 7h18v4H3zM12 7v14M12 7C8 7 6 2 9.500 3c2 .6 2.500 4 2.500 4s.5-3.400 2.500-4C18 2 16 7 12 7z"/>
+{%- elif name == 'percent' %}<path d="M19 5 5 19"/><circle cx="7" cy="7" r="2.500"/><circle cx="17" cy="17" r="2.500"/>
+{%- elif name == 'lock' %}<rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14.500v2.500"/>
+{%- elif name == 'eye' %}<path d="M2 12s3.500-7 10-7 10 7 10 7-3.500 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>
+{%- elif name == 'eyeoff' %}<path d="M3 3l18 18M10.600 5.100A10 10 0 0 1 12 5c6.500 0 10 7 10 7a17 17 0 0 1-3 3.800M6.600 6.600A17 17 0 0 0 2 12s3.500 7 10 7a9.700 9.700 0 0 0 5.400-1.600M9.900 9.900a3 3 0 0 0 4.200 4.200"/>
+{%- elif name == 'check' %}<path d="m5 12 5 5 9-10"/>
+{%- elif name == 'okcircle' %}<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>
+{%- elif name == 'clock' %}<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>
+{%- elif name == 'city' %}<path d="M3 21h18M5 21V8l6-3v16M11 21V9h8v12M8 10h.01M8 13h.01M8 16h.01M14 12h2M14 15h2M14 18h2"/>
+{%- elif name == 'smsphone' %}<rect x="5" y="2" width="12" height="20" rx="2.500"/><path d="M9 5h4"/>
+{%- elif name == 'shop' %}<path d="M4 10v11h16V10M3 10l2-6h14l2 6zM10 21v-6h4v6"/>
+{%- elif name == 'back' %}<path d="M20 12H5m6-6-6 6 6 6"/>
+{%- elif name == 'arrow' %}<path d="M4 12h16m-6-6 6 6-6 6"/>
+{%- elif name == 'next' %}<path d="m9 5 7 7-7 7"/>
+{%- elif name == 'down' %}<path d="m6 9 6 6 6-6"/>
+{%- elif name == 'Quruq' or name == "Yog'li" %}<path d="M12 3s-7 8-7 12a7 7 0 0 0 14 0c0-4-7-12-7-12z"/>
+{%- elif name == 'Aralash' %}<path d="M12 3s-7 8-7 12a7 7 0 0 0 14 0c0-4-7-12-7-12zM12 3v19"/>
+{%- elif name == 'Sezgir' %}<path d="M5 19C3 9 10 4 20 4c1 10-5 17-15 15zM4 21 14 10"/>
+{%- elif name == 'Normal' %}<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>
+{%- elif name == 'Soch' %}<circle cx="6" cy="7" r="3"/><circle cx="6" cy="17" r="3"/><path d="M8.500 8.500 20 18M8.500 15.500 20 6"/>
+{%- elif name == 'Manikyur' %}<path d="M7 12h10v9H7zM10 12V3h4v9"/>
+{%- elif name == 'Pedikyur' %}<path d="M9 21c-4 0-1-6-2-10S9 4 12 5s4 6 2 9-1 7-5 7zM16 4h.01M19 7h.01M20 11h.01"/>
+{%- elif name == 'Qosh' %}<path d="M3 14c5-7 13-7 18-2"/>
+{%- elif name == 'Kiprik' %}<path d="M3 9c5 7 13 7 18 0M6 12.500 4 16M10 14.500 9.500 18M14 14.500l.5 3.500M18 12.500l2 3.500"/>
+{%- else %}<circle cx="12" cy="12" r="4"/>
+{%- endif %}</svg>
+{%- endmacro %}
+
+{% block public %}
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&display=swap">
+<link rel="stylesheet" href="/static/css/landing.css?v=6">
+<link rel="stylesheet" href="/static/css/register.css?v=6">
+
+<div class="az rg">
+  {% include "public/_azhead.html" %}
+
+  <div class="rg-stage">
+    <div class="rg-side" aria-hidden="true"></div>
+
+    <div class="rg-wrap">
+      <aside class="rg-intro">
+        <img src="/static/img/login/logo.jpg" alt="">
+        <div class="rg-brand">{{ SITE }}</div>
+        <div class="rg-tag">Go'zallik va parvarish platformasi</div>
+        <div class="rg-orn"></div>
+        <p>Ro'yxatdan o'tib, {{ SITE }} imkoniyatlaridan foydalaning</p>
+        <ul>
+          {% for i, t, d in [('calendar','Onlayn bandlov','Istalgan vaqtda qulay navbat'),('percent','Maxsus chegirmalar',"Faqat ro'yxatdan o'tganlar uchun"),('gift',"Bonus va sovg'alar",'Har bir bandlov uchun')] %}
+          <li><span>{{ ic(i, 26) }}</span><div><b>{{ t }}</b><small>{{ d }}</small></div></li>
+          {% endfor %}
+        </ul>
+      </aside>
+
+      <main class="rg-card">
+        <img class="rg-bow" src="/static/img/register/bow.jpg" alt="">
+        <header class="rg-top">
+          <a class="rg-back" href="{{ '/kirish' if step == 1 else '/royxat?qadam=' ~ (step - 1) }}" aria-label="Orqaga">{{ ic('back') }}</a>
+          <div>
+            <h1>Ro'yxatdan o'tish</h1>
+            <p>Hisob yarating va sevimli saloningizda qulay navbat oling.</p>
+          </div>
+        </header>
+
+        <ol class="rg-steps">
+          {% for n, t in steps.items() %}
+          <li class="{{ 'on' if n == step else ('done' if n < step) }}"{% if n == step %} aria-current="step"{% endif %}><span>{% if n < step %}{{ ic('check', 18) }}{% else %}{{ n }}{% endif %}</span> {{ t }}</li>
+          {% endfor %}
+        </ol>
+
+        {% if step == 1 %}
+        <a class="rg-banner" href="/#tariflar">{{ ic('gift', 34) }}<div><b>7 kun bepul sinov!</b><small>Karta talab qilinmaydi — keyin tarifni o'zingiz tanlaysiz.</small></div>{{ ic('next') }}</a>
+
+        <form method="post" action="/royxat/1" class="rg-form">
+          <div class="rg-two">
+            <div class="rg-f"><i>{{ ic('user', 26) }}</i><div><label for="fn">Ism</label><input id="fn" name="first_name" required placeholder="Madina" autocomplete="given-name" value="{{ reg.first_name }}" autofocus></div></div>
+            <div class="rg-f"><i>{{ ic('user', 26) }}</i><div><label for="ln">Familiya</label><input id="ln" name="last_name" placeholder="Karimova" autocomplete="family-name" value="{{ reg.last_name }}"></div></div>
+          </div>
+          <div class="rg-f"><i>{{ ic('phone', 26) }}</i><div><label for="tel">Telefon raqami</label><input id="tel" name="phone" type="tel" inputmode="tel" autocomplete="tel" required placeholder="+998 90 123 45 67" value="{{ reg.phone or '' }}"></div></div>
+
+          <div class="rg-f"><i>{{ ic('calendar', 26) }}</i><div><label for="bd">Tug'ilgan sana</label><input id="bd" name="birth_date" type="date" value="{{ reg.birth_date }}"></div></div>
+
+          {% set cur_region = 'Surxondaryo viloyati' %}
+          <div class="rg-two">
+            <div class="rg-f"><i>{{ ic('pin', 26) }}</i><div><label for="rgn">Viloyat</label>
+              <input id="rgn" class="rg-fixed" value="{{ cur_region }}" readonly tabindex="-1">
+              <input type="hidden" name="region" value="{{ cur_region }}"></div></div>
+            {% set cur_d = reg.district if reg.district in regions[cur_region] else '' %}
+            <div class="rg-f"><i>{{ ic('city', 26) }}</i><div><label id="dst-lbl">Tuman</label>
+              <div class="rg-dd" id="dst-dd">
+                <input type="hidden" name="district" id="dst" value="{{ cur_d }}">
+                <button type="button" class="rg-dd-btn{{ ' has' if cur_d }}" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="dst-lbl dst-val">
+                  <span id="dst-val">{{ cur_d or 'Tumanni tanlang' }}</span>{{ ic('down', 22) }}</button>
+                <ul class="rg-dd-list" role="listbox" aria-labelledby="dst-lbl" hidden>
+                  {% for d in regions[cur_region] %}
+                  <li role="option" data-v="{{ d }}" aria-selected="{{ 'true' if d == cur_d else 'false' }}" tabindex="-1">
+                    <span class="rg-dd-pin">{{ ic('pin', 20) }}</span><b>{{ d }}</b><span class="rg-dd-ok">{{ ic('check', 16) }}</span></li>
+                  {% endfor %}
+                </ul>
+              </div></div></div>
+          </div>
+
+          <div class="rg-group">
+            <label class="rg-legend" for="ref">{{ ic('gift') }} <b>Taklif kodi</b> <em>(ixtiyoriy, +5 000 bonus)</em></label>
+            <div class="rg-ref"><input id="ref" name="referral" placeholder="MADINA25" value="{{ reg.referral }}"><span>+5 000 bonus</span></div>
+          </div>
+          <label class="rg-agree"><input type="checkbox" name="agree" {{ 'checked' if reg.agree is not defined or reg.agree }}> Ma'lumotlarim faqat yozilish uchun salonga ko'rinishiga roziman</label>
+
+          <button class="rg-submit" type="submit">{{ ic('gift', 26) }} Keyingi qadam {{ ic('arrow', 24) }}</button>
+        </form>
+        <div class="rg-owner">{{ ic('shop', 26) }}<p><b>Salon yoki do'kon egasimisiz?</b> Avval shu yerda ro'yxatdan o'ting, keyin adminga yozing — sizga salonchi yoki sotuvchi rolini beramiz.
+          <span><a href="{{ admin_tg }}" target="_blank" rel="noopener">Telegram</a> · <a href="tel:{{ admin_phone|replace(' ', '') }}">{{ admin_phone }}</a></span></p></div>
+        <script>
+        (function () {
+          var dd = document.getElementById('dst-dd'), btn = dd.querySelector('.rg-dd-btn'),
+              list = dd.querySelector('.rg-dd-list'), items = [].slice.call(list.children),
+              inp = document.getElementById('dst'), val = document.getElementById('dst-val');
+          function open(o) {
+            list.hidden = !o; btn.setAttribute('aria-expanded', o); dd.classList.toggle('open', o);
+            if (o) (list.querySelector('[aria-selected=true]') || items[0]).focus();
+          }
+          function pick(li) {
+            items.forEach(function (x) { x.setAttribute('aria-selected', x === li); });
+            inp.value = li.dataset.v; val.textContent = li.dataset.v;
+            btn.classList.add('has'); dd.classList.remove('bad'); open(false); btn.focus();
+          }
+          btn.addEventListener('click', function () { open(list.hidden); });
+          items.forEach(function (li, i) {
+            li.addEventListener('click', function () { pick(li); });
+            li.addEventListener('keydown', function (e) {
+              if (e.key === 'ArrowDown') { e.preventDefault(); (items[i + 1] || items[0]).focus(); }
+              else if (e.key === 'ArrowUp') { e.preventDefault(); (items[i - 1] || items[items.length - 1]).focus(); }
+              else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(li); }
+              else if (e.key === 'Escape' || e.key === 'Tab') { open(false); if (e.key === 'Escape') btn.focus(); }
+            });
+          });
+          btn.addEventListener('keydown', function (e) { if (e.key === 'ArrowDown') { e.preventDefault(); open(true); } });
+          document.addEventListener('click', function (e) { if (!dd.contains(e.target)) open(false); });
+          dd.closest('form').addEventListener('submit', function (e) {
+            if (!inp.value) { e.preventDefault(); dd.classList.add('bad'); open(true); }
+          });
+        })();
+        </script>
+
+        {% elif step == 2 %}
+        <div class="rg-sec">{{ ic('lock', 34) }}<div><h2>Hisob sozlamalari</h2><p>Tizimga kirish uchun foydalanuvchi nomi va parol yarating.</p></div></div>
+
+        <form method="post" action="/royxat/2" class="rg-form" id="acc">
+          <div class="rg-f"><i>{{ ic('user', 26) }}</i><div><label for="un">Foydalanuvchi nomi (Username)</label>
+            <div class="rg-in"><input id="un" name="username" required minlength="3" maxlength="30" pattern="@?[A-Za-z0-9_.]{3,30}" autocapitalize="none" autocomplete="username" placeholder="madina_uz" value="{{ reg.username }}" autofocus><em class="rg-ok" id="un-ok" hidden>{{ ic('check', 22) }}</em></div>
+            <small class="rg-hint" id="un-msg">Lotin harflari, raqam, _ yoki . (3–30 belgi)</small></div></div>
+          <div class="rg-f"><i>{{ ic('lock', 26) }}</i><div><label for="pw">Parol</label>
+            <div class="rg-in"><input id="pw" name="password" type="password" required minlength="6" autocomplete="new-password" placeholder="Kamida 6 belgi"><button type="button" class="rg-eye" data-for="pw" aria-label="Parolni ko'rsatish">{{ ic('eyeoff', 22) }}</button></div></div></div>
+          <div class="rg-f"><i>{{ ic('lock', 26) }}</i><div><label for="pw2">Parolni tasdiqlash</label>
+            <div class="rg-in"><input id="pw2" name="password2" type="password" required minlength="6" autocomplete="new-password" placeholder="Parolni qayta kiriting"><button type="button" class="rg-eye" data-for="pw2" aria-label="Parolni ko'rsatish">{{ ic('eyeoff', 22) }}</button></div></div></div>
+          <p class="rg-match" id="match" hidden aria-live="polite"></p>
+
+          <div class="rg-nav">
+            <a class="rg-prev" href="/royxat">{{ ic('back', 20) }} Orqaga</a>
+            <button class="rg-submit" type="submit">Keyingi qadam {{ ic('arrow', 24) }}</button>
+          </div>
+        </form>
+        <script>
+        (function () {
+          var EYE = {{ ic('eye', 22)|tojson }}, EYEOFF = {{ ic('eyeoff', 22)|tojson }};
+          document.querySelectorAll('.rg-eye').forEach(function (b) {
+            b.addEventListener('click', function () {
+              var i = document.getElementById(b.dataset.for), show = i.type === 'password';
+              i.type = show ? 'text' : 'password';
+              b.innerHTML = show ? EYE : EYEOFF;
+              b.setAttribute('aria-label', show ? 'Parolni yashirish' : "Parolni ko'rsatish");
+            });
+          });
+          var pw = document.getElementById('pw'), pw2 = document.getElementById('pw2'), m = document.getElementById('match');
+          function match() {
+            if (!pw2.value) { m.hidden = true; return; }
+            var ok = pw.value === pw2.value && pw.value.length >= 6;
+            m.hidden = false;
+            m.className = 'rg-match ' + (ok ? 'ok' : 'bad');
+            m.innerHTML = ok ? {{ (ic('okcircle', 24) ~ ' Parollar mos keladi.')|tojson }}
+                             : (pw.value.length < 6 ? 'Parol kamida 6 belgidan iborat bo\'lsin.' : 'Parollar mos kelmadi.');
+          }
+          pw.addEventListener('input', match); pw2.addEventListener('input', match);
+          var un = document.getElementById('un'), ok = document.getElementById('un-ok'),
+              msg = document.getElementById('un-msg'), hint = msg.textContent, t;
+          function check() {
+            var v = un.value.trim().replace(/^@/, '').toLowerCase();
+            ok.hidden = true; msg.textContent = hint; msg.classList.remove('bad');
+            if (v.length < 3) return;
+            fetch('/royxat/login-tekshir?u=' + encodeURIComponent(v)).then(function (r) { return r.json(); }).then(function (d) {
+              if (un.value.trim().replace(/^@/, '').toLowerCase() !== v) return;
+              ok.hidden = !d.ok;
+              if (!d.ok) { msg.textContent = d.msg; msg.classList.add('bad'); }
+            });
+          }
+          un.addEventListener('input', function () { clearTimeout(t); t = setTimeout(check, 350); });
+          check();
+        })();
+        </script>
+
+        {% else %}
+        <form method="post" action="/royxat/3" class="rg-form rg-confirm">
+          <div class="rg-phone" aria-hidden="true">{{ ic('smsphone', 74) }}<span>•••</span></div>
+          <h2>Tasdiqlash kodi</h2>
+          <p><b>{{ phone }}</b> raqamingizga 4 xonali tasdiqlash kodi yuborildi. Iltimos, kodni kiriting.</p>
+          <div class="rg-otp">
+            <input id="code" name="code" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="one-time-code" aria-label="4 xonali tasdiqlash kodi" required autofocus>
+            <span></span><span></span><span></span><span></span>
+          </div>
+          <p class="rg-timer">{{ ic('clock', 20) }} <span id="tm-wrap">Qayta yuborish: <b id="timer">01:00</b></span>
+            <button type="submit" form="resend-form" id="resend" hidden>Kodni qayta yuborish</button></p>
+          <div class="rg-nav">
+            <a class="rg-prev" href="/royxat?qadam=2">{{ ic('back', 20) }} Orqaga</a>
+            <button class="rg-submit" type="submit">Ro'yxatdan o'tishni yakunlash {{ ic('check', 22) }}</button>
+          </div>
+        </form>
+        <form method="post" action="/royxat/kod" id="resend-form"></form>
+        <script>
+        (function () {
+          var input = document.getElementById('code'), cells = document.querySelectorAll('.rg-otp span');
+          function paint() {
+            input.value = input.value.replace(/\D/g, '').slice(0, 4);
+            cells.forEach(function (c, i) {
+              c.textContent = input.value[i] || '';
+              c.classList.toggle('on', document.activeElement === input && i === Math.min(input.value.length, 3));
+            });
+          }
+          ['input', 'focus', 'blur'].forEach(function (e) { input.addEventListener(e, paint); });
+          paint();
+          var left = 60, out = document.getElementById('timer');
+          (function tick() {
+            out.textContent = '00:' + String(left).padStart(2, '0');
+            if (left === 60) out.textContent = '01:00';
+            if (left-- > 0) return setTimeout(tick, 1000);
+            document.getElementById('tm-wrap').hidden = true;
+            document.getElementById('resend').hidden = false;
+          })();
+        })();
+        </script>
+        {% endif %}
+      </main>
+    </div>
+  </div>
+</div>
+{% endblock %}

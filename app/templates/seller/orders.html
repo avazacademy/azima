@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Buyurtmalar{% endblock %}
+{% block content %}
+{% set ST = {'new': ('ok','Yangi'), 'accepted': ('warn','Qabul qilindi'), 'shipping': ('warn',"Yo'lda"), 'delivered': ('done','Yetkazildi'), 'cancelled': ('err','Bekor')} %}
+{% set ART = {'Yuz kremi':'cat-cream', 'Tozalash':'cat-foam', 'Niqob':'cat-mask', 'Quyoshdan':'cat-sun', 'Serum':'cat-serum'} %}
+<div class="s-head">{{ icon('bag', 36, 1.6) }}<div><h1>Buyurtmalar</h1><p>Barcha buyurtmalar va ularning holati</p></div></div>
+
+{% macro grow(v) %}{% if v is not none %}<em class="{{ 'down' if v < 0 }}" title="O'tgan oyga nisbatan">{{ '+' if v > 0 }}{{ v }}% {{ '↓' if v < 0 else '↑' }}</em>{% endif %}{% endmacro %}
+<div class="s-stats three">
+  <div class="s-stat rose"><span>{{ icon('bag', 26) }}</span><div><small>Yangi buyurtmalar</small><b>{{ counts.yangi }}</b>{{ grow(stats.new_g) }}</div></div>
+  <div class="s-stat green"><span>{{ icon('check', 26, 2) }}</span><div><small>Yakunlangan</small><b>{{ counts.yetkazildi }}</b>{{ grow(stats.done_g) }}</div></div>
+  <div class="s-stat gold"><span>{{ icon('coins', 26) }}</span><div><small>Jami savdo</small><b>{{ money(stats.total) }} <i>so'm</i></b>{{ grow(stats.sum_g) }}</div></div>
+</div>
+
+<div class="s-bar">
+  <nav class="s-tabs">{% for k, t in [('yangi','Yangi'),('yolda',"Yo'lda"),('yetkazildi','Yetkazildi'),('bekor','Bekor qilingan')] %}<a href="?tab={{ k }}" class="{{ 'on' if tab == k }}">{{ t }} ({{ counts[k] }})</a>{% endfor %}</nav>
+  <form class="s-search">{{ icon('search', 18, 2) }}<input type="hidden" name="tab" value="{{ tab }}"><input name="q" value="{{ q }}" aria-label="Buyurtma qidirish" placeholder="Buyurtma raqami, mijoz yoki mahsulot..."></form>
+</div>
+{% if low %}<div class="s-low">{{ icon('alert', 20) }}<span><b>Kam qoldi:</b> {% for p in low %}{{ p.name }} — {{ p.stock }} dona{{ ', ' if not loop.last }}{% endfor %}</span></div>{% endif %}
+
+<section class="s-table">
+  <div class="s-row s-th"><span>Buyurtma</span><span>Mijoz</span><span>Mahsulot(lar)</span><span>Summa</span><span>Holat</span><span>Sana</span><span></span></div>
+  {% for o in rows %}
+  <article class="s-order">
+    <div class="s-row">
+      <span><em class="s-id">#{{ o.id }}</em></span>
+      <span class="s-who"><i class="av">{{ o.client.initials }}</i><span><b>{{ o.client.full_name }}</b><small>{{ pretty_phone(o.client.phone) }}</small></span></span>
+      <span class="s-items">{% for it in o.items %}<span class="s-item"><img src="{{ it.product.image or '/static/img/pages/' ~ ART.get(it.product.category, 'cat-cream') ~ '.jpg' }}" alt=""><span><b>{{ it.product.name }}</b><small>×{{ it.qty }}</small></span></span>{% endfor %}</span>
+      <span class="s-sum"><b>{{ money(o.total) }} so'm</b></span>
+      <span><em class="s-st {{ ST[o.status][0] }}">{{ ST[o.status][1] }}</em></span>
+      <span class="s-date">{% if o.created_at.date() == today %}Bugun{% else %}{{ dayname(o.created_at.date()) }}{% endif %}, {{ o.created_at.strftime('%H:%M') }}</span>
+      <button type="button" class="s-more" aria-label="Batafsil" aria-expanded="false" onclick="var a=this.closest('article');this.setAttribute('aria-expanded',a.classList.toggle('open'))">{{ icon('more', 22, 3) }}</button>
+    </div>
+    {% if o.status in ('new','accepted','shipping') %}
+    <div class="s-acts">
+      {% if o.status == 'new' %}<form method="post" action="/sotuvchi/buyurtma/{{ o.id }}/qabul"><button class="wine-btn">Qabul qilish</button></form>
+      {% elif o.status == 'accepted' %}<form method="post" action="/sotuvchi/buyurtma/{{ o.id }}/yolga"><button class="wine-btn">Yo'lga chiqdi</button></form>
+      {% else %}<form method="post" action="/sotuvchi/buyurtma/{{ o.id }}/yetkazildi"><button class="wine-btn">Yetkazildi deb belgilash</button></form>{% endif %}
+      <form method="post" action="/sotuvchi/buyurtma/{{ o.id }}/bekor" onsubmit="return confirm('Buyurtma bekor qilinsinmi?')"><button class="soft-btn">Bekor qilish</button></form>
+    </div>
+    {% endif %}
+    <div class="s-extra">
+      <div><small>Yetkazish</small><b>{% if o.delivery == 'pickup' %}Salondan olib ketadi{% if o.pickup_salon %} · {{ o.pickup_salon.name }}{% endif %}{% else %}{{ o.address }}{% endif %}</b></div>
+      <div><small>To'lov</small><b>{% if o.paid %}To'langan · {{ o.method|capitalize }}{% elif o.method == 'naqd' %}Naqd{% else %}To'lov kutilmoqda{% endif %}</b></div>
+      <div><small>Yetkazib berish haqi</small><b>{{ money(o.delivery_fee) }} so'm</b></div>
+    </div>
+  </article>
+  {% else %}
+  <div class="s-empty"><img src="/static/img/seller/bag.jpg" alt=""><h3>{{ 'Hech narsa topilmadi' if q else "Buyurtma yo'q" }}</h3><p>{{ "Boshqa so'z bilan qidirib ko'ring." if q else "Bu bo'limda hozircha buyurtma yo'q." }}</p></div>
+  {% endfor %}
+</section>
+{% endblock %}

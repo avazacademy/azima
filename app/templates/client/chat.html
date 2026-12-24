@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Kosmetolog{% endblock %}
+{% block content %}
+<div class="cols">
+  <div class="col-main">
+    <section class="panel chat">
+      <header>
+        <a class="sq" href="/app" aria-label="Orqaga">{{ icon('back', 20, 2) }}</a>
+        <img src="/static/img/pages/doctor.jpg" alt="">
+        <div class="grow"><h1>Azima kosmetologi</h1><small>Savolingizga shu yerda javob beramiz</small></div>
+      </header>
+      {% if premium %}<div class="strip">👑 Premium mijoz: bu oy {{ left }} ta bepul savol qoldi. Qo'shimcha savol — {{ money(extra_price) }} so'm.</div>
+      {% else %}<div class="strip">Kosmetolog maslahati Premium tarifda. <a href="/app/obuna?tarif=premium"><b>Premium'ga o'tish</b></a></div>{% endif %}
+      <div class="feed" id="feed">
+        {% for msg in msgs %}
+          {% if loop.first or msg.created_at.date() != loop.previtem.created_at.date() %}<div class="day">{{ msg.created_at.strftime('%d.%m.%Y') }}</div>{% endif %}
+          <div class="bubble-row {{ 'me' if msg.from_client }}" id="m{{ msg.id }}">
+            {% if msg.from_client %}<span class="av">{{ user.initials }}</span>{% else %}<img class="av" src="/static/img/pages/doctor.jpg" alt="">{% endif %}
+            <div class="bubble">
+              {% if msg.image %}<img class="shot" src="{{ msg.image }}" alt="Yuborilgan rasm">{% endif %}
+              {% if msg.text %}<div class="txt">{{ msg.text }}</div>{% endif %}
+              {% if msg.product %}<a href="/app/mahsulot/{{ msg.product.id }}" class="rec"><b>{{ msg.product.name }}</b><small>{{ money(msg.product.member_price) }} so'm · a'zo narxi</small></a>{% endif %}
+              <time>{{ msg.created_at.strftime('%H:%M') }}</time>
+            </div>
+          </div>
+        {% else %}<div class="center-txt muted">Savolingizni yozing. Rasm yuborsangiz, faqat kosmetolog ko'radi.</div>{% endfor %}
+      </div>
+      {% if premium %}
+      <form method="post" enctype="multipart/form-data" class="composer">
+        <label class="sq" aria-label="Rasm biriktirish">{{ icon('image', 20) }}<input type="file" name="image" accept="image/*" hidden onchange="this.parentNode.classList.toggle('on', !!this.files.length)"></label>
+        <input name="text" aria-label="Xabar" placeholder="Xabaringizni yozing...">
+        <button class="sq send" aria-label="Yuborish">{{ icon('send', 20, 2) }}</button>
+      </form>
+      {% endif %}
+    </section>
+  </div>
+  <aside class="col-side">
+    <img class="banner-img" src="/static/img/pages/spa.jpg" alt="">
+    <section class="panel">
+      <h2>{{ icon('user', 22) }} Mijoz ma'lumotlari</h2>
+      <div class="kv"><span>Ism</span><b>{{ user.full_name }}</b></div>
+      <div class="kv"><span>Status</span><b>{{ {'premium':'✦ Azima a\'zo','oddiy':'✦ Azima a\'zo','trial':'Sinov davri'}.get(plan, 'Obunasiz') }}</b></div>
+      {% if sub %}<div class="kv"><span>A'zolik</span><b>{{ sub.expires_at.day }}-{{ MONTHS[sub.expires_at.month-1] }}, {{ sub.expires_at.year }} gacha</b></div>{% endif %}
+      {% if user.skin_type %}<div class="kv"><span>Teri turi</span><b>{{ user.skin_type }}</b></div>{% endif %}
+    </section>
+    <section class="panel">
+      <h2>{{ icon('chat', 22) }} Muloqot tarixi</h2>
+      {% for msg in (msgs|selectattr('from_client')|selectattr('text')|list)|reverse %}{% if loop.index <= 3 %}
+      <a class="line" href="#m{{ msg.id }}"><span class="ico">{{ icon('chat', 18) }}</span><span class="grow">{{ msg.text|truncate(34) }}</span><small>{{ msg.created_at.strftime('%d.%m') }}</small></a>
+      {% endif %}{% else %}<div class="center-txt muted">Hali savol yo'q</div>{% endfor %}
+    </section>
+    <a class="cta-card" href="/app/salonlar?cat=Yuz%20parvarishi">{{ icon('calendar', 26) }}<span><b>Salonda parvarishga yozilish</b><small>Yuz parvarishi xizmatlari</small></span><i>→</i></a>
+  </aside>
+</div>
+<script>var f = document.getElementById('feed'); if (f) f.scrollTop = f.scrollHeight;</script>
+{% endblock %}

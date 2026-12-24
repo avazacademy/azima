@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Ro'yxatdan o'tish{% endblock %}
+{% block public %}
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&display=swap">
+<link rel="stylesheet" href="/static/css/login.css?v=5">
+<div class="lg">
+  <main class="lg-main">
+    <div class="lg-brand"><img src="/static/img/login/logo.jpg" alt=""><span>{{ SITE }}</span></div>
+    <h1 class="lg-regh">Oxirgi qadam</h1>
+    <p class="lg-sub">Raqamingiz tasdiqlandi: <b>{{ phone }}</b></p>
+    <form class="lg-box" method="post" action="/tg/royxat">
+      <label class="lg-lbl" for="fn">Ism</label>
+      <div class="lg-field"><input id="fn" name="first_name" required maxlength="60" autocomplete="given-name" value="{{ reg.first_name }}"></div>
+      <label class="lg-lbl" for="ln">Familiya</label>
+      <div class="lg-field"><input id="ln" name="last_name" maxlength="60" autocomplete="family-name" value="{{ reg.last_name }}"></div>
+      {% for region, districts in regions.items() %}
+      <fieldset class="lg-chips"><legend class="lg-lbl">Tuman <small>({{ region }})</small></legend>
+        {% for d in districts %}<label><input type="radio" name="district" value="{{ d }}" required {{ 'checked' if reg.district == d }}><span>{{ d }}</span></label>{% endfor %}
+      </fieldset>
+      {% endfor %}
+      <label class="lg-lbl" for="ref">Taklif kodi <small>(ixtiyoriy, +5 000 bonus)</small></label>
+      <div class="lg-field"><input id="ref" name="referral" maxlength="20" placeholder="MADINA25" value="{{ reg.referral }}"></div>
+      <label class="lg-agree"><input type="checkbox" name="agree" value="1" required checked> Ma'lumotlarim faqat yozilish uchun salonga ko'rinishiga roziman</label>
+      <button class="lg-submit" type="submit">Ro'yxatdan o'tish</button>
+    </form>
+  </main>
+</div>
+{% endblock %}

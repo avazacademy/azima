@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% from "salon/_ui.html" import head, stat %}
+{% block title %}Mijozlar{% endblock %}
+{% block content %}
+<div class="o-top">{{ head('users', 'Mijozlar', 'Salon mijozlari va ularning tarixi') }}
+  <a href="/salon/jadval?yangi=1" class="wine-btn pill">{{ icon('plus', 18, 2) }} Qo'lda yozish</a></div>
+<div class="s-stats four">
+  {{ stat('rose', 'users', 'Jami mijozlar', total) }}
+  {{ stat('gold', 'crown', 'Premium mijozlar', premium) }}
+  {{ stat('green', 'calendar', 'Doimiy mijozlar', counts.doimiy) }}
+  {{ stat('violet', 'star', 'Yangi mijozlar', counts.yangi) }}
+</div>
+<div class="s-bar">
+  <form class="s-search">{{ icon('search', 18, 2) }}<input name="q" value="{{ q }}" aria-label="Mijoz qidirish" placeholder="Ism yoki telefon raqami bo'yicha qidirish...">{% if seg %}<input type="hidden" name="seg" value="{{ seg }}">{% endif %}</form>
+  <nav class="s-tabs">
+    <a class="{{ 'on' if not seg }}" href="?q={{ q|urlencode }}">{{ icon('users', 18) }} Hammasi</a>
+    <a class="{{ 'on' if seg == 'doimiy' }}" href="?seg=doimiy&q={{ q|urlencode }}">{{ icon('calendar', 18) }} Doimiy ({{ counts.doimiy }})</a>
+    <a class="{{ 'on' if seg == 'yangi' }}" href="?seg=yangi&q={{ q|urlencode }}">{{ icon('user', 18) }} Yangi ({{ counts.yangi }})</a>
+    <a class="{{ 'on' if seg == 'uzoq' }}" href="?seg=uzoq&q={{ q|urlencode }}">{{ icon('clock', 18) }} Uzoq kelmagan ({{ counts.uzoq }})</a>
+  </nav>
+</div>
+{% if counts.uzoq %}
+<form method="post" action="/salon/mijozlar/sogindik" class="o-note warn">
+  {{ icon('heart', 20) }}<span><b>{{ counts.uzoq }} mijoz 45 kundan beri kelmagan.</b> "Sizni sog'indik" chegirmasini yuboring.</span>
+  <select name="pct" aria-label="Chegirma">{% for p in [10,15,20] %}<option value="{{ p }}" {{ 'selected' if p == 15 }}>−{{ p }}%</option>{% endfor %}</select><button class="wine-btn">Yuborish</button>
+</form>
+{% endif %}
+<section class="s-table">
+  <div class="o-cli s-th"><span>Mijoz</span><span>Tashriflar</span><span>Sarflagan summa</span><span>Oxirgi tashrif</span><span>Holat</span><span></span></div>
+  {% for i in items %}
+  <details class="o-cli-row">
+    <summary class="o-cli">
+      <span class="s-who"><i class="av">{{ i.u.initials }}</i><span><b>{{ i.u.full_name }}</b><small>{{ pretty_phone(i.u.phone) }}</small></span></span>
+      <span data-l="Tashrif">{{ i.visits }}</span>
+      <span data-l="Sarflagan"><b>{{ mln(i.spent) }} so'm</b></span>
+      <span data-l="Oxirgi" class="{{ 'late' if i.days >= 45 }}">{{ 'Bugun' if i.days == 0 else i.days ~ ' kun oldin' }}</span>
+      <span class="o-tags">{% if i.plan == 'premium' %}<em class="s-st warn">{{ icon('crown', 14) }} Premium</em>{% endif %}{% if i.tag == 'yangi' %}<em class="s-st done">Yangi</em>{% elif i.tag == 'doimiy' %}<em class="s-st ok">{{ icon('calendar', 14) }} Doimiy</em>{% endif %}{% if i.no_show >= 2 %}<em class="s-st err">{{ icon('clock', 14) }} {{ i.no_show }} marta kelmadi</em>{% endif %}</span>
+      <span class="o-dots">{{ icon('more', 22, 3) }}</span>
+    </summary>
+    <div class="o-cli-more">
+      <a class="soft-btn" href="tel:{{ i.u.phone }}">{{ icon('phone', 18) }} Qo'ng'iroq</a>
+      <a class="soft-btn" href="sms:{{ i.u.phone }}">{{ icon('chat', 18) }} SMS</a>
+      <a class="soft-btn" href="/salon/jadval?yangi=1">{{ icon('plus', 18, 2) }} Qo'lda yozish</a>
+    </div>
+  </details>
+  {% else %}<p class="o-none">Mijoz topilmadi</p>{% endfor %}
+</section>
+{% endblock %}

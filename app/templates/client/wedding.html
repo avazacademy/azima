@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}To'y paketi{% endblock %}
+{% block content %}
+<section class="pg-hero">
+  <img src="/static/img/pages/toy-hero.jpg?v=2" alt="">
+  <h1>To'y <em>paketi</em></h1>
+  <p>Sizning eng muhim kuningiz uchun<br> maxsus parvarish paketlari</p>
+</section>
+{% if not s %}<div class="panel center-txt">Hozircha to'y xizmatini ko'rsatadigan salon yo'q</div>{% else %}
+<form method="post" class="cols" id="toy">
+  <input type="hidden" name="salon_id" value="{{ s.id }}">
+  <div class="col-main">
+    <div class="pick-row"><b>Salon tanlang:</b>
+      <div class="chips">{% for x in salons %}<a class="{{ 'on' if x.id == s.id }}" href="?salon={{ x.id }}&tur={{ tur }}">{{ icon('building', 18) }} {{ x.name }}</a>{% endfor %}</div></div>
+    <div class="pick-row"><b>Tadbir turi:</b>
+      <div class="chips">{% for k, t, i in [('kelin','Kelin','crown'),('dugona','Kelin dugonasi','users'),('mehmon','Mehmon','user')] %}<label><input type="radio" name="tur" value="{{ k }}" {{ 'checked' if tur == k }}><span>{{ icon(i, 18) }} {{ t }}</span></label>{% endfor %}</div></div>
+    {% set svc_icons = {'Soch':'scissors', 'Makiyaj':'edit', 'Manikyur':'star', 'Kelin bezash':'crown', 'Qosh-kiprik':'leaf'} %}
+    <section class="panel svc">
+      {% for x in services %}
+      <label>
+        <input type="checkbox" name="services" value="{{ x.id }}" data-price="{{ x.price }}" data-pct="{{ pcts[x.id] }}" {{ 'checked' if loop.index <= 3 }}>
+        <span class="ico">{{ icon(svc_icons.get(x.category, 'star'), 24, 1.5) }}</span>
+        <span class="grow"><b>{{ x.name }}</b><small>{{ duration_text(x.duration) }}</small></span>
+        <strong>{{ money(x.price) }} so'm</strong>
+      </label>
+      {% else %}<div class="center-txt">Bu salonda to'y xizmatlari yo'q</div>{% endfor %}
+    </section>
+  </div>
+  <aside class="col-side">
+    <section class="panel order">
+      <h2>{{ icon('calendar', 22) }} Sana va vaqtni tanlang</h2>
+      <label class="fld">{{ icon('calendar', 20) }}<input type="date" name="day" min="{{ min_day }}" required aria-label="To'y sanasi"></label>
+      <label class="fld">{{ icon('clock', 20) }}<select name="time" aria-label="Boshlanish vaqti">{% for h in ['07:00','08:00','09:00','10:00','11:00','13:00'] %}<option {{ 'selected' if h == '08:00' }}>{{ h }}</option>{% endfor %}</select></label>
+      <label class="fld">{{ icon('users', 20) }}<span class="grow">Kishilar soni</span><input type="number" name="group" min="1" max="15" value="1" style="width:70px"></label>
+      <div class="note">{{ icon('gift', 26) }}<span><b>A'zo chegirmasi{% if pct %} −{{ pct }}%{% endif %}</b><small>{% if pct %}Avtomatik hisoblanadi.{% else %}Obunachilarga chegirma beriladi.{% endif %} 4 va undan ko'p kishi — har biriga yana −10%.</small></span></div>
+      <div class="sum"><span>Tanlangan xizmatlar (<span id="n">0</span> ta)</span><b id="full">0</b></div>
+      <div class="sum"><span>Chegirma</span><b class="tag ok" id="disc">0</b></div>
+      <div class="sum total"><span>Jami to'lov:</span><b id="total">0</b></div>
+      <div class="sum"><span>Hozir to'lanadi (20%)</span><b id="dep">0</b></div>
+      <button class="wine-btn full big">{{ icon('calendar', 22) }} Sanani band qilish →</button>
+      {% if not premium %}<small class="center-txt">Premium a'zolar to'y mavsumida birinchi bo'lib band qiladi.</small>{% endif %}
+    </section>
+  </aside>
+</form>
+<script>
+(function () {
+  var f = document.getElementById('toy');
+  function fmt(v) { return String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + " so'm"; }
+  function calc() {
+    var g = Math.max(1, Math.min(15, parseInt(f.group.value, 10) || 1)), n = 0, full = 0, disc = 0;
+    f.querySelectorAll('input[name=services]:checked').forEach(function (c) {
+      var price = c.dataset.price * g, pct = +c.dataset.pct + (g >= 4 ? 10 : 0);
+      n++; full += price; disc += Math.round(price * pct / 100 / 1000) * 1000;
+    });
+    document.getElementById('n').textContent = n;
+    document.getElementById('full').textContent = fmt(full);
+    document.getElementById('disc').textContent = '−' + fmt(disc);
+    document.getElementById('total').textContent = fmt(full - disc);
+    document.getElementById('dep').textContent = fmt(Math.round((full - disc) * 0.2));
+  }
+  f.addEventListener('input', calc); f.addEventListener('change', calc); calc();
+})();
+</script>
+{% endif %}
+{% endblock %}

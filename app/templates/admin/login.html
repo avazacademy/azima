@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Admin kirish{% endblock %}
+
+{% macro ic(name, size=22) -%}
+<svg width="{{ size }}" height="{{ size }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+{%- if name == 'user' %}<circle cx="12" cy="8" r="4"/><path d="M4 21c1-6 15-6 16 0"/>
+{%- elif name == 'lock' %}<rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>
+{%- elif name == 'shield' %}<path d="M12 3 5 6v6c0 5 3.500 7.500 7 9 3.500-1.500 7-4 7-9V6z"/><path d="m9 12 2 2 4-4"/>
+{%- elif name == 'eye' %}<path d="M2 12s3.500-7 10-7 10 7 10 7-3.500 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>
+{%- elif name == 'next' %}<path d="m9 5 7 7-7 7"/>
+{%- endif %}</svg>
+{%- endmacro %}
+
+{% block public %}
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&display=swap">
+<link rel="stylesheet" href="/static/css/login.css?v=4">
+<div class="lg lg-admin">
+  <main class="lg-main">
+    <a class="lg-brand" href="/"><img src="/static/img/login/logo.jpg" alt=""><span>{{ SITE }}</span></a>
+    <div class="lg-tag">Boshqaruv paneli</div>
+    <form class="lg-box" method="post" action="/admin/kirish">
+      <h2>{{ ic('shield', 24) }} Admin kirishi</h2>
+      <label class="lg-lbl" for="ad-un">Login</label>
+      <div class="lg-field">{{ ic('user') }}<input id="ad-un" name="username" required autocapitalize="none" autocomplete="username" value="{{ last }}" autofocus></div>
+      <label class="lg-lbl" for="ad-pw">Parol</label>
+      <div class="lg-field">{{ ic('lock') }}<input id="ad-pw" name="password" type="password" required autocomplete="current-password">
+        <button type="button" class="lg-eye" aria-label="Parolni ko'rsatish" aria-pressed="false">{{ ic('eye') }}</button></div>
+      <button class="lg-submit" type="submit">{{ ic('next') }} Kirish</button>
+    </form>
+  </main>
+</div>
+<script>
+document.querySelector('.lg-eye').addEventListener('click', function () {
+  var i = document.getElementById('ad-pw'), show = i.type === 'password';
+  i.type = show ? 'text' : 'password';
+  this.setAttribute('aria-pressed', show);
+  this.setAttribute('aria-label', show ? 'Parolni yashirish' : "Parolni ko'rsatish");
+});
+</script>
+{% endblock %}

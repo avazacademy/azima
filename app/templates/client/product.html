@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% block title %}{{ p.name }}{% endblock %}
+{% block topleft %}<a href="/app/dokon" class="back" aria-label="Orqaga">{{ icon('back', 20, 2) }}</a><div class="grow"></div>{% endblock %}
+{% block content %}
+<div class="pd">
+  <div class="pd-gallery">
+    <div class="pd-main">
+      {% if gallery %}
+      <img src="{{ gallery[0] }}" alt="{{ p.name }}" id="pd-hero">
+      {% else %}
+      <div class="pd-nophoto">{{ icon('image', 48, 1.2) }}<span>Rasm yo'q</span></div>
+      {% endif %}
+    </div>
+    {% if gallery|length > 1 %}
+    <div class="pd-thumbs">
+      {% for img in gallery %}
+      <button class="pd-th{{ ' active' if loop.first }}" data-src="{{ img }}"><img src="{{ img }}" alt=""></button>
+      {% endfor %}
+    </div>
+    {% endif %}
+    <div class="pd-actions">
+      <a href="/app/dokon" class="pd-act">{{ icon('back', 20, 2) }}</a>
+      <form method="post" action="/app/mahsulot/{{ p.id }}/saqlash" class="pd-act-f"><input type="hidden" name="back" value="/app/mahsulot/{{ p.id }}"><button class="pd-act {{ 'liked' if is_saved }}">{{ icon('heart', 20, 2) }}</button></form>
+      <button class="pd-act" id="pd-share" aria-label="Ulashish">{{ icon('share', 20, 2) }}</button>
+    </div>
+  </div>
+
+  <div class="pd-info">
+    <div class="pd-top">
+      <span class="pd-brand">{{ p.brand }}</span>
+      <span class="pd-dot">·</span>
+      <span class="pd-cat">{{ p.category }}</span>
+    </div>
+    <h1 class="pd-name">{{ p.name }}</h1>
+    {% if p.description %}<p class="pd-sub">{{ p.description[:80] }}</p>{% endif %}
+
+    <div class="pd-rating">
+      <span class="pd-stars">
+        {% for i in range(5) %}<svg width="16" height="16" viewBox="0 0 24 24" fill="{{ '#F59E0B' if i < 4 else 'none' }}" stroke="#F59E0B" stroke-width="2"><path d="M12 2l3 7h7l-5.5 4.5 2 7.5-6.5-4.5-6.5 4.5 2-7.5L2 9h7z"/></svg>{% endfor %}
+      </span>
+      <b>4.9</b>
+      <span class="muted">(128 ta sharh)</span>
+    </div>
+    <p class="pd-stock {{ 'low' if p.stock <= 3 }}">{{ p.stock }} dona mavjud</p>
+
+    <div class="pd-badges">
+      {% if p.certificate %}<a href="{{ p.certificate }}" target="_blank" class="pd-badge"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg> Asl mahsulot sertifikati</a>{% endif %}
+      <span class="pd-badge"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg> Tez yetkazib berish</span>
+      <span class="pd-badge"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12a9 9 0 0 1 9-9 9 9 0 0 1 9 9 9 9 0 0 1-9 9 9 9 0 0 1-9-9zM9 12l2 2 4-4"/></svg> Qaytarish kafolati</span>
+    </div>
+
+    <div class="pd-price-card">
+      <div class="pd-price-row">
+        <span class="pd-price">{{ money(p.member_price if member else p.price) }} so'm</span>
+        {% if member and p.pct %}<s class="pd-old">{{ money(p.price) }} so'm</s><span class="pd-disc">-{{ p.pct }}%</span>{% endif %}
+      </div>
+      {% if not member %}<div class="pd-hint">A'zolar uchun <b>{{ money(p.member_price) }} so'm</b> — <a href="/app/obuna">obuna bo'ling</a></div>{% endif %}
+      {% if p.stock > 0 %}
+      <form method="post" action="/app/savat/qosh/{{ p.id }}" class="pd-buy">
+        <div class="pd-qty">
+          <button type="button" class="pd-qb" id="pd-minus">−</button>
+          <input type="number" name="qty" value="1" min="1" max="{{ [p.stock, 20]|min }}" id="pd-qty-input" readonly>
+          <button type="button" class="pd-qb" id="pd-plus">+</button>
+        </div>
+        <button class="pd-cart-btn">{{ icon('bag', 20, 2) }} Savatchaga qo'shish</button>
+      </form>
+      {% endif %}
+    </div>
+
+    {% if p.description %}
+    <details class="pd-desc" open>
+      <summary>Mahsulot haqida</summary>
+      <p>{{ p.description }}</p>
+    </details>
+    {% endif %}
+
+    <div class="pd-details">
+      <div class="pd-dl"><span class="pd-dt">Teri turi</span><span class="pd-dd">{{ p.skin_types }}</span></div>
+      <div class="pd-dl"><span class="pd-dt">Qo'llash</span><span class="pd-dd">{{ p.usage or '—' }}</span></div>
+      <div class="pd-dl"><span class="pd-dt">Yaroqlilik</span><span class="pd-dd">{{ p.expiry or '—' }}</span></div>
+      <div class="pd-dl"><span class="pd-dt">Bonus</span><span class="pd-dd ok">+{{ money(bonus) }} so'm</span></div>
+    </div>
+
+    {% if match %}<div class="pd-match {{ 'good' if match > 50 }}">Teri testingiz bo'yicha <b>{{ match }}%</b> mos{% if match > 50 %} — Kosmetolog tavsiyalaridan biri{% endif %}</div>
+    {% else %}<a href="/app/teri-test" class="pd-match">Teri testidan o'ting — mosligini ko'rsatamiz</a>{% endif %}
+  </div>
+</div>
+
+<script>
+(function(){
+  var hero = document.getElementById('pd-hero');
+  document.querySelectorAll('.pd-th').forEach(function(b){
+    b.addEventListener('click', function(){
+      if(hero) hero.src = b.dataset.src;
+      document.querySelectorAll('.pd-th').forEach(function(x){x.classList.remove('active')});
+      b.classList.add('active');
+    });
+  });
+  var inp = document.getElementById('pd-qty-input'), mx = parseInt(inp && inp.max) || 20;
+  var minus = document.getElementById('pd-minus'), plus = document.getElementById('pd-plus');
+  if(minus) minus.addEventListener('click', function(){ inp.value = Math.max(1, +inp.value - 1); });
+  if(plus) plus.addEventListener('click', function(){ inp.value = Math.min(mx, +inp.value + 1); });
+  var sh = document.getElementById('pd-share');
+  if(sh) sh.addEventListener('click', function(){ if(navigator.share) navigator.share({url:location.href}); else { navigator.clipboard.writeText(location.href); sh.classList.add('copied'); setTimeout(function(){sh.classList.remove('copied')},1500); } });
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block title %}Kirish{% endblock %}
+
+{% macro ic(name, size=22) -%}
+<svg width="{{ size }}" height="{{ size }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+{%- if name == 'phone' %}<path d="M5 3h4l2 5-2.500 1.500a11 11 0 0 0 6 6L16 13l5 2v4c0 1-1 2-2 2C10 21 3 14 3 5c0-1 1-2 2-2z"/>
+{%- elif name == 'send' %}<path d="M21 3 3 10l7 3 3 7zM10 13l11-10"/>
+{%- elif name == 'shield' %}<path d="M12 3 5 6v6c0 5 3.500 7.500 7 9 3.500-1.500 7-4 7-9V6z"/>
+{%- elif name == 'calendar' %}<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4M8 14h.01M12 14h.01M16 14h.01M8 17h.01M12 17h.01"/>
+{%- elif name == 'percent' %}<path d="M19 5 5 19"/><circle cx="7" cy="7" r="2.500"/><circle cx="17" cy="17" r="2.500"/>
+{%- elif name == 'gift' %}<path d="M4 11h16v10H4zM3 7h18v4H3zM12 7v14M12 7C8 7 6 2 9.500 3c2 .6 2.500 4 2.500 4s.5-3.400 2.500-4C18 2 16 7 12 7z"/>
+{%- elif name == 'headset' %}<path d="M4 14v-2a8 8 0 0 1 16 0v2M4 13h3v6H4zM17 13h3v6h-3zM20 18c0 3-3 3-7 3"/>
+{%- elif name == 'check' %}<path d="m5 12 5 5 9-10"/>
+{%- elif name == 'next' %}<path d="m9 5 7 7-7 7"/>
+{%- elif name == 'user' %}<circle cx="12" cy="8" r="4"/><path d="M4 21c1-6 15-6 16 0"/>
+{%- elif name == 'lock' %}<rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>
+{%- elif name == 'lotus' %}<path d="M12 19c-5 0-9-3-9-8 4 0 9 3 9 8zm0 0c5 0 9-3 9-8-4 0-9 3-9 8zm0 0c-4-3-5-9 0-14 5 5 4 11 0 14z"/>
+{%- elif name == 'eye' %}<path d="M2 12s3.500-7 10-7 10 7 10 7-3.500 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>
+{%- elif name == 'shop' %}<path d="M4 10v11h16V10M3 10l2-6h14l2 6zM10 21v-6h4v6"/>
+{%- elif name == 'arrow' %}<path d="M4 12h16m-6-6 6 6-6 6"/>
+{%- endif %}</svg>
+{%- endmacro %}
+
+{% block public %}
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&display=swap">
+<link rel="stylesheet" href="/static/css/login.css?v=5">
+
+<div class="lg">
+  <div class="lg-side" aria-hidden="true"></div>
+  <img class="lg-corner" src="/static/img/login/corner.jpg" alt="">
+
+  <main class="lg-main">
+    <a class="lg-brand" href="/">
+      <img src="/static/img/login/logo.jpg" alt="">
+      <span>{{ SITE }}</span>
+    </a>
+    <div class="lg-tag">Go'zallik va parvarish platformasi</div>
+    <div class="lg-orn">{{ ic('lotus', 30) }}</div>
+    <h1>{{ SITE }}'ga xush kelibsiz</h1>
+    <p class="lg-sub">Denovdagi go'zallik salonlari — bitta saytda</p>
+
+    <div class="lg-box lg-tgbox">
+      <h2>Telegram orqali kiring</h2>
+      <p>Telefon raqamingizni ulashing. Parol va SMS kod kerak emas. Yozilish va eslatmalar shu botga keladi.</p>
+      <button class="lg-submit" type="button" id="tg-go">{{ ic('phone') }} Telefon raqamim bilan davom etish</button>
+      <p class="lg-tgmsg" id="tg-msg" role="alert" hidden></p>
+      <button class="lg-tgalt" type="button" id="tg-alt">Login va parol bilan kirish</button>
+    </div>
+
+    <form class="lg-box lg-pwbox" method="post" action="/kirish">
+      <h2>Hisobingizga kiring</h2>
+      <label class="lg-lbl" for="lg-un">Login yoki telefon raqam</label>
+      <div class="lg-field">{{ ic('user') }}<input id="lg-un" name="login" required autocapitalize="none" autocomplete="username" placeholder="madina_uz" value="{{ request.session.pop('last_login', '') }}"></div>
+      <label class="lg-lbl" for="lg-pw">Parol</label>
+      <div class="lg-field">{{ ic('lock') }}<input id="lg-pw" name="password" type="password" required autocomplete="current-password" placeholder="Parolingiz">
+        <button type="button" class="lg-eye" aria-label="Parolni ko'rsatish" aria-pressed="false">{{ ic('eye') }}</button></div>
+      <button class="lg-submit" type="submit">{{ ic('next') }} Kirish</button>
+    </form>
+
+    <a class="lg-register" href="/royxat">Yangi hisob yaratish {{ ic('arrow') }}</a>
+
+    <div class="lg-owner">
+      <span class="lg-owner-ic">{{ ic('shop', 26) }}</span>
+      <div><b>Salon yoki do'kon egasimisiz?</b>
+        <small>Avval oddiy ro'yxatdan o'ting, keyin adminga yozing — sizga salonchi yoki sotuvchi rolini beramiz.</small>
+        <span class="lg-owner-links"><a href="{{ admin_tg }}" target="_blank" rel="noopener">{{ ic('send', 18) }} Telegram</a><a href="tel:{{ admin_phone|replace(' ', '') }}">{{ ic('phone', 18) }} {{ admin_phone }}</a></span>
+      </div>
+    </div>
+
+    <div class="lg-feats">
+      {% for i, t, d in [('calendar','Onlayn bandlov','Istalgan vaqtda'),('percent','Chegirmalar','Xaridlarga va xizmatlarga'),('gift','Bonuslar','Sodiq mijozlar uchun')] %}
+      <div>{{ ic(i, 34) }}<b>{{ t }}</b><small>{{ d }}</small></div>
+      {% endfor %}
+    </div>
+
+    <div class="lg-help">
+      <div>
+        <span>{{ ic('headset') }} <b>Yordam kerakmi?</b></span>
+        <a href="tel:+998950740245">{{ ic('phone') }} +998 95 074 02 45</a>
+      </div>
+      <a class="lg-tg" href="https://t.me/AvazCoder_uz" target="_blank" rel="noopener" aria-label="Telegram">{{ ic('send', 24) }}</a>
+    </div>
+  </main>
+</div>
+<script>
+document.querySelector('.lg-eye').addEventListener('click', function () {
+  var i = document.getElementById('lg-pw'), show = i.type === 'password';
+  i.type = show ? 'text' : 'password';
+  this.setAttribute('aria-pressed', show);
+  this.setAttribute('aria-label', show ? 'Parolni yashirish' : "Parolni ko'rsatish");
+});
+</script>
+{% endblock %}

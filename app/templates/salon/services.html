@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% from "salon/_ui.html" import head %}
+{% block title %}Xizmatlar{% endblock %}
+{% block content %}
+{% set KEYS = [('kelin','crown'),('makiyaj','brush'),('manik','nail'),('tirnoq','nail'),('pedik','nail'),('qosh','eye'),('kiprik','eye'),('soch','scissors'),('yuz','smile'),('depil','drop'),('spa','spa'),('tana','leaf'),('konsult','chat')] %}
+{% macro ico(name, size=22) -%}
+{% set ns = namespace(i='star') %}{% for k, v in KEYS|reverse %}{% if k in name|lower %}{% set ns.i = v %}{% endif %}{% endfor %}{{ icon(ns.i, size) }}
+{%- endmacro %}
+{{ head('list', 'Xizmatlar va narxlar', 'Salon xizmatlari, ularning narxlari va davomiyligi') }}
+<div class="o-svc">
+  <div class="o-stack">
+    {% if groups %}
+    <nav class="s-tabs"><button type="button" class="on" data-c="">Barchasi <em>{{ s.services|length }}</em></button>{% for cat, items in groups.items() %}<button type="button" data-c="{{ loop.index }}">{{ cat }} <em>{{ items|length }}</em></button>{% endfor %}</nav>
+    {% for cat, items in groups.items() %}
+    <details class="o-group" open data-g="{{ loop.index }}">
+      <summary>{{ ico(cat, 26) }}<b>{{ cat }}</b><small>{{ items|length }} ta xizmat</small></summary>
+      {% for x in items %}
+      <div class="o-item {{ 'off' if not x.active }}">
+        <span class="o-av sq">{% if x.photo %}<img src="{{ x.photo }}" alt="">{% else %}{{ ico(x.name ~ ' ' ~ cat) }}{% endif %}</span>
+        <div class="grow"><b>{{ x.name }}</b>{% if x.free_for_premium %} <em class="s-st ok">{{ icon('crown', 14) }} Premium: bepul 1×/oy</em>{% endif %}
+          <small class="o-meta"><span>{{ icon('clock', 14) }} {{ duration_text(x.duration) }}</span><span class="pct">{{ icon('tag', 14) }} −{{ x.member_discount }}%</span></small></div>
+        <em class="o-price">{{ money(x.price) }} so'm</em>
+        <button type="button" class="o-edit" aria-label="Narxni o'zgartirish" onclick="var f=this.closest('.o-item').querySelector('.o-priceform');f.hidden=!f.hidden"><span>{{ icon('edit', 18) }}</span></button>
+        <form method="post" action="/salon/xizmatlar/{{ x.id }}/holat"><button class="o-switch {{ 'on' if x.active }}" role="switch" aria-checked="{{ 'true' if x.active else 'false' }}" aria-label="{{ x.name }} faol"><i></i></button></form>
+        <form method="post" action="/salon/xizmatlar/{{ x.id }}/narx" class="o-priceform" hidden><input name="price" type="number" min="1000" step="1000" value="{{ x.price }}" aria-label="Yangi narx"><button class="wine-btn">Saqlash</button></form>
+      </div>
+      {% endfor %}
+    </details>
+    {% endfor %}
+    {% else %}
+    <section class="o-card o-none">Hali xizmat yo'q. Formadan xizmat qo'shing.</section>
+    {% endif %}
+  </div>
+
+  <section class="o-card o-add">
+    <h2>{{ icon('plus', 22, 2.4) }} Xizmat qo'shish</h2>
+    <form method="post" enctype="multipart/form-data" class="o-form two" id="svc-form">
+      <div class="wide"><p class="o-lbl" id="cat-l">Kategoriyani tanlang</p>
+      <div class="o-tiles" role="radiogroup" aria-labelledby="cat-l">
+        {% for cat in categories %}<label><input type="radio" name="category" value="{{ cat }}" class="pick" required><span>{{ ico(cat, 20) }} {{ cat }}</span></label>
+        {% endfor %}
+      </div>
+      <p class="o-caterr" id="cat-e" role="alert" hidden>Avval kategoriyani tanlang</p></div>
+      <label class="wide">Xizmat nomi<input name="name" required maxlength="120" placeholder="Xizmat nomini o'zingiz yozing"></label>
+      <label>Davomiyligi<select name="duration">{% for d in [15,20,30,40,45,60,90,120,150,180,240] %}<option value="{{ d }}" {{ 'selected' if d == 60 }}>{{ duration_text(d) }}</option>{% endfor %}</select></label>
+      <label>Narxi (so'm)<input name="price" type="number" min="1000" step="1000" required placeholder="120000"></label>
+      <label>A'zo chegirmasi<select name="discount">{% for p in [20,15,10,5,0] %}<option value="{{ p }}">{{ p }}%</option>{% endfor %}</select></label>
+      <label class="wide o-check"><input type="checkbox" name="free" value="1"> Premium a'zolarga oyiga 1 marta bepul</label>
+      <label class="wide o-up">{{ icon('image', 30, 1.5) }}<b>+ Xizmat rasmi (ixtiyoriy)</b><small>PNG, JPG · Maks. 8 MB</small><input type="file" name="photo" accept="image/*"></label>
+      <button class="wine-btn wide">{{ icon('check', 18, 2) }} Saqlash</button>
+    </form>
+  </section>
+</div>
+<style>.o-caterr{margin:8px 0 0;color:#b3261e;font-size:13.5px;font-weight:600}.o-form .o-tiles label{display:block;margin:0}</style>
+<script>
+(function () {
+  var err = document.getElementById('cat-e');
+  document.querySelectorAll('#svc-form input[name=category]').forEach(function (r) {
+    r.addEventListener('invalid', function (e) {
+      e.preventDefault(); err.hidden = false;
+      document.getElementById('cat-l').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+    r.addEventListener('change', function () { err.hidden = true; });
+  });
+})();
+document.querySelectorAll('[data-c]').forEach(function (b) {
+  b.addEventListener('click', function () {
+    document.querySelectorAll('[data-c]').forEach(function (x) { x.classList.toggle('on', x === b); });
+    document.querySelectorAll('.o-group').forEach(function (g) { g.hidden = !!b.dataset.c && g.dataset.g !== b.dataset.c; });
+  });
+});
+</script>
+{% endblock %}

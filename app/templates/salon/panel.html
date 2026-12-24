@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% from "salon/_ui.html" import stat %}
+{% block title %}Panel{% endblock %}
+{% block content %}
+{% if s.status == 'pending' %}<div class="o-note warn">{{ icon('clock', 20) }}<span><b>Salon admin tekshiruvida.</b> Tasdiqlangach qizlarga ko'rinadi. Shu orada <a href="/salon/profil">profilni</a> va <a href="/salon/xizmatlar">xizmatlarni</a> to'ldiring.</span></div>
+{% elif s.status in ('rejected','blocked') %}<div class="o-note err">{{ icon('alert', 20) }}<span><b>Salon {{ 'rad etildi' if s.status == 'rejected' else 'bloklangan' }}.</b> {{ s.reject_note }}</span></div>{% endif %}
+<section class="o-hero">
+  <img src="/static/img/salons/hero.jpg" alt="">
+  <small>{{ s.name }} · Salon paneli</small>
+  <h1>Bugun, {{ dayname(today) }}</h1>
+  <a href="/salon/jadval?yangi=1" class="wine-btn pill">{{ icon('plus', 18, 2) }} Qo'lda yozish</a>
+</section>
+<div class="s-stats four">
+  {{ stat('rose', 'calendar', 'Bugungi yozilishlar', todays|length, SITE ~ ' orqali: ' ~ azima_today) }}
+  {{ stat('gold', 'coins', 'Bugungi tushum', mln(rev_today), ('+' if change >= 0 else '') ~ change ~ '% kechagidan', change < 0) }}
+  {{ stat('green', 'users', 'Yangi mijozlar (oy)', new_clients, 'platformadan') }}
+  {{ stat('pink', 'star', 'Reyting', rating or '—', cnt ~ ' sharh') }}
+</div>
+<div class="o-two">
+  <section class="o-card">
+    <h2>Tasdiqlash kutilmoqda ({{ pending_count }})</h2>
+    {% for b in pending %}
+    <div class="o-row">
+      <span class="o-av">{{ icon('user', 24) }}</span>
+      <div class="grow"><b>{{ b.display_name }}{% if b.kind == 'wedding' %} <em class="s-st warn">To'y · {{ b.group_size }}</em>{% endif %}</b>
+        <small>{{ b.service.name }} · {{ dayname(b.day) }}, {{ hm(b.start) }}</small>
+        {% if b.note %}<small>“{{ b.note }}”</small>{% endif %}</div>
+      <form method="post" action="/salon/yozilish/{{ b.id }}/rad"><button class="soft-btn pill">Rad</button></form>
+      <form method="post" action="/salon/yozilish/{{ b.id }}/qabul"><button class="wine-btn">Qabul</button></form>
+    </div>
+    {% else %}<p class="o-none">Yangi so'rov yo'q</p>{% endfor %}
+  </section>
+  <section class="o-card">
+    <h2>Keyingi mijozlar <a href="/salon/jadval">Jadval →</a></h2>
+    <div class="o-line">
+    {% for b in upcoming %}
+    <div class="o-row">
+      <em class="o-time">{{ hm(b.start) }}</em><i class="o-dot"></i>
+      <div class="grow"><b>{{ b.display_name }}</b><small>{{ b.service.name }}</small></div>
+      {% if b.status == 'confirmed' %}<form method="post" action="/salon/yozilish/{{ b.id }}/keldi"><button class="soft-btn pill">Keldi</button></form>
+      {% elif b.status == 'arrived' %}<form method="post" action="/salon/yozilish/{{ b.id }}/tugadi"><button class="wine-btn">Tugadi</button></form>
+      {% else %}<em class="s-st warn">Kutilmoqda</em>{% endif %}
+    </div>
+    {% else %}<p class="o-none">Bugun boshqa mijoz yo'q</p>{% endfor %}
+    </div>
+  </section>
+</div>
+{% if free_hours %}
+<a href="/salon/aksiya" class="o-cta">{{ icon('gift', 30) }}<span class="grow"><b>Bo'sh soatlarni to'ldiring</b><small>Bugun jadvalingizda {{ free_hours }} soat bo'sh. Chegirma e'lon qiling — a'zolarga darhol xabar boradi.</small></span><em>Aksiya qo'yish →</em></a>
+{% endif %}
+{% endblock %}

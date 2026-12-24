@@ -1,0 +1,26 @@
+{# Saytning o'z ochiladigan ro'yxati. items: [(qiymat, matn, ikonka)] #}
+{% set DP = {
+ 'calendar': 'M4 5h16v15H4zM4 10h16M8 3v4M16 3v4',
+ 'tag': 'M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.600 7.600a2 2 0 0 1 0 2.800zM8 8h.01',
+ 'star': 'M12 3l2.800 5.700 6.200.900-4.500 4.400 1.100 6.200L12 17.300l-5.600 2.900 1.100-6.200L3 9.600l6.200-.900z',
+ 'bookmark': 'M6 3h12v18l-6-4.500L6 21z',
+ 'az': 'M4 6h16M4 12h11M4 18h6',
+ 'map': 'M12 21s-7-6-7-11a7 7 0 0 1 14 0c0 5-7 11-7 11zM12 12a2 2 0 1 0 0-4 2 2 0 0 0 0 4z',
+ 'down': 'M6 9l6 6 6-6',
+ 'ok': 'M5 12.500l4.500 4.500L19 7.500'
+} %}
+{% macro di(n) -%}
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ DP[n] }}"/></svg>
+{%- endmacro %}
+{% macro drop(field, label, items, value, submit=false, placeholder='Tanlang') -%}
+{%- set cur = namespace(t=placeholder, i=items[0][2]) -%}
+{%- for v, t, i in items if v == value %}{% set cur.t = t %}{% set cur.i = i %}{% endfor -%}
+<div class="dp" {{ 'data-submit' if submit }}>
+  <input type="hidden" name="{{ field }}" value="{{ value }}">
+  <button type="button" class="dp-btn" aria-haspopup="listbox" aria-expanded="false" aria-label="{{ label }}: {{ cur.t }}" data-label="{{ label }}"><span class="dp-i">{{ di(cur.i) }}</span><span class="dp-v">{{ cur.t }}</span><span class="dp-arr">{{ di('down') }}</span></button>
+  <ul class="dp-list" role="listbox" aria-label="{{ label }}" hidden>
+    {% for v, t, i in items %}<li role="option" tabindex="-1" data-v="{{ v }}" aria-selected="{{ 'true' if v == value else 'false' }}"><span class="dp-i">{{ di(i) }}</span><b>{{ t }}</b><span class="dp-ok">{{ di('ok') }}</span></li>
+    {% endfor %}
+  </ul>
+</div>
+{%- endmacro %}

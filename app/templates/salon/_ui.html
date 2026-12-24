@@ -1,0 +1,7 @@
+{% from "partials/icons.html" import icon %}
+{% macro head(ic, title, sub='') -%}
+<div class="s-head">{{ icon(ic, 38, 1.6) }}<div><h1>{{ title }}</h1>{% if sub %}<p>{{ sub }}</p>{% endif %}</div></div>
+{%- endmacro %}
+{% macro stat(cls, ic, label, value, note='', down=false) -%}
+<div class="s-stat {{ cls }}"><span>{{ icon(ic, 26) }}</span><div><small>{{ label }}</small><b>{{ value }}</b>{% if note %}<em class="{{ 'down' if down }}">{{ note }}</em>{% endif %}</div></div>
+{%- endmacro %}
