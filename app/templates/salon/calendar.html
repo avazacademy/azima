@@ -20,6 +20,7 @@
   {% for d in week %}<a href="?d={{ d.isoformat() }}" class="o-day {{ 'on' if d == day }}"><span>{{ WEEKDAYS[d.weekday()] }}</span><b>{{ d.day }}{% if d == day %}{% set dn = dayname(d) %}<small class="o-mon">{{ dn[dn.find('-'):] if '-' in dn else '' }}</small>{% endif %}</b></a>{% endfor %}
   <a href="?d={{ nextw }}" class="o-arrow" aria-label="Keyingi hafta">{{ icon('next', 20, 2) }}</a>
 </div>
+<script>(function(){var w=document.querySelector('.o-week'),d=w.querySelector('.on');if(d)w.scrollLeft=d.offsetLeft-w.offsetLeft-(w.clientWidth-d.offsetWidth)/2})()</script>
 <div class="o-legend">
   <span><i class="nf"></i>{{ SITE }} orqali</span><span><i class="mn"></i>Qo'lda / telefon</span><span><i class="pr"></i>Aksiya</span>
   {% if can_close and (closed or not cols[0].off) %}<form method="post" action="/salon/jadval/dam" style="margin-left:auto">

@@ -15,7 +15,7 @@
 <div class="banner bn-warn" style="margin-bottom:20px">
   <div class="row" style="gap:10px;margin-bottom:{% if s.reject_note %}10px{% else %}0{% endif %}">
     <span style="font-size:18px">⏳</span>
-    <b>Salon admin tekshiruvida.</b> Tasdiqlangach mijozlarga ko'rinadi.
+    <span><b>Salon admin tekshiruvida.</b> Tasdiqlangach mijozlarga ko'rinadi.</span>
   </div>
   {% if s.reject_note %}
   <div class="small" style="margin-top:8px;padding:10px 12px;background:rgba(0,0,0,.06);border-radius:8px">
@@ -31,7 +31,7 @@
 {% endif %}
 
 {# ── Profil to'ldirilganlik ── #}
-{% set filled = [s.name, s.address, s.phone, s.about, s.logo, s.cover] | selectattr('__len__') | list | length %}
+{% set filled = [s.name, s.address, s.phone, s.about, s.logo, s.cover] | select | list | length %}
 {% set pct = (filled * 100 // 6) %}
 <div class="card pad" style="margin-bottom:20px">
   <div class="row between" style="margin-bottom:8px">

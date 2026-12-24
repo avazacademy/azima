@@ -6,7 +6,11 @@
 {% macro ico(name, size=22) -%}
 {% set ns = namespace(i='star') %}{% for k, v in KEYS|reverse %}{% if k in name|lower %}{% set ns.i = v %}{% endif %}{% endfor %}{{ icon(ns.i, size) }}
 {%- endmacro %}
-{{ head('list', 'Xizmatlar va narxlar', 'Salon xizmatlari, ularning narxlari va davomiyligi') }}
+{% macro upload(text) -%}
+<label class="wide o-up">{{ icon('image', 28, 1.5) }}<b>{{ text }}</b><small>PNG, JPG · 8 MB gacha</small><input type="file" name="photo" accept="image/*" onchange="var s=this.closest('label').querySelector('small');s.textContent=this.files.length?'Tanlandi: '+this.files[0].name:'PNG, JPG · 8 MB gacha'"></label>
+{%- endmacro %}
+<div class="o-top">{{ head('list', 'Xizmatlar va narxlar', 'Salon xizmatlari, ularning narxlari va davomiyligi') }}
+  <a href="#svc-add" class="wine-btn pill o-jump">{{ icon('plus', 18, 2.4) }} Xizmat qo'shish</a></div>
 <div class="o-svc">
   <div class="o-stack">
     {% if groups %}
@@ -20,17 +24,19 @@
         <div class="grow"><b>{{ x.name }}</b>{% if x.free_for_premium %} <em class="s-st ok">{{ icon('crown', 14) }} Premium: bepul 1×/oy</em>{% endif %}
           <small class="o-meta"><span>{{ icon('clock', 14) }} {{ duration_text(x.duration) }}</span><span class="pct">{{ icon('tag', 14) }} −{{ x.member_discount }}%</span></small></div>
         <em class="o-price">{{ money(x.price) }} so'm</em>
-        <button type="button" class="o-edit" aria-label="Tahrirlash" onclick="var f=this.closest('.o-item').querySelector('.o-priceform');f.hidden=!f.hidden"><span>{{ icon('edit', 18) }}</span></button>
+        <button type="button" class="o-edit" aria-label="Tahrirlash" aria-expanded="false" data-edit><span>{{ icon('edit', 18) }}</span></button>
         <form method="post" action="/salon/xizmatlar/{{ x.id }}/holat"><button class="o-switch {{ 'on' if x.active }}" role="switch" aria-checked="{{ 'true' if x.active else 'false' }}" aria-label="{{ x.name }} faol"><i></i></button></form>
-        <form method="post" enctype="multipart/form-data" action="/salon/xizmatlar/{{ x.id }}/tahrir" class="o-priceform o-form two o-full" hidden>
+        <form method="post" enctype="multipart/form-data" action="/salon/xizmatlar/{{ x.id }}/tahrir" class="o-editform" hidden>
+          <div class="o-form two">
           <label class="wide">Nomi<input name="name" required maxlength="120" value="{{ x.name }}"></label>
           <label>Kategoriya<select name="category">{% if x.category not in categories %}<option selected>{{ x.category }}</option>{% endif %}{% for c in categories %}<option {{ 'selected' if c == x.category }}>{{ c }}</option>{% endfor %}</select></label>
           <label>Narxi (so'm)<input name="price" type="number" min="1000" step="1000" required value="{{ x.price }}"></label>
           <label>Davomiyligi (daqiqa)<input name="duration" type="number" min="5" max="600" step="5" required value="{{ x.duration }}"></label>
           <label>A'zo chegirmasi (%)<input name="discount" type="number" min="0" max="50" value="{{ x.member_discount }}"></label>
           <label class="wide o-check"><input type="checkbox" name="free" value="1" {{ 'checked' if x.free_for_premium }}> Premium a'zolarga oyiga 1 marta bepul</label>
-          <label class="wide">Yangi rasm<input type="file" name="photo" accept="image/*"></label>
-          <button class="wine-btn">Saqlash</button><button class="soft-btn" formnovalidate formaction="/salon/xizmatlar/{{ x.id }}/ochir" onclick="return confirm('Xizmat o\'chirilsinmi?')">O'chirish</button>
+          {{ upload('Rasmni almashtirish' if x.photo else 'Rasm yuklash') }}
+          </div>
+          <div class="o-editacts"><button class="wine-btn">{{ icon('check', 18, 2) }} Saqlash</button><button type="button" class="soft-btn" data-cancel>Bekor</button><button class="o-del" formnovalidate formaction="/salon/xizmatlar/{{ x.id }}/ochir" onclick="return confirm('Xizmat o\'chirilsinmi?')">{{ icon('trash', 17) }} O'chirish</button></div>
         </form>
       </div>
       {% endfor %}
@@ -41,7 +47,7 @@
     {% endif %}
   </div>
 
-  <section class="o-card o-add">
+  <section class="o-card o-add" id="svc-add">
     <h2>{{ icon('plus', 22, 2.4) }} Xizmat qo'shish</h2>
     <form method="post" enctype="multipart/form-data" class="o-form two" id="svc-form">
       <div class="wide"><p class="o-lbl" id="cat-l">Kategoriyani tanlang</p>
@@ -55,12 +61,12 @@
       <label>Narxi (so'm)<input name="price" type="number" min="1000" step="1000" required placeholder="120000"></label>
       <label>A'zo chegirmasi<select name="discount">{% for p in [20,15,10,5,0] %}<option value="{{ p }}">{{ p }}%</option>{% endfor %}</select></label>
       <label class="wide o-check"><input type="checkbox" name="free" value="1"> Premium a'zolarga oyiga 1 marta bepul</label>
-      <label class="wide o-up">{{ icon('image', 30, 1.5) }}<b>+ Xizmat rasmi (ixtiyoriy)</b><small>PNG, JPG · Maks. 8 MB</small><input type="file" name="photo" accept="image/*"></label>
+      {{ upload('Xizmat rasmi (ixtiyoriy)') }}
       <button class="wine-btn wide">{{ icon('check', 18, 2) }} Saqlash</button>
     </form>
   </section>
 </div>
-<style>.cl .o-item{flex-wrap:wrap}.cl .o-full:not([hidden]){display:grid;flex:1 0 100%;width:100%;margin-top:8px}.o-caterr{margin:8px 0 0;color:#b3261e;font-size:13.5px;font-weight:600}.o-form .o-tiles label{display:block;margin:0}</style>
+<style>.o-caterr{margin:8px 0 0;color:#b3261e;font-size:13.5px;font-weight:600}.o-form .o-tiles label{display:block;margin:0}</style>
 <script>
 (function () {
   var err = document.getElementById('cat-e');
@@ -72,6 +78,12 @@
     r.addEventListener('change', function () { err.hidden = true; });
   });
 })();
+document.querySelectorAll('[data-edit]').forEach(function (b) {
+  var item = b.closest('.o-item'), f = item.querySelector('.o-editform');
+  function show(on) { f.hidden = !on; item.classList.toggle('open', on); b.setAttribute('aria-expanded', on); }
+  b.addEventListener('click', function () { show(f.hidden); });
+  f.querySelector('[data-cancel]').addEventListener('click', function () { f.reset(); show(false); });
+});
 document.querySelectorAll('[data-c]').forEach(function (b) {
   b.addEventListener('click', function () {
     document.querySelectorAll('[data-c]').forEach(function (x) { x.classList.toggle('on', x === b); });
