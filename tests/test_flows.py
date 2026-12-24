@@ -159,6 +159,40 @@ s = db()
 ok(s.get(m.Order, oid).status == "delivered", "buyurtma yetkazildi")
 s.close()
 
+print("4b. Savatda ikki sotuvchi")
+s = db()
+other = s.scalar(select(m.User).where(m.User.role == m.SALON_OWNER))
+prod2 = m.Product(seller_id=other.id, name="Ikkinchi sotuvchi kremi", price=30000, member_price=27000, stock=5, status="active")
+s.add(prod2)
+s.commit()
+s.close()
+
+
+def two_orders():
+    c.post(f"/app/savat/qosh/{prod.id}", data={"qty": 1})
+    c.post(f"/app/savat/qosh/{prod2.id}", data={"qty": 1})
+    r_ = c.post("/app/savat/buyurtma", data={"delivery": "home", "address": "Test ko'cha 1", "method": "click"},
+                follow_redirects=False)
+    return r_.headers["location"]
+
+
+def last_two():
+    with SessionLocal() as s_:
+        rows = s_.scalars(select(m.Order).order_by(m.Order.id.desc()).limit(2)).all()
+        return [o_.paid for o_ in rows], len({o_.seller_id for o_ in rows}), sum(o_.total for o_ in rows)
+
+
+loc = two_orders()
+paid, sellers, total = last_two()
+ok(sellers == 2 and paid == [False, False], "to'lovgacha hech qaysi buyurtma to'langan emas")
+s = db()
+ok(s.get(m.Payment, int(loc.rsplit("/", 1)[1])).amount == total, "to'lov summasi ikkala buyurtmaga teng")
+s.close()
+c.post(loc, data={"result": "fail"}, follow_redirects=False)
+ok(last_two()[0] == [False, False], "o'tmagan to'lovdan keyin ham to'lanmagan")
+pay_last(c, two_orders())
+ok(last_two()[0] == [True, True], "to'lovdan keyin ikkalasi ham to'landi")
+
 print("5. Teri testi")
 for i in range(6):
     c.post("/app/teri-test", data={"s": i, "a": 0})
