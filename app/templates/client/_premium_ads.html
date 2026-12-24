@@ -1,24 +1,23 @@
 {# Premium reklamasi: aylanadigan slayder. Premium a'zoga faqat sovg'a o'yini ko'rinadi. #}
-{% set game = ads.game %}
-{% set G = (['sovgalar', 'Sovg\'a o\'yini', game.prize, 'yutib oling', 'O\'yin kuni: ' ~ dayname(game.draw_on) ~ '. Faqat Premium a\'zolar qatnashadi, alohida yozilish shart emas.'] if game
-  else ['sovgalar', 'Har oy sovg\'a o\'yini', 'Planshet, quloqchin', 'va boshqa sovg\'alar', 'Har oy Premium a\'zolar orasida o\'ynaladi. Obuna bo\'lsangiz, o\'zingiz avtomatik qatnashasiz.']) %}
-{% set slides = [G] if ads.member else [
-  ['chegirma', 'Faqat Premium a\'zolarga', '80% gacha', 'chegirmalar', 'Salonlarning 50%, hatto 80% chegirmalari haqida xabar ham, chegirma narxi ham faqat Premium\'ga obuna bo\'lganlarga beriladi.'],
-  G,
-  ['keshbek', 'Har bir xizmatdan', ads.cashback ~ '% keshbek', 'o\'zingizga', 'To\'lagan pulingizning ' ~ ads.cashback ~ '% i bonus bo\'lib hisobingizga qaytadi. Uni keyingi tashrif yoki xaridda ishlatasiz.'],
-  ['aloqa', 'Faqat Premium\'da', 'Salon raqami', 'qo\'lingizda', 'Salonga to\'g\'ridan-to\'g\'ri qo\'ng\'iroq qiling: savolingizni bering, vaqtni kelishing.'],
-  ['sovga', '3 oy to\'lab, 5 oy foydalaning', '9 000 so\'m', 'oyiga', 'Bitta to\'lov 45 000 so\'m, 5 oy davomida barcha imtiyozlar sizniki.']] %}
+{% set ns = namespace(G=[]) %}
+{% for g in ads.games %}{% set ns.G = ns.G + [['sovgalar', 'Sovg\'a o\'yini · ' ~ g.places ~ ' kishiga', g.prize, 'yutib oling', g.message|truncate(110) ~ ' O\'yin: ' ~ dayname(g.draw_on) ~ ', ' ~ g.draw_time ~ '.', g]] %}{% endfor %}
+{% set G = ns.G or [['sovgalar', 'Har oy sovg\'a o\'yini', 'Planshet, quloqchin', 'va boshqa sovg\'alar', 'Har oy Premium a\'zolar orasida o\'ynaladi. Obuna bo\'lsangiz, o\'zingiz avtomatik qatnashasiz.', none]] %}
+{% set slides = G if ads.member else [
+  ['chegirma', 'Faqat Premium a\'zolarga', '80% gacha', 'chegirmalar', 'Salonlarning 50%, hatto 80% chegirmalari haqida xabar ham, chegirma narxi ham faqat Premium\'ga obuna bo\'lganlarga beriladi.', none]] + G + [
+  ['keshbek', 'Har bir xizmatdan', ads.cashback ~ '% keshbek', 'o\'zingizga', 'To\'lagan pulingizning ' ~ ads.cashback ~ '% i bonus bo\'lib hisobingizga qaytadi. Uni keyingi tashrif yoki xaridda ishlatasiz.', none],
+  ['aloqa', 'Faqat Premium\'da', 'Salon raqami', 'qo\'lingizda', 'Salonga to\'g\'ridan-to\'g\'ri qo\'ng\'iroq qiling: savolingizni bering, vaqtni kelishing.', none],
+  ['sovga', '3 oy to\'lab, 5 oy foydalaning', '9 000 so\'m', 'oyiga', 'Bitta to\'lov 45 000 so\'m, 5 oy davomida barcha imtiyozlar sizniki.', none]] %}
 <section class="pr {{ 'one' if slides|length == 1 }}" aria-roledescription="carousel" aria-label="Premium imtiyozlari">
   <div class="pr-track" tabindex="0">
-    {% for img, tag, big, rest, text in slides %}
+    {% for img, tag, big, rest, text, game in slides %}
     <a class="pr-slide" href="/app/obuna" aria-label="{{ big }} {{ rest }}">
-      {% if img == 'sovgalar' %}<span class="pr-gifts">{% for g in ['planshet', 'quloqchin', 'airpods'] %}<span><img src="/static/img/premium/sovga-{{ g }}.jpg" alt=""></span>{% endfor %}</span>
+      {% if img == 'sovgalar' %}<span class="pr-gifts">{% if game and game.photo %}<span class="solo"><img src="{{ game.photo }}" alt=""></span>{% else %}{% for g in ['planshet', 'quloqchin', 'airpods'] %}<span><img src="/static/img/premium/sovga-{{ g }}.jpg" alt=""></span>{% endfor %}{% endif %}</span>
       {% else %}<img src="/static/img/premium/{{ img }}.jpg" alt="" {{ 'loading=lazy' if not loop.first }}>{% endif %}
       <span class="pr-txt">
         <span class="pr-tag">{{ icon('crown' if img != 'sovgalar' else 'gift', 15, 2) }} {{ tag }}</span>
         <strong class="{{ 'long' if big|length > 14 }}">{{ big }} <em>{{ rest }}</em></strong>
         <span class="pr-p">{{ text }}</span>
-        {% if img == 'sovgalar' and ads.winner %}<span class="pr-win">🏆 Oxirgi g'olib: {{ ads.winner }}</span>{% endif %}
+        {% if img == 'sovgalar' and ads.winners %}<span class="pr-win">🏆 Oxirgi yutganlar: {{ ads.winners }}</span>{% endif %}
         <span class="pr-row">{% if ads.member %}<span class="pr-in">{{ icon('check', 17, 2.6) }} Siz qatnashyapsiz</span>{% else %}<span class="pr-btn">Premium olish {{ icon('next', 16, 2.4) }}</span>{% endif %}
           {% if img == 'sovgalar' and game %}{% set left = (game.draw_on - ads.today).days %}<span class="pr-left">{{ ('<b>' ~ left ~ '</b> kun qoldi')|safe if left > 0 else 'Bugun!' }}</span>{% endif %}</span>
       </span>

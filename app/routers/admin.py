@@ -715,20 +715,36 @@ def refund_done(oid: int, request: Request, db: Session = Depends(get_db), user=
 # ---------------- Sovg'a o'yini ----------------
 @router.get("/sovga")
 def giveaway(request: Request, db: Session = Depends(get_db), user=Depends(A)):
-    return render(request, "admin/giveaway.html", db, user, "sovga", game=sv.open_giveaway(db), members=len(sv.premium_clients(db)),
-                  today=date.today(), past=db.scalars(select(m.Giveaway).where(m.Giveaway.status == "done")
-                                                      .order_by(m.Giveaway.drawn_at.desc())).all())
+    return render(request, "admin/giveaway.html", db, user, "sovga", games=sv.open_giveaways(db), members=len(sv.premium_clients(db)),
+                  old=request.session.pop("game_form", {}), today=date.today(), now=datetime.now(),
+                  past=db.scalars(select(m.Giveaway).where(m.Giveaway.status == "done").order_by(m.Giveaway.drawn_at.desc()).limit(30)).all())
 
 
 @router.post("/sovga")
-def giveaway_new(request: Request, prize: str = Form(""), draw_on: str = Form(""), db: Session = Depends(get_db), user=Depends(A)):
-    prize, day = " ".join(prize.split())[:60], sv.parse_day(draw_on)
-    if sv.open_giveaway(db) or not prize or not day or day < date.today():
-        flash(request, "Sovg'a nomi va kelgusi kunni kiriting" if not sv.open_giveaway(db) else "Avval hozirgi o'yinni yakunlang", "err")
+async def giveaway_new(request: Request, db: Session = Depends(get_db), user=Depends(A)):
+    f = await request.form()
+    get = lambda k: str(f.get(k) or "").strip()
+    prize, message = " ".join(get("prize").split())[:60], get("message").replace("\r", "")[:500]
+    g = m.Giveaway(prize=prize, message=message, draw_on=sv.parse_day(get("draw_on")), draw_time=sv.hm(sv.parse_hm(get("draw_time"))),
+                   places=sv.to_int(get("places"), 0, 0, 1000))
+    problem = ""
+    if not prize or not message:
+        problem = "Sovg'a nomini va xabar matnini yozing"
+    elif not g.places:
+        problem = "Necha kishi yutishini yozing"
+    elif not g.draw_on or g.draw_at <= datetime.now():
+        problem = "O'yin vaqti hozirdan keyin bo'lsin"
+    elif any((x.prize, x.draw_at) == (prize, g.draw_at) for x in sv.open_giveaways(db)):  # tugma ikki marta bosilsa
+        problem = "Bu o'yin allaqachon e'lon qilingan"
+    if problem:
+        request.session["game_form"] = dict(prize=prize, message=message, draw_on=get("draw_on")[:10], draw_time=get("draw_time")[:5], places=get("places")[:4])
+        flash(request, problem, "err")
         return redirect("/admin/sovga")
-    db.add(m.Giveaway(prize=prize, draw_on=day))
+    g.photo = await sv.save_upload(f.get("photo")) if getattr(f.get("photo"), "filename", "") else ""
+    db.add(g)
+    n = sv.announce_giveaway(db, g)
     db.commit()
-    flash(request, "O'yin e'lon qilindi va slayderda ko'rindi", "ok")
+    flash(request, f"O'yin e'lon qilindi, {n} mijozga xabar ketdi", "ok")
     return redirect("/admin/sovga")
 
 
@@ -737,7 +753,7 @@ def giveaway_action(gid: int, action: str, request: Request, db: Session = Depen
     g = db.get(m.Giveaway, gid)
     if g and g.status == "open" and action == "golib":
         won = sv.draw_giveaway(db, g)
-        flash(request, f"G'olib: {won.full_name}, {sv.pretty_phone(won.phone)}" if won else "G'olibni aniqlab bo'lmadi", "ok" if won else "err")
+        flash(request, f"{len(won)} kishi yutdi, ularga xabar ketdi" if won else "Hozircha o'ynab bo'lmaydi", "ok" if won else "err")
     elif g and g.status == "open" and action == "bekor":
         g.status = "cancelled"
         db.commit()

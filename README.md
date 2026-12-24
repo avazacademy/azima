@@ -45,7 +45,7 @@ Salon egasi qo'shilish uchun ham, ishlatish uchun ham pul to'lamaydi. U `/app/sa
 
 ## Premium
 
-Mijozning bosh sahifasida Premium imtiyozlari slayderi aylanadi (`app/templates/client/_premium_ads.html`). Salon aksiyasining xabari va narxi faqat Premium a'zolarga (sinov davri kirmaydi). Har bir salon xizmatidan mijozga 3% bonus qaytadi (`SERVICE_CASHBACK`). Sovg'a o'yinini admin `/admin/sovga` da e'lon qiladi, g'olib faol Premium a'zolar orasidan tasodifiy tanlanadi. Karta to'lovi ulanmagan bo'lsa mijoz Premium'ni admindan so'raydi.
+Mijozning bosh sahifasida Premium imtiyozlari slayderi aylanadi (`app/templates/client/_premium_ads.html`). Salon aksiyasining xabari va narxi faqat Premium a'zolarga (sinov davri kirmaydi). Har bir salon xizmatidan mijozga 3% bonus qaytadi (`SERVICE_CASHBACK`). Sovg'a o'yinlarini admin `/admin/sovga` da e'lon qiladi (bir vaqtda bir nechta bo'lishi mumkin): sovg'a, xabar matni, necha kishi yutishi va vaqti. E'lon hamma mijozga boradi, vaqti kelganda bot jarayoni (`run_giveaways`) g'oliblarni faol Premium a'zolar orasidan o'zi tanlab, xabar yuboradi. Karta to'lovi ulanmagan bo'lsa mijoz Premium'ni admindan so'raydi.
 
 ## Do'konlar bilan hisob-kitob
 

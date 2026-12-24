@@ -87,6 +87,9 @@ def add_missing_columns(engine):
                         if engine.dialect.name != "sqlite" else str(int(val) if isinstance(val, bool) else val)
                     ddl += f" DEFAULT {lit}" + ("" if col.nullable else " NOT NULL")
                 con.execute(text(ddl))
+        if "winner_id" in {c["name"] for c in insp.get_columns("giveaways")}:  # eski, bitta g'olibli o'yinlar
+            con.execute(text("INSERT INTO giveaway_winners (giveaway_id, user_id) SELECT id, winner_id FROM giveaways g WHERE winner_id IS NOT NULL "
+                             "AND NOT EXISTS (SELECT 1 FROM giveaway_winners w WHERE w.giveaway_id = g.id)"))
         con.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_users_username ON users (username)"))
         con.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_users_telegram_id ON users (telegram_id)"))
 
@@ -681,7 +684,7 @@ def notify(db: Session, user_id: int | None, text: str, button: tuple | None = N
     """Ichki xabar + foydalanuvchi Telegramini ulagan bo'lsa, bot orqali ham."""
     if not user_id:
         return
-    db.add(m.Notification(user_id=user_id, text=text[:300]))
+    db.add(m.Notification(user_id=user_id, text=text[:1000]))
     log.info("[XABAR -> %s]", user_id)  # matnda shaxsiy yozishma bo'lishi mumkin
     u = db.get(m.User, user_id)
     chat = u and (u.telegram_id or u.notify_tg)
@@ -752,36 +755,76 @@ def announce_promo(db: Session, p: m.Promotion) -> int:
     return len(people)
 
 
-def open_giveaway(db: Session) -> m.Giveaway | None:
-    return db.scalar(select(m.Giveaway).where(m.Giveaway.status == "open").order_by(m.Giveaway.id.desc()))
+def open_giveaways(db: Session) -> list[m.Giveaway]:
+    return db.scalars(select(m.Giveaway).where(m.Giveaway.status == "open")
+                      .order_by(m.Giveaway.draw_on, m.Giveaway.draw_time, m.Giveaway.id)).all()
 
 
-def draw_giveaway(db: Session, g: m.Giveaway) -> m.User | None:
-    """G'olib Premium a'zolar orasidan tasodifiy; bir o'yinda bir marta aniqlanadi."""
+def announce_giveaway(db: Session, g: m.Giveaway) -> int:
+    """Yangi o'yin haqida hamma mijozga xabar (qatnashadiganlar faqat Premium a'zolar)."""
+    people = db.scalars(select(m.User).where(m.User.role == m.CLIENT, m.User.is_blocked == False)).all()  # noqa: E712
+    text = (f"🎁 {g.prize}\n{g.message}\n\nO'yin: {dayname(g.draw_on)}, soat {g.draw_time}. {g.places} kishi yutadi. "
+            "Faqat Premium a'zolar qatnashadi.")
+    for u in people:
+        notify(db, u.id, text)
+    return len(people)
+
+
+def draw_giveaway(db: Session, g: m.Giveaway) -> list[m.User]:
+    """G'oliblar Premium a'zolar orasidan tasodifiy; bir o'yinda bir marta aniqlanadi."""
     from sqlalchemy import update
     people = premium_clients(db)
-    if not people or g.draw_on > date.today():
-        return None
-    won = secrets.choice(people)
+    if not people or g.draw_at > datetime.now():
+        return []
+    won = secrets.SystemRandom().sample(people, min(g.places, len(people)))
     if db.execute(update(m.Giveaway).where(m.Giveaway.id == g.id, m.Giveaway.status == "open").values(
-            status="done", winner_id=won.id, entrants=len(people), drawn_at=datetime.now())
+            status="done", entrants=len(people), drawn_at=datetime.now())
             .execution_options(synchronize_session=False)).rowcount != 1:
-        return None
+        return []
+    ids = {u.id for u in won}
+    db.add_all(m.GiveawayWinner(giveaway_id=g.id, user_id=i) for i in ids)
+    names = ", ".join(u.first_name for u in won[:10]) + (f" va yana {len(won) - 10} kishi" if len(won) > 10 else "")
     for u in people:
-        notify(db, u.id, f"🎉 Tabriklaymiz! Siz «{g.prize}» yutdingiz. Admin siz bilan bog'lanadi." if u.id == won.id
-               else f"«{g.prize}» o'yini yakunlandi. G'olib: {won.first_name}. Keyingi o'yinda ham qatnashasiz!")
+        notify(db, u.id, f"🎉 Tabriklaymiz! Siz «{g.prize}» yutdingiz. Admin siz bilan bog'lanadi." if u.id in ids
+               else f"«{g.prize}» o'yini yakunlandi. Yutganlar: {names}. Keyingi o'yinda ham qatnashasiz!")
+    _tell_admins(db, f"«{g.prize}» o'yini o'ynaldi, {len(people)} kishi qatnashdi. Yutganlar:\n"
+                 + "\n".join(f"{u.full_name}, {pretty_phone(u.phone)}" for u in won))
     db.commit()
     db.refresh(g)
     return won
 
 
+def _tell_admins(db: Session, text: str):
+    button = ("O'yinlarni ochish", f"{settings.PUBLIC_URL.rstrip('/')}/admin/sovga")
+    for aid in db.scalars(select(m.User.id).where(m.User.role == m.ADMIN)).all():
+        notify(db, aid, text, button)
+
+
+def run_giveaways(db: Session) -> int:
+    """Vaqti kelgan o'yinlarni o'ynaydi (tg.py har 2 daqiqada chaqiradi). Qatnashchi yo'q bo'lsa adminga bir marta aytadi."""
+    n = 0
+    for g in open_giveaways(db):
+        if g.warned or g.draw_at > datetime.now():
+            continue
+        if draw_giveaway(db, g):
+            n += 1
+        elif g.status == "open":
+            g.warned = True
+            _tell_admins(db, f"«{g.prize}» o'yini o'ynalmadi: Premium a'zo yo'q. A'zo bo'lgach o'zingiz o'ynating yoki bekor qiling.")
+            db.commit()
+    return n
+
+
 def premium_ads(db: Session, user: m.User) -> dict | None:
-    """Bosh sahifadagi slayder. Premium a'zoga faqat e'lon qilingan o'yin ko'rinadi."""
-    game, member = open_giveaway(db), user_plan(db, user) == "premium"
-    if member and (not game or user.role != m.CLIENT):
+    """Bosh sahifadagi slayder. Premium a'zoga faqat e'lon qilingan o'yinlar ko'rinadi."""
+    games = [g for g in open_giveaways(db) if g.draw_on >= date.today()]
+    member = user_plan(db, user) == "premium"
+    if member and (not games or user.role != m.CLIENT):
         return None
     last = db.scalar(select(m.Giveaway).where(m.Giveaway.status == "done").order_by(m.Giveaway.drawn_at.desc()))
-    return dict(game=game, member=member, cashback=SERVICE_CASHBACK, today=date.today(), winner=last.winner.first_name if last else "")
+    names = [u.first_name for u in last.winners] if last else []
+    return dict(games=games, member=member, cashback=SERVICE_CASHBACK, today=date.today(),
+                winners=", ".join(names[:3]) + (f" va yana {len(names) - 3} kishi" if len(names) > 3 else ""))
 
 
 # ---------- urinishlar cheklovi ----------

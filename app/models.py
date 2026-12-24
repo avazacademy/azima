@@ -306,10 +306,24 @@ class Giveaway(Base):
     draw_on: Mapped[date] = mapped_column(Date)
     status: Mapped[str] = mapped_column(String(10), default="open")  # open/done/cancelled
     entrants: Mapped[int] = mapped_column(Integer, default=0)
-    winner_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     drawn_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    places: Mapped[int] = mapped_column(Integer, default=1)  # nechta odam yutadi
+    draw_time: Mapped[str] = mapped_column(String(5), default="12:00")
+    message: Mapped[str] = mapped_column(String(500), default="")  # hammaga boradigan xabar
+    photo: Mapped[str] = mapped_column(String(200), default="")
+    warned: Mapped[bool] = mapped_column(Boolean, default=False)  # qatnashchi yo'qligi adminga aytilgan
 
-    winner = relationship("User")
+    winners = relationship("User", secondary="giveaway_winners", order_by="User.id")
+
+    @property
+    def draw_at(self) -> datetime:
+        return datetime.combine(self.draw_on, datetime.strptime(self.draw_time, "%H:%M").time())
+
+
+class GiveawayWinner(Base):
+    __tablename__ = "giveaway_winners"
+    giveaway_id: Mapped[int] = mapped_column(ForeignKey("giveaways.id"), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
 
 
 class Product(Base):
@@ -464,7 +478,7 @@ class Notification(Base):
     __tablename__ = "notifications"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
-    text: Mapped[str] = mapped_column(String(300))
+    text: Mapped[str] = mapped_column(String(1000))
     read: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
 

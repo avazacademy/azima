@@ -59,7 +59,7 @@ NAV = {
         ("dokonlar", "Do'konlar", "/admin/dokonlar", "bag"),
         ("foydalanuvchilar", "Foydalanuvchilar", "/admin/foydalanuvchilar", "users"),
         ("tolovlar", "To'lovlar", "/admin/tolovlar", "card"),
-        ("sovga", "Sovg'a o'yini", "/admin/sovga", "gift"),
+        ("sovga", "Sovg'a o'yinlari", "/admin/sovga", "gift"),
         ("shikoyatlar", "Shikoyatlar", "/admin/shikoyatlar", "alert"),
         ("mahsulotlar", "Mahsulotlar", "/admin/mahsulotlar", "grid"),
         ("yozishmalar", "Yozishmalar", "/admin/yozishmalar", "send"),

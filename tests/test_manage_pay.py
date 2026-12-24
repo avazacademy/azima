@@ -443,24 +443,62 @@ with SessionLocal() as s:
     ok(q(vip)["pct"] == 80 and q(sabo)["promo"] is None and q(sabo)["pct"] < 80, "aksiya narxi ham faqat Premium'ga")
 lp = login("lolaprem")
 ok('class="pr-slide"' not in lp.get("/app").text, "Premium a'zoga reklama chiqmaydi")
-post(admin, "/admin/sovga", prize="", draw_on=date.today().isoformat())
-post(admin, "/admin/sovga", prize="Planshet", draw_on="2020-01-01")
+SV = dict(message="Yangi yil sovg'asi!", places="2", draw_time="18:00", draw_on=(date.today() + timedelta(days=5)).isoformat())
+for bad in (dict(prize=""), dict(message=" "), dict(places="0"), dict(places="abc"), dict(draw_on="2020-01-01"), dict(draw_on="")):
+    post(admin, "/admin/sovga", **{"prize": "Planshet", **SV, **bad})
 ok(get(m.Giveaway) is None, "xato o'yin saqlanmaydi")
-post(admin, "/admin/sovga", prize="Samsung planshet", draw_on=(date.today() + timedelta(days=5)).isoformat())
-g = get(m.Giveaway)
-ok("Samsung planshet" in nt.get("/app").text and "Siz qatnashyapsiz" in lp.get("/app").text, "o'yin slayderda ko'rinadi")
-post(admin, f"/admin/sovga/{g.id}/golib")
-ok(get(m.Giveaway).status == "open", "kunidan oldin g'olib aniqlanmaydi")
+ok("Yangi yil" in admin.get("/admin/sovga").text, "xatoda yozilganlar yo'qolmaydi")
 with SessionLocal() as s:
-    s.get(m.Giveaway, g.id).draw_on = date.today()
+    for i in (1, 2):  # yana ikkita Premium a'zo
+        s.add(m.User(phone=f"+99890000078{i}", first_name=f"Vip{i}", role="client"))
+        s.flush()
+        sv.extend_subscription(s, s.scalar(select(m.User).where(m.User.phone == f"+99890000078{i}")), "premium", 30)
+    s.commit()
+before = n_notes(sabo)
+post(admin, "/admin/sovga", prize="Samsung planshet", **SV)
+post(admin, "/admin/sovga", prize="Samsung planshet", **SV)
+g = get(m.Giveaway)
+t = notes(sabo).text
+ok(n_notes(sabo) == before + 1 and "Samsung planshet" in t and "Yangi yil" in t and "2 kishi" in t, "e'lon hammaga bir marta boradi")
+post(admin, "/admin/sovga", prize="AirPods", **{**SV, "places": "50"})
+g2 = get(m.Giveaway)
+h1, h2 = nt.get("/app").text, lp.get("/app").text
+ok(all(p in h for p in ("Samsung planshet", "AirPods") for h in (h1, h2)) and h2.count('class="pr-slide"') == 2 and h1.count('class="pr-slide"') == 6
+   and "Siz qatnashyapsiz" in h2, "ikkala o'yin slayderda")
+post(admin, f"/admin/sovga/{g.id}/golib")
+G1 = lambda: get(m.Giveaway, m.Giveaway.id == g.id)
+with SessionLocal() as s:
+    ok(sv.run_giveaways(s) == 0 and G1().status == "open", "vaqtidan oldin g'olib aniqlanmaydi")
+    s.get(m.Giveaway, g.id).draw_on = date.today() - timedelta(days=1)
     s.commit()
 post(nt, f"/admin/sovga/{g.id}/golib")
-ok(get(m.Giveaway).status == "open", "mijoz g'olibni aniqlay olmaydi")
-post(admin, f"/admin/sovga/{g.id}/golib")
-post(admin, f"/admin/sovga/{g.id}/golib")
-g = get(m.Giveaway)
-ok(g.winner_id == vip and g.entrants == 1 and "Tabriklaymiz" in notes(vip).text, "g'olib Premium a'zo, xabar bordi")
-ok("Oxirgi g" in nt.get("/app").text and admin.get("/admin/sovga").status_code == 200, "g'olib slayderda")
+ok(G1().status == "open", "mijoz g'olibni aniqlay olmaydi")
+with SessionLocal() as s:
+    ok(sv.run_giveaways(s) == 1 and sv.run_giveaways(s) == 0, "vaqti kelganda o'zi, bir marta o'ynaladi")
+    x, ppl = s.get(m.Giveaway, g.id), [u.id for u in sv.premium_clients(s)]
+    won = [u.id for u in x.winners]
+    ok(len(won) == 2 and len(ppl) == 3 and set(won) <= set(ppl) and x.entrants == 3, "aytilgancha odam yutdi")
+    ok(all(("Tabriklaymiz" in notes(i).text) == (i in won) for i in ppl) and "Yutganlar" in notes(get(m.User, m.User.role == "admin").id).text,
+       "yutganlarga, qolganlarga va adminga xabar bordi")
+    ok(s.get(m.Giveaway, g2.id).status == "open", "ikkinchi o'yin davom etadi")
+    s.get(m.Giveaway, g2.id).draw_on = date.today() - timedelta(days=1)
+    s.commit()
+post(admin, f"/admin/sovga/{g2.id}/golib")
+with SessionLocal() as s:
+    ok(len(s.get(m.Giveaway, g2.id).winners) == 3, "a'zo joydan kam bo'lsa hammasi yutadi")
+    s.query(m.Subscription).filter(m.Subscription.user_id.in_([i for i in ppl if i != vip])).delete()
+    sub = s.scalar(select(m.Subscription).where(m.Subscription.user_id == vip))
+    till, sub.expires_at = sub.expires_at, datetime(2020, 1, 1)
+    s.add(m.Giveaway(prize="Bo'sh", draw_on=date.today() - timedelta(days=1)))
+    s.commit()
+    a_id = get(m.User, m.User.role == "admin").id
+    b4 = n_notes(a_id)
+    ok(sv.run_giveaways(s) == 0 and sv.run_giveaways(s) == 0 and n_notes(a_id) == b4 + 1 and get(m.Giveaway).status == "open",
+       "a'zo yo'q bo'lsa adminga bir marta aytiladi")
+    s.get(m.Subscription, sub.id).expires_at = till
+    s.commit()
+ok("O'ynatish" in admin.get("/admin/sovga").text.replace("&#39;", "'") and post(admin, f"/admin/sovga/{get(m.Giveaway).id}/bekor"), "admin o'zi o'ynatadi yoki bekor qiladi")
+ok("Oxirgi yut" in nt.get("/app").text and admin.get("/admin/sovga").status_code == 200, "g'olib slayderda")
 adm = lambda: len([1 for x in admin_notes() if "Premium so'rayapti" in x])
 
 

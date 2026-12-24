@@ -161,6 +161,11 @@ def _reminder_loop():
                 services.charge_monthly(db)
         except Exception:
             log.exception("Eslatmalarda xato")
+        try:
+            with SessionLocal() as db:
+                services.run_giveaways(db)
+        except Exception:
+            log.exception("Sovg'a o'yinida xato")
         time.sleep(120)
 
 
