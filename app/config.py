@@ -32,6 +32,7 @@ class Settings:
     CLICK_SECRET_KEY = os.getenv("CLICK_SECRET_KEY", "")
     PAYME_MERCHANT_ID = os.getenv("PAYME_MERCHANT_ID", "")
     PAYME_KEY = os.getenv("PAYME_KEY", "")
+    SMS_TOKEN = os.getenv("SMS_TOKEN", "")
     TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
     TELEGRAM_BOT_NAME = os.getenv("TELEGRAM_BOT_NAME", "azimasalon_bot")
     ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "admin")

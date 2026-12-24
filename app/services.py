@@ -447,14 +447,32 @@ def clear_fails(ip: str, login: str):
 
 # ---------- SMS (sinov rejimi) ----------
 def send_sms_code(db: Session, phone: str) -> str:
-    code = (settings.SMS_MODE == "test" and settings.TEST_SMS_CODE) or f"{secrets.randbelow(10000):04d}"
+    code = settings.TEST_SMS_CODE if settings.SMS_MODE == "test" else f"{secrets.randbelow(10000):04d}"
     db.add(m.SmsCode(phone=phone, code=code))
     db.commit()
     if settings.SMS_MODE == "test":
         log.warning("[SMS SINOV] %s raqamiga kod: %s", phone, code)
-    else:  # pragma: no cover - haqiqiy SMS provayder shu yerga ulanadi (Eskiz, Playmobile)
-        log.warning("Haqiqiy SMS provayder sozlanmagan")
+    else:
+        _send_sms(phone, f"Azima tasdiqlash kodi: {code}")
     return code
+
+
+def _send_sms(phone: str, text: str):
+    import httpx
+    digits = "".join(ch for ch in phone if ch.isdigit())
+    try:
+        resp = httpx.post(
+            "https://smsplatform.uz/api/v1/messages/user/send/",
+            json={"phone": digits, "text": text},
+            headers={"Authorization": f"Token {settings.SMS_TOKEN}"},
+            timeout=10,
+        )
+        if resp.status_code == 200:
+            log.info("[SMS] %s ga yuborildi", phone)
+        else:
+            log.error("[SMS] Xatolik %s: %s", resp.status_code, resp.text[:200])
+    except Exception as e:
+        log.error("[SMS] Yuborib bo'lmadi: %s", e)
 
 
 def check_sms_code(db: Session, phone: str, code: str) -> bool:
