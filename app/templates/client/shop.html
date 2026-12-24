@@ -13,8 +13,8 @@
   </div>
 </section>
 
-{% set art = {'Yuz kremi':'cat-cream', 'Tozalash':'cat-foam', 'Niqob':'cat-mask', 'Quyoshdan':'cat-sun', 'Serum':'cat-serum'} %}
-{% set names = {'Quyoshdan':'Quyoshdan himoya'} %}
+{% set art = {} %}
+{% set names = {} %}
 <nav class="shop-cats">
   <a href="/app/dokon" class="{{ 'on' if not cat }}">{{ icon('grid', 30, 1.6) }}<span>Hammasi</span></a>
   {% for c in categories %}

@@ -250,7 +250,7 @@ class Product(Base):
     seller_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     name: Mapped[str] = mapped_column(String(150))
     brand: Mapped[str] = mapped_column(String(60), default="")
-    category: Mapped[str] = mapped_column(String(40), default="Yuz kremi")
+    category: Mapped[str] = mapped_column(String(40), default="Yuz parvarishi")
     price: Mapped[int] = mapped_column(Integer)
     member_price: Mapped[int] = mapped_column(Integer)
     stock: Mapped[int] = mapped_column(Integer, default=0)

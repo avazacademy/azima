@@ -24,7 +24,13 @@ CATEGORIES = [
     "Depilatsiya", "Tana parvarishi va SPA", "Kelin xizmatlari",
     "Erkaklar uchun", "Bolalar uchun", "Pirsing va boshqalar",
 ]
-PRODUCT_CATEGORIES = ["Yuz kremi", "Tozalash", "Niqob", "Quyoshdan", "Serum"]
+PRODUCT_CATEGORIES = [
+    "Yuz parvarishi", "Dekorativ kosmetika", "Parfyumeriya",
+    "Soch parvarishi", "Tana parvarishi", "Qo'l va oyoq parvarishi",
+    "Manikyur va pedikyur", "Erkaklar parvarishi", "Bolalar parvarishi",
+    "Shaxsiy gigiyena", "Og'iz va tish parvarishi", "Depilyatsiya va epilyatsiya",
+    "Kosmetika aksessuarlari", "Uy uchun aromatlar", "Sovg'a to'plamlari",
+]
 
 
 def product_categories(db, seller_id: int | None = None) -> list[str]:

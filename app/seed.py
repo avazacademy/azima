@@ -234,17 +234,17 @@ def run(reset=True):
     # --- Sotuvchi va mahsulotlar ---
     seller = user(DEMO["seller"], m.SELLER, "Dilshod", "Rahmonov", shop_name="Go'zallik Market")
     prods = [
-        ("Namlantiruvchi krem, 50 ml", "CeraVe", "Yuz kremi", 185000, 148000, 14, "Quruq, Normal, Aralash",
+        ("Namlantiruvchi krem, 50 ml", "CeraVe", "Yuz parvarishi", 185000, 148000, 14, "Quruq, Normal, Aralash",
          "Terini 24 soat namlaydi, himoya qatlamini tiklaydi. Yog'li yaltirash qoldirmaydi. Tarkibida seramidlar va gialuron kislotasi bor.",
          "Ertalab va kechqurun", "2028-yil mart"),
-        ("Quyoshdan himoya SPF 50", "La Roche-Posay", "Quyoshdan", 260000, 221000, 9, "Hammasi",
+        ("Quyoshdan himoya SPF 50", "La Roche-Posay", "Tana parvarishi", 260000, 221000, 9, "Hammasi",
          "Kundalik himoya, yengil tekstura, oq iz qoldirmaydi.", "Ertalab, tashqariga chiqishdan oldin", "2027-yil dekabr"),
-        ("Niatsinamid serum 10%", "The Ordinary", "Serum", 140000, 112000, 2, "Yog'li, Aralash",
+        ("Niatsinamid serum 10%", "The Ordinary", "Dekorativ kosmetika", 140000, 112000, 2, "Yog'li, Aralash",
          "Teshikchalarni toraytiradi, yog'li yaltirashni kamaytiradi.", "Kechqurun", "2027-yil oktabr"),
-        ("Yuz yuvish ko'pigi", "Mahalliy brend", "Tozalash", 75000, 67500, 20, "Hammasi",
+        ("Yuz yuvish ko'pigi", "Mahalliy brend", "Shaxsiy gigiyena", 75000, 67500, 20, "Hammasi",
          "Yumshoq tozalovchi ko'pik, terini quritmaydi.", "Ertalab va kechqurun", "2027-yil iyun"),
-        ("Tungi tiklovchi niqob", "Mahalliy brend", "Niqob", 95000, 85000, 6, "Quruq, Sezgir",
-         "Tun davomida terini oziqlantiradi.", "Haftada 2 marta", "2027-yil may"),
+        ("Soch uchun niqob", "Mahalliy brend", "Soch parvarishi", 95000, 85000, 6, "Hammasi",
+         "Sochni oziqlantiradi va tiklovchi ta'sir ko'rsatadi.", "Haftada 2 marta", "2027-yil may"),
     ]
     P = []
     for name, brand, cat, price, mp, stock, skins, desc, usage, exp in prods:
@@ -290,7 +290,7 @@ def run(reset=True):
         sub = db.scalar(select(m.Subscription).where(m.Subscription.user_id == u.id))
         if sub and sub.plan in ("oddiy", "premium"):
             for k in range(3):
-                p = m.Payment(user_id=u.id, purpose="subscription", amount=sv.PLAN_PRICES[sub.plan],
+                p = m.Payment(user_id=u.id, purpose="subscription", amount=sv.PLAN_PRICES.get(sub.plan, sv.PLAN_PRICES["premium"]),
                               description=f"{sub.plan.capitalize()} obuna · 30 kun", provider=random.choice(["click", "click", "payme", "uzum"]),
                               status="paid", meta=f"plan={sub.plan};days=30")
                 p.created_at = now - timedelta(days=30 * k + random.randint(0, 5))

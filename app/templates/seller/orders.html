@@ -2,7 +2,7 @@
 {% block title %}Buyurtmalar{% endblock %}
 {% block content %}
 {% set ST = {'new': ('ok','Yangi'), 'accepted': ('warn','Qabul qilindi'), 'shipping': ('warn',"Yo'lda"), 'delivered': ('done','Yetkazildi'), 'cancelled': ('err','Bekor')} %}
-{% set ART = {'Yuz kremi':'cat-cream', 'Tozalash':'cat-foam', 'Niqob':'cat-mask', 'Quyoshdan':'cat-sun', 'Serum':'cat-serum'} %}
+{% set ART = {} %}
 <div class="s-head">{{ icon('bag', 36, 1.6) }}<div><h1>Buyurtmalar</h1><p>Barcha buyurtmalar va ularning holati</p></div></div>
 
 {% macro grow(v) %}{% if v is not none %}<em class="{{ 'down' if v < 0 }}" title="O'tgan oyga nisbatan">{{ '+' if v > 0 }}{{ v }}% {{ '↓' if v < 0 else '↑' }}</em>{% endif %}{% endmacro %}

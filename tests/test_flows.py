@@ -199,7 +199,7 @@ for u_ in ["/salon", "/salon/jadval", "/salon/mijozlar", "/salon/statistika"]:
     ok(owner.get(u_).status_code == 200, f"{u_} ochiladi")
 
 print("9. Sotuvchi mahsulot qo'shadi → admin tasdiqlaydi")
-seller.post("/sotuvchi/mahsulotlar", data={"name": "Test krem", "price": 50000, "member_price": 45000, "stock": 5, "category": "Yuz kremi"},
+seller.post("/sotuvchi/mahsulotlar", data={"name": "Test krem", "price": 50000, "member_price": 45000, "stock": 5, "category": "Yuz parvarishi"},
             files={"certificate": ("c.png", PNG, "image/png")})
 s = db()
 p = s.scalar(select(m.Product).where(m.Product.name == "Test krem"))
