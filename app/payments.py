@@ -53,10 +53,12 @@ def apply_paid(db: Session, p: m.Payment):
         if salon.plan == "business":
             salon.top_until = salon.plan_paid_until
     elif p.purpose == "order":
-        order = db.get(m.Order, p.ref_id)
-        if order:
-            order.paid = True
-            sv.notify(db, order.seller_id, f"Yangi buyurtma #{order.id} to'landi")
+        ids = [int(i) for i in meta.get("orders", "").split(",") if i] or [p.ref_id]
+        for oid in ids:
+            order = db.get(m.Order, oid)
+            if order and order.client_id == p.user_id:
+                order.paid = True
+                sv.notify(db, order.seller_id, f"Yangi buyurtma #{order.id} to'landi")
     elif p.purpose == "question":
         db.add(m.ChatMessage(client_id=user.id, from_client=True, text=p.meta, paid_extra=True))
     elif p.purpose == "deposit":

@@ -440,10 +440,9 @@ def checkout(request: Request, delivery: str = Form("home"), address: str = Form
         flash(request, "Buyurtma qabul qilindi. To'lov yetkazilganda naqd.", "ok")
         return redirect("/app/yozilishlarim#buyurtmalar")
     total = sum(o.total for o in created)
-    p = pay.create_payment(db, user, "order", total, f"Buyurtma #{created[0].id}", method, ref_id=created[0].id)
-    for o in created[1:]:
-        p2 = pay.create_payment(db, user, "order", 0, f"Buyurtma #{o.id}", method, ref_id=o.id)
-        pay.apply_paid(db, p2)
+    # Bir necha sotuvchi bo'lsa ham to'lov bitta: buyurtmalar faqat shu to'lov o'tgach "to'langan" bo'ladi
+    p = pay.create_payment(db, user, "order", total, ("Buyurtma " + ", ".join(f"#{o.id}" for o in created))[:200], method,
+                           ref_id=created[0].id, meta="orders=" + ",".join(str(o.id) for o in created))
     request.session["pay_back"] = "/app/savat"
     request.session["pay_next"] = "/app/yozilishlarim#buyurtmalar"
     return redirect(pay.checkout_url(p))
