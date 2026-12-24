@@ -76,7 +76,7 @@ def home(request: Request, db: Session = Depends(get_db), user=Depends(C)):
     for p in todays_promos(db):
         promos[p.salon_id] = max(p.pct, promos.get(p.salon_id, 0))
     return render(request, "client/home.html", db, user, "bosh", saved=saved, nxt=nxt, cards=cards[:3],
-                  openings=today_openings(db, cards), promos=promos, today=date.today().isoformat(),
+                  openings=today_openings(db, cards), promos=promos, ads=sv.premium_ads(db, user), today=date.today().isoformat(),
                   favorites=request.session.get("saved", []))
 
 
@@ -696,6 +696,18 @@ def subscription_pay(request: Request, method: str = Form("click"), db: Session 
     request.session["pay_back"] = "/app/obuna"
     request.session["pay_next"] = "/app"
     return redirect(pay.checkout_url(p))
+
+
+@router.post("/obuna/sorov")
+def subscription_ask(request: Request, db: Session = Depends(get_db), user=Depends(C)):
+    """Karta to'lovi ulanmagan paytda: mijoz so'raydi, admin bog'lanib Premium'ni o'zi yoqadi."""
+    key = f"premium_ask:{user.id}"
+    if sv.user_plan(db, user) != "premium" and sv.get_setting(db, key) != date.today().isoformat():
+        sv.set_setting(db, key, date.today().isoformat())
+        sv.notify_admins(db, f"Premium so'rayapti: {user.full_name}\nTelefon: {sv.pretty_phone(user.phone)}", user)
+        db.commit()
+    flash(request, "So'rovingiz adminga yetdi. Tez orada siz bilan bog'lanamiz.", "ok")
+    return redirect("/app/obuna")
 
 
 @router.post("/obuna/avto")

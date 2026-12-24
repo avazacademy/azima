@@ -405,5 +405,72 @@ ok("allaqachon" in bot(501, contact={"phone_number": T, "user_id": 501})[1], "bo
 ok(isinstance(tg._markup(("A", "https://a")), dict) and tg._markup({"remove_keyboard": True}) == {"remove_keyboard": True}, "bot tugmalari")
 settings.TELEGRAM_BOT_TOKEN = ""
 
+print("11. Premium slayderi, erta xabar, sovg'a o'yini")
+# Nargiza (me): Premium, lekin salon egasi; Sabo: sinov davrida
+html = nt.get("/app").text
+ok(html.count('class="pr-slide"') == 6 and "80% gacha" in html and "Har oy sovg'a o'yini" in html.replace("&#39;", "'"), "sinovdagi mijozga 6 ta slayd")
+with SessionLocal() as s:
+    s.query(m.Subscription).filter(m.Subscription.user_id != me.id, m.Subscription.plan == "premium").delete()
+    s.commit()
+    ok(sv.premium_clients(s) == [], "salon egasi va sinovdagi mijoz o'yinga kirmaydi")
+    s.add(m.User(phone="+998900000771", first_name="Lola", role="client", username="lolaprem", password_hash=sv.hash_password("parol123")))
+    s.flush()
+    vip = s.scalar(select(m.User).where(m.User.username == "lolaprem")).id
+    sv.extend_subscription(s, s.get(m.User, vip), "premium", 30)
+    s.commit()
+sabo = get(m.User, m.User.phone == T).id
+notes = lambda uid: get(m.Notification, m.Notification.user_id == uid)
+
+
+def n_notes(uid):
+    with SessionLocal() as s:
+        return s.scalar(select(func.count(m.Notification.id)).where(m.Notification.user_id == uid))
+
+
+with SessionLocal() as s:
+    s.query(m.Promotion).delete()  # kunlik 3 ta aksiya chegarasi oldingi bo'limda to'lgan
+    s.commit()
+own = login("nargiza")
+before = n_notes(sabo)
+post(own, "/salon/aksiya", tur="holiday", title="", pct="95")
+pr1 = get(m.Promotion)
+ok(pr1.pct == 80 and pr1.others_at and "birinchi" in notes(vip).text and n_notes(sabo) == before, "aksiya xabari avval Premium'ga, 80% gacha")
+with SessionLocal() as s:
+    ok(sv.announce_late(s) == 0 and n_notes(sabo) == before, "vaqti kelmaguncha qolganlarga bormaydi")
+    later = datetime.now() + timedelta(minutes=31)
+    n, vip_note = sv.announce_late(s, later), notes(vip).id
+    ok(n > 0 and "−80%" in notes(sabo).text and notes(vip).id == vip_note and sv.announce_late(s, later) == 0, "30 daqiqadan keyin qolganlarga bir marta")
+lp = login("lolaprem")
+ok('class="pr-slide"' not in lp.get("/app").text, "Premium a'zoga reklama chiqmaydi")
+post(admin, "/admin/sovga", prize="", draw_on=date.today().isoformat())
+post(admin, "/admin/sovga", prize="Planshet", draw_on="2020-01-01")
+ok(get(m.Giveaway) is None, "xato o'yin saqlanmaydi")
+post(admin, "/admin/sovga", prize="Samsung planshet", draw_on=(date.today() + timedelta(days=5)).isoformat())
+g = get(m.Giveaway)
+ok("Samsung planshet" in nt.get("/app").text and "Siz qatnashyapsiz" in lp.get("/app").text, "o'yin slayderda ko'rinadi")
+post(admin, f"/admin/sovga/{g.id}/golib")
+ok(get(m.Giveaway).status == "open", "kunidan oldin g'olib aniqlanmaydi")
+with SessionLocal() as s:
+    s.get(m.Giveaway, g.id).draw_on = date.today()
+    s.commit()
+post(nt, f"/admin/sovga/{g.id}/golib")
+ok(get(m.Giveaway).status == "open", "mijoz g'olibni aniqlay olmaydi")
+post(admin, f"/admin/sovga/{g.id}/golib")
+post(admin, f"/admin/sovga/{g.id}/golib")
+g = get(m.Giveaway)
+ok(g.winner_id == vip and g.entrants == 1 and "Tabriklaymiz" in notes(vip).text, "g'olib Premium a'zo, xabar bordi")
+ok("Oxirgi g" in nt.get("/app").text and admin.get("/admin/sovga").status_code == 200, "g'olib slayderda")
+adm = lambda: len([1 for x in admin_notes() if "Premium so'rayapti" in x])
+
+
+def admin_notes():
+    with SessionLocal() as s:
+        return s.scalars(select(m.Notification.text)).all()
+
+
+post(nt, "/app/obuna/sorov")
+post(nt, "/app/obuna/sorov")
+ok(adm() == 1 and "Premium olishni so" in nt.get("/app/obuna").text, "Premium so'rovi adminga kuniga bir marta")
+
 print(f"\nNatija: {passed} o'tdi, {failed} xato")
 sys.exit(1 if failed else 0)

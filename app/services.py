@@ -719,6 +719,86 @@ def create_client(db: Session, u: m.User, ref: str = ""):
         notify(db, inviter.id, f"{u.first_name} sizning kodingiz bilan qo'shildi: +5 000 bonus")
 
 
+# ---------- Premium imtiyozlari: aksiyani oldin bilish va sovg'a o'yini ----------
+EARLY_MINUTES = 30
+MAX_PROMO_PCT = 80
+
+
+def premium_clients(db: Session) -> list[m.User]:
+    """Pulli Premium'i faol mijozlar (sinov davri kirmaydi)."""
+    now = datetime.now()
+    return db.scalars(select(m.User).where(
+        m.User.role == m.CLIENT, m.User.is_blocked == False, m.User.id.in_(  # noqa: E712
+            select(m.Subscription.user_id).where(m.Subscription.plan == "premium", m.Subscription.starts_at <= now,
+                                                 m.Subscription.expires_at > now)))).all()
+
+
+def announce_promo(db: Session, p: m.Promotion) -> int:
+    """Xabar Premium a'zolarga darhol, qolganlarga EARLY_MINUTES dan keyin. Premium a'zo bo'lmasa hammaga darhol."""
+    everyone = db.scalars(select(m.User).where(m.User.role == m.CLIENT, m.User.notify_promos == True)).all()  # noqa: E712
+    vip = {u.id for u in premium_clients(db)}
+    first = [u for u in everyone if u.id in vip]
+    if first and len(first) < len(everyone):
+        p.others_at = datetime.now() + timedelta(minutes=EARLY_MINUTES)
+    for u in first or everyone:
+        notify(db, u.id, ("👑 Sizga birinchi bo'lib: " if first else "") + promo_text(p))
+    return len(everyone)
+
+
+def promo_text(p: m.Promotion) -> str:
+    return f"{p.salon.name}: {p.title}" + (f", {dayname(p.day)} {hm(p.start)}–{hm(p.end)}" if p.start else "")
+
+
+def announce_late(db: Session, now: datetime | None = None) -> int:
+    """Navbati kelgan aksiyalarni Premium'siz mijozlarga yuboradi. To'xtatilgan yoki vaqti o'tgani yuborilmaydi."""
+    now, n = now or datetime.now(), 0
+    for p in db.scalars(select(m.Promotion).where(m.Promotion.others_at <= now)).all():
+        since, p.others_at = p.others_at - timedelta(minutes=EARLY_MINUTES), None
+        over = p.day and (p.day < now.date() or (p.end and datetime.combine(p.day, p.end) <= now))
+        if not p.active or over or p.salon.status != "active":
+            continue
+        told = set(db.scalars(select(m.Subscription.user_id).where(
+            m.Subscription.plan == "premium", m.Subscription.starts_at <= since, m.Subscription.expires_at > since)))
+        for u in db.scalars(select(m.User).where(m.User.role == m.CLIENT, m.User.notify_promos == True)).all():  # noqa: E712
+            if u.id not in told:
+                notify(db, u.id, promo_text(p))
+                n += 1
+    db.commit()
+    return n
+
+
+def open_giveaway(db: Session) -> m.Giveaway | None:
+    return db.scalar(select(m.Giveaway).where(m.Giveaway.status == "open").order_by(m.Giveaway.id.desc()))
+
+
+def draw_giveaway(db: Session, g: m.Giveaway) -> m.User | None:
+    """G'olib Premium a'zolar orasidan tasodifiy; bir o'yinda bir marta aniqlanadi."""
+    from sqlalchemy import update
+    people = premium_clients(db)
+    if not people or g.draw_on > date.today():
+        return None
+    won = secrets.choice(people)
+    if db.execute(update(m.Giveaway).where(m.Giveaway.id == g.id, m.Giveaway.status == "open").values(
+            status="done", winner_id=won.id, entrants=len(people), drawn_at=datetime.now())
+            .execution_options(synchronize_session=False)).rowcount != 1:
+        return None
+    for u in people:
+        notify(db, u.id, f"🎉 Tabriklaymiz! Siz «{g.prize}» yutdingiz. Admin siz bilan bog'lanadi." if u.id == won.id
+               else f"«{g.prize}» o'yini yakunlandi. G'olib: {won.first_name}. Keyingi o'yinda ham qatnashasiz!")
+    db.commit()
+    db.refresh(g)
+    return won
+
+
+def premium_ads(db: Session, user: m.User) -> dict | None:
+    """Bosh sahifadagi slayder. Premium a'zoga faqat e'lon qilingan o'yin ko'rinadi."""
+    game, member = open_giveaway(db), user_plan(db, user) == "premium"
+    if member and (not game or user.role != m.CLIENT):
+        return None
+    last = db.scalar(select(m.Giveaway).where(m.Giveaway.status == "done").order_by(m.Giveaway.drawn_at.desc()))
+    return dict(game=game, member=member, early=EARLY_MINUTES, today=date.today(), winner=last.winner.first_name if last else "")
+
+
 # ---------- urinishlar cheklovi ----------
 FAIL_WINDOW = 15 * 60
 FAIL_LIMIT, FAIL_LIMIT_IP = 5, 50  # bitta mobil IP ortida ko'p mijoz bo'lishi mumkin

@@ -27,6 +27,8 @@
       <img src="/static/img/client/greet.jpg" alt="">
     </section>
 
+    {% if ads %}{% include "client/_premium_ads.html" %}{% endif %}
+
     <section class="balance">
       <span class="emo" aria-hidden="true">👑</span>
       <div class="grow">

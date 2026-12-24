@@ -245,7 +245,7 @@ body.cl.sl{--plum:#8c1f42;--plum-d:#520b25;--plum-m:#a8325a;--line:#f5e3e2;--lin
 .cl.sl .o-seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:#fdeef0;border-radius:16px;padding:4px;margin-bottom:16px}
 .cl.sl .content .o-seg a{display:flex;align-items:center;justify-content:center;gap:8px;padding:13px 6px;border-radius:14px;font-weight:700;font-size:14px}
 .cl.sl .content .o-seg a.on{background:linear-gradient(135deg,#8c1f42,#520b25);color:#fff}
-.cl.sl .o-pct{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.cl.sl .o-pct{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin-bottom:16px}
 .cl.sl .o-pct input,.cl.sl .o-pay input,.cl.sl .o-plan input{position:absolute;opacity:0}
 .cl.sl .o-pct span{display:block;text-align:center;padding:16px;border-radius:14px;border:1.5px solid #f1dedd;background:#fff;font-weight:800;cursor:pointer}
 .cl.sl .o-pct input:checked+span{border-color:#8c1f42;background:#fce7ea}
@@ -323,7 +323,7 @@ body.cl.sl{--plum:#8c1f42;--plum-d:#520b25;--plum-m:#a8325a;--line:#f5e3e2;--lin
   .cl.sl .o-ev time{display:none}
   .cl.sl .o-acts,.cl.sl .o-acts .s-search{width:100%;max-width:none;min-width:0}
   .cl.sl .o-masters{grid-template-columns:minmax(0,1fr)}
-  .cl.sl .o-pct{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .cl.sl .o-pct{grid-template-columns:repeat(3,minmax(0,1fr))}
   .cl.sl .o-send img{display:none}
   .cl.sl .content .o-seg a{flex-direction:column;gap:4px;font-size:12.5px}
   .cl.sl .o-pay{grid-template-columns:minmax(0,1fr)}

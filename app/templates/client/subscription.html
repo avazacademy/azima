@@ -25,6 +25,8 @@
       </div>
       <ul class="sub-feats">
         <li>{{ icon('check', 16) }} <span>Salonlarga onlayn yozilish va eslatmalar</span></li>
+        <li>{{ icon('check', 16) }} <span>80% gacha chegirmalardan birinchi bo'lib xabar</span></li>
+        <li>{{ icon('check', 16) }} <span>Har oy sovg'a o'yinida qatnashish</span></li>
         <li>{{ icon('check', 16) }} <span>Salonlarning telefon raqamlari</span></li>
         <li>{{ icon('check', 16) }} <span>Hamkor salonlarda 20% gacha chegirma</span></li>
         <li>{{ icon('check', 16) }} <span>Har oy bitta bepul xizmat</span></li>
@@ -38,7 +40,8 @@
     <h2>To'lov usuli</h2>
     <div class="pay-methods">{% for k in card_methods() %}{% set t = PAY_NAMES[k] %}<label><input type="radio" name="method" value="{{ k }}" {{ 'checked' if loop.first }}><span><i class="{{ k }}">{{ t[0] }}</i> {{ t }}</span></label>{% else %}<p class="muted">Karta orqali to'lov tez orada ulanadi. Hozircha salonlarga obunasiz ham yozilishingiz mumkin.</p>{% endfor %}</div>
     <p class="secure">{{ icon('lock', 16) }} To'lov Click yoki Payme sahifasida xavfsiz amalga oshadi.</p>
-    <button class="wine-btn full big" {{ "disabled" if not card_methods() }}>{{ icon('card', 22) }} Obuna bo'lish · 45 000 so'm</button>
+    {% if card_methods() %}<button class="wine-btn full big" >{{ icon('card', 22) }} Obuna bo'lish · 45 000 so'm</button>
+    {% elif not sub or sub.plan != 'premium' %}<button class="wine-btn full big" formaction="/app/obuna/sorov">{{ icon('crown', 22) }} Premium olishni so'rash</button><p class="secure">Admin siz bilan bog'lanib, to'lovni kelishadi va Premium'ni yoqadi.</p>{% endif %}
   </form>
 </div>
 {% endblock %}

@@ -42,6 +42,10 @@ Bor ma'lumotga tegmasdan 6 ta demo salon va 3 ta demo do'kon qo'shish: `python -
 
 Salon egasi qo'shilish uchun ham, ishlatish uchun ham pul to'lamaydi. U `/app/salon-ochish` sahifasida ariza beradi, admin tasdiqlagach salon mijozlarga ko'rinadi. Admin salonni o'zi ham qo'sha oladi, bunda u darhol faol bo'ladi.
 
+## Premium
+
+Mijozning bosh sahifasida Premium imtiyozlari slayderi aylanadi (`app/templates/client/_premium_ads.html`). Salon aksiyasi haqida xabar Premium a'zolarga darhol, qolganlarga 30 daqiqadan keyin boradi (`EARLY_MINUTES`). Sovg'a o'yinini admin `/admin/sovga` da e'lon qiladi, g'olib faol Premium a'zolar orasidan tasodifiy tanlanadi. Karta to'lovi ulanmagan bo'lsa mijoz Premium'ni admindan so'raydi.
+
 ## Do'konlar bilan hisob-kitob
 
 Admin har bir do'konga ikki shartdan birini tanlaydi:

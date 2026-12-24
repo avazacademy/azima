@@ -645,6 +645,39 @@ def refund_done(oid: int, request: Request, db: Session = Depends(get_db), user=
 
 
 # ---------------- Shikoyatlar ----------------
+# ---------------- Sovg'a o'yini ----------------
+@router.get("/sovga")
+def giveaway(request: Request, db: Session = Depends(get_db), user=Depends(A)):
+    return render(request, "admin/giveaway.html", db, user, "sovga", game=sv.open_giveaway(db), members=len(sv.premium_clients(db)),
+                  today=date.today(), past=db.scalars(select(m.Giveaway).where(m.Giveaway.status == "done")
+                                                      .order_by(m.Giveaway.drawn_at.desc())).all())
+
+
+@router.post("/sovga")
+def giveaway_new(request: Request, prize: str = Form(""), draw_on: str = Form(""), db: Session = Depends(get_db), user=Depends(A)):
+    prize, day = " ".join(prize.split())[:60], sv.parse_day(draw_on)
+    if sv.open_giveaway(db) or not prize or not day or day < date.today():
+        flash(request, "Sovg'a nomi va kelgusi kunni kiriting" if not sv.open_giveaway(db) else "Avval hozirgi o'yinni yakunlang", "err")
+        return redirect("/admin/sovga")
+    db.add(m.Giveaway(prize=prize, draw_on=day))
+    db.commit()
+    flash(request, "O'yin e'lon qilindi va slayderda ko'rindi", "ok")
+    return redirect("/admin/sovga")
+
+
+@router.post("/sovga/{gid}/{action}")
+def giveaway_action(gid: int, action: str, request: Request, db: Session = Depends(get_db), user=Depends(A)):
+    g = db.get(m.Giveaway, gid)
+    if g and g.status == "open" and action == "golib":
+        won = sv.draw_giveaway(db, g)
+        flash(request, f"G'olib: {won.full_name}, {sv.pretty_phone(won.phone)}" if won else "G'olibni aniqlab bo'lmadi", "ok" if won else "err")
+    elif g and g.status == "open" and action == "bekor":
+        g.status = "cancelled"
+        db.commit()
+        flash(request, "O'yin bekor qilindi", "info")
+    return redirect("/admin/sovga")
+
+
 @router.get("/shikoyatlar")
 def complaints(request: Request, tab: str = "open", db: Session = Depends(get_db), user=Depends(A)):
     rows = db.scalars(select(m.Complaint).where(m.Complaint.status == tab).order_by(m.Complaint.id.desc())).all()

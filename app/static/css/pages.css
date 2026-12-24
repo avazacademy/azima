@@ -416,3 +416,45 @@
 .cl .content a.dark,.cl .content a.dark .b{color:#fff}.cl .content a.dark .muted{color:rgba(255,255,255,.75)}
 .cl .sd-svc>img{width:64px;height:64px;border-radius:14px;object-fit:cover;flex-shrink:0;background:#f9e9e8}
 @media(max-width:700px){.cl .sd-svc.pic .grow{flex:1 1 calc(100% - 76px)}}
+
+/* Premium reklama slayderi */
+.cl .pr{position:relative;border-radius:26px;overflow:hidden;background:#3d0a1e;box-shadow:0 18px 38px rgba(109,18,49,.26)}
+.cl .pr-track{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;outline-offset:-4px}
+.cl .pr-track::-webkit-scrollbar{display:none}
+.cl .content .pr a.pr-slide{position:relative;flex:0 0 100%;scroll-snap-align:start;scroll-snap-stop:always;min-height:312px;display:flex;align-items:center;color:#fff;text-decoration:none;overflow:hidden}
+.cl .pr-slide>img{position:absolute;right:0;top:0;width:62%;height:100%;object-fit:cover}
+.cl .pr-slide::before{content:'';position:absolute;inset:0;z-index:1;background:linear-gradient(90deg,#4f0c24 0,#4f0c24 38%,rgba(79,12,36,.82) 54%,rgba(79,12,36,.12) 82%,rgba(79,12,36,0))}
+.cl .pr-slide:nth-child(even)::before{background:linear-gradient(90deg,#2b0f3a 0,#2b0f3a 38%,rgba(43,15,58,.82) 54%,rgba(43,15,58,.12) 82%,rgba(43,15,58,0))}
+.cl .pr-txt{position:relative;z-index:2;display:flex;flex-direction:column;align-items:flex-start;gap:11px;width:60%;padding:26px 0 48px 34px}
+.cl .pr-tag{display:inline-flex;align-items:center;gap:7px;padding:6px 13px;border-radius:99px;background:linear-gradient(120deg,#fbe3c4,#e9bd93);color:#4f0c24;font-size:13px;font-weight:700}
+.cl .pr strong{font:700 clamp(30px,3vw,46px)/1.08 'Playfair Display',Georgia,serif;color:#ffe2b8;overflow-wrap:anywhere}
+.cl .pr strong.long{font-size:clamp(25px,2.4vw,36px)}
+.cl .pr strong em{display:block;font-style:normal;color:#fff}
+.cl .pr-p{font-size:15px;line-height:1.5;color:#fbe6ea;max-width:420px}
+.cl .pr-win{font-size:14px;font-weight:600;color:#ffe2b8}
+.cl .pr-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin-top:3px}
+.cl .pr-btn{position:relative;overflow:hidden;display:inline-flex;align-items:center;gap:8px;min-height:46px;padding:0 22px;border-radius:99px;background:linear-gradient(120deg,#ffe9cb,#eebd86);color:#4f0c24;font-size:15.5px;font-weight:800}
+.cl .pr-btn::after{content:'';position:absolute;top:0;bottom:0;left:-60%;width:40%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.75),transparent);animation:pr-shine 3.6s infinite}
+.cl .pr-in{display:inline-flex;align-items:center;gap:7px;min-height:42px;padding:0 16px;border-radius:99px;background:#E4F3EB;color:#1B6B3A;font-weight:700;font-size:14.5px}
+.cl .pr-left{font-size:15px;color:#fff}.cl .pr-left b{font-size:24px;color:#ffe2b8}
+.cl .pr-dots{position:absolute;z-index:3;left:28px;bottom:10px;display:flex}
+.cl .pr-dots button{border:0;background:none;padding:10px 4px;cursor:pointer}
+.cl .pr-dots i{display:block;position:relative;overflow:hidden;width:9px;height:9px;border-radius:99px;background:rgba(255,255,255,.45);transition:width .3s}
+.cl .pr-dots .on i{width:38px}
+.cl .pr-dots .on i::after{content:'';position:absolute;inset:0;border-radius:99px;background:#ffe2b8}
+.cl .pr.play .pr-dots .on i::after{transform-origin:left;animation:pr-fill 5s linear}
+.cl .pr-nav{position:absolute;z-index:3;right:20px;bottom:18px;width:42px;height:42px;border:0;border-radius:50%;background:rgba(255,255,255,.92);color:#4f0c24;font-size:24px;line-height:1;cursor:pointer}
+.cl .pr-nav.prev{right:70px}
+.cl .pr.one .pr-txt{padding-bottom:26px}
+@keyframes pr-fill{from{transform:scaleX(0)}}
+@keyframes pr-shine{55%,100%{left:130%}}
+@media(max-width:700px){
+  .cl .content .pr a.pr-slide{min-height:430px;align-items:flex-end}
+  .cl .pr-slide>img{width:100%;height:56%}
+  .cl .pr-slide::before,.cl .pr-slide:nth-child(even)::before{background:linear-gradient(180deg,rgba(79,12,36,0) 22%,rgba(79,12,36,.9) 50%,#4f0c24 58%)}
+  .cl .pr-slide:nth-child(even)::before{background:linear-gradient(180deg,rgba(43,15,58,0) 22%,rgba(43,15,58,.9) 50%,#2b0f3a 58%)}
+  .cl .pr-txt{width:100%;gap:9px;padding:0 20px 50px}
+  .cl .pr strong em{display:inline}
+  .cl .pr-dots{left:16px}.cl .pr-nav{display:none}
+}
+@media(prefers-reduced-motion:reduce){.cl .pr-btn::after,.cl .pr-dots .on i::after{animation:none!important}}

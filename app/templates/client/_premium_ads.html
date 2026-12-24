@@ -1,0 +1,53 @@
+{# Premium reklamasi: aylanadigan slayder. Premium a'zoga faqat sovg'a o'yini ko'rinadi. #}
+{% set game = ads.game %}
+{% set G = (['planshet', 'Sovg\'a o\'yini', game.prize, 'yutib oling', 'O\'yin kuni: ' ~ dayname(game.draw_on) ~ '. Faqat Premium a\'zolar qatnashadi, alohida yozilish shart emas.'] if game
+  else ['planshet', 'Har oy sovg\'a o\'yini', 'Planshet', 'va sovg\'alar', 'Har oy Premium a\'zolar orasida o\'ynaladi. Obuna bo\'lsangiz, o\'zingiz avtomatik qatnashasiz.']) %}
+{% set slides = [G] if ads.member else [
+  ['chegirma', 'Birinchi bo\'lib biling', '80% gacha', 'chegirmalar', 'Salonlar 50%, hatto 80% chegirma e\'lon qilsa, xabar sizga boshqalardan ' ~ ads.early ~ ' daqiqa oldin keladi. Eng yaxshi vaqtlar sizniki.'],
+  G,
+  ['bepul', 'Har oy sovg\'a', '1 ta xizmat', 'bepul', 'Salonlar «Premium» deb belgilagan xizmatlardan biri har oy siz uchun tekin.'],
+  ['azo-narx', 'Do\'kon va salonlarda', 'A\'zo narxi', '+ 7% bonus', 'Kosmetika va atirlar arzonroq, salonlarda a\'zo chegirmasi, har xariddan bonus qaytadi.'],
+  ['aloqa', 'Faqat Premium\'da', 'Salon raqami', 'qo\'lingizda', 'Salonga to\'g\'ridan-to\'g\'ri qo\'ng\'iroq qiling: savolingizni bering, vaqtni kelishing.'],
+  ['sovga', '3 oy to\'lab, 5 oy foydalaning', '9 000 so\'m', 'oyiga', 'Bitta to\'lov 45 000 so\'m, 5 oy davomida barcha imtiyozlar sizniki.']] %}
+<section class="pr {{ 'one' if slides|length == 1 }}" aria-roledescription="carousel" aria-label="Premium imtiyozlari">
+  <div class="pr-track" tabindex="0">
+    {% for img, tag, big, rest, text in slides %}
+    <a class="pr-slide" href="/app/obuna" aria-label="{{ big }} {{ rest }}">
+      <img src="/static/img/premium/{{ img }}.jpg" alt="" {{ 'loading=lazy' if not loop.first }}>
+      <span class="pr-txt">
+        <span class="pr-tag">{{ icon('crown' if img != 'planshet' else 'gift', 15, 2) }} {{ tag }}</span>
+        <strong class="{{ 'long' if big|length > 14 }}">{{ big }} <em>{{ rest }}</em></strong>
+        <span class="pr-p">{{ text }}</span>
+        {% if img == 'planshet' and ads.winner %}<span class="pr-win">🏆 Oxirgi g'olib: {{ ads.winner }}</span>{% endif %}
+        <span class="pr-row">{% if ads.member %}<span class="pr-in">{{ icon('check', 17, 2.6) }} Siz qatnashyapsiz</span>{% else %}<span class="pr-btn">Premium olish {{ icon('next', 16, 2.4) }}</span>{% endif %}
+          {% if img == 'planshet' and game %}{% set left = (game.draw_on - ads.today).days %}<span class="pr-left">{{ ('<b>' ~ left ~ '</b> kun qoldi')|safe if left > 0 else 'Bugun!' }}</span>{% endif %}</span>
+      </span>
+    </a>
+    {% endfor %}
+  </div>
+  {% if slides|length > 1 %}
+  <button class="pr-nav prev" type="button" aria-label="Oldingisi">‹</button><button class="pr-nav next" type="button" aria-label="Keyingisi">›</button>
+  <div class="pr-dots">{% for x in slides %}<button type="button" aria-label="{{ loop.index }}-slayd" class="{{ 'on' if loop.first }}"><i></i></button>{% endfor %}</div>
+  <script>
+  (function () {
+    var box = document.currentScript.closest('.pr'), track = box.querySelector('.pr-track'), dots = box.querySelectorAll('.pr-dots button'),
+        n = dots.length, cur = 0, timer, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    function paint(i) { cur = i; dots.forEach(function (d, k) { d.classList.toggle('on', k === i); }); }
+    function go(i) { i = (i + n) % n; track.scrollTo({ left: i * track.clientWidth, behavior: calm ? 'auto' : 'smooth' }); }
+    function stop() { clearInterval(timer); box.classList.remove('play'); }
+    function play() { stop(); if (calm || document.hidden) return; box.classList.add('play'); timer = setInterval(function () { go(cur + 1); }, 5000); }
+    track.addEventListener('scroll', function () {
+      var i = Math.round(track.scrollLeft / track.clientWidth);
+      if (i !== cur) { paint(i); if (box.classList.contains('play')) play(); }
+    }, { passive: true });
+    dots.forEach(function (d, i) { d.addEventListener('click', function () { go(i); }); });
+    box.querySelector('.prev').addEventListener('click', function () { go(cur - 1); });
+    box.querySelector('.next').addEventListener('click', function () { go(cur + 1); });
+    ['mouseenter', 'focusin', 'touchstart'].forEach(function (e) { box.addEventListener(e, stop, { passive: true }); });
+    ['mouseleave', 'focusout'].forEach(function (e) { box.addEventListener(e, play); });
+    box.addEventListener('touchend', function () { setTimeout(play, 3000); }, { passive: true });
+    document.addEventListener('visibilitychange', play);
+    play();
+  })();
+  </script>{% endif %}
+</section>

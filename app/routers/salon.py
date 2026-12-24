@@ -277,7 +277,7 @@ def clients(request: Request, seg: str = "", q: str = "", db: Session = Depends(
 @router.post("/mijozlar/sogindik")
 def comeback(request: Request, pct: int = Form(15), db: Session = Depends(get_db), user=Depends(O)):
     s = ctx(db, user)
-    pct = max(5, min(pct, 70))
+    pct = max(5, min(pct, sv.MAX_PROMO_PCT))
     problem = promo_problem(db, s)
     if problem:
         flash(request, problem, "err")
@@ -495,7 +495,7 @@ def promo_create(request: Request, tur: str = Form("free_slot"), d: str = Form("
                  end: str = Form(""), master_id: int = Form(0), service_id: int = Form(0), pct: int = Form(30),
                  title: str = Form(""), db: Session = Depends(get_db), user=Depends(O)):
     s = ctx(db, user)
-    pct = max(5, min(pct, 70))
+    pct = max(5, min(pct, sv.MAX_PROMO_PCT))
     if tur == "comeback":
         return comeback(request, pct, db, user)
     day = sv.parse_day(d)
@@ -518,13 +518,12 @@ def promo_create(request: Request, tur: str = Form("free_slot"), d: str = Form("
     else:
         p.title = title.strip() or f"Bayram aksiyasi −{pct}%"
         p.day = day
-    clients = db.scalars(select(m.User).where(m.User.role == m.CLIENT, m.User.notify_promos == True)).all()  # noqa
-    for c in clients:
-        sv.notify(db, c.id, f"{s.name}: {p.title}" + (f", {sv.dayname(p.day)} {sv.hm(p.start)}–{sv.hm(p.end)}" if p.start else ""))
-    p.sent_to = len(clients)
     db.add(p)
+    db.flush()
+    p.sent_to = sv.announce_promo(db, p)
     db.commit()
-    flash(request, f"Aksiya e'lon qilindi — {len(clients)} a'zoga xabar ketdi", "ok")
+    flash(request, f"Aksiya e'lon qilindi — {p.sent_to} a'zoga" + (
+        f": Premium a'zolarga hozir, qolganlarga {sv.EARLY_MINUTES} daqiqadan keyin boradi" if p.others_at else " xabar ketdi"), "ok")
     return redirect("/salon/aksiya")
 
 

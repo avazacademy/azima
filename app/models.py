@@ -286,12 +286,27 @@ class Promotion(Base):
     end: Mapped[time | None] = mapped_column(Time, nullable=True)
     pct: Mapped[int] = mapped_column(Integer, default=20)
     sent_to: Mapped[int] = mapped_column(Integer, default=0)
+    others_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # Premium'siz mijozlarga xabar ketadigan vaqt
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
 
     salon = relationship("Salon")
     master = relationship("Master")
     service = relationship("Service")
+
+
+class Giveaway(Base):
+    """Premium a'zolar orasidagi sovg'a o'yini."""
+    __tablename__ = "giveaways"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    prize: Mapped[str] = mapped_column(String(60))
+    draw_on: Mapped[date] = mapped_column(Date)
+    status: Mapped[str] = mapped_column(String(10), default="open")  # open/done/cancelled
+    entrants: Mapped[int] = mapped_column(Integer, default=0)
+    winner_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    drawn_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+    winner = relationship("User")
 
 
 class Product(Base):
