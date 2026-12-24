@@ -1,4 +1,4 @@
-"""Bo'sh bazada: admin salon/do'kon qo'shadi, qo'shilish to'lovi, Click va Payme.  python -m tests.test_manage_pay"""
+"""Bo'sh bazada: salonlar (bepul), do'konlar, Click va Payme.  python -m tests.test_manage_pay"""
 import base64, hashlib, os, sys, tempfile
 from datetime import date, datetime, timedelta
 
@@ -52,17 +52,16 @@ def payme(method, key="pk", **params):
         "Authorization": "Basic " + base64.b64encode(f"Paycom:{key}".encode()).decode()}).json()
 
 
-print("1. Admin salon qo'shadi, qo'shilish to'lovi")
+print("1. Admin salon qo'shadi")
 admin = TestClient(app)
 post(admin, "/admin/kirish", username="admin", password="test-admin")
-post(admin, "/admin/salonlar/qoshilish-narxi", join_fee="300000")
 new = dict(owner_phone="+998901234567", owner_name="Dilnoza", login="dilnoza", password="parol123", name="Lola", district="Denov",
-           open_weekday="09:00-20:00", open_saturday="09:00-20:00", open_sunday="09:00-20:00", join_fee="250000", auto_confirm="1")
+           open_weekday="09:00-20:00", open_saturday="09:00-20:00", open_sunday="09:00-20:00", auto_confirm="1")
 ok(post(admin, "/admin/salonlar/yangi", **{**new, "open_weekday": "ertalab"}).endswith("/yangi")
    and not get(m.User, m.User.username == "dilnoza"), "xato ish vaqti rad etiladi, yarim hisob qolmaydi")
 loc = post(admin, "/admin/salonlar/yangi", **new)
 sal = get(m.Salon)
-ok(sal and sal.status == "unpaid" and sal.join_fee == 250000 and f"/admin/salonlar/{sal.id}" in loc, "salon qo'shildi, to'lov kutilmoqda")
+ok(sal and sal.status == "active" and f"/admin/salonlar/{sal.id}" in loc, "salon qo'shildi va to'lovsiz darhol faol")
 ok(post(admin, "/admin/salonlar/yangi", **{**new, "name": "Ikkinchi"}).endswith("/yangi"), "bir egaga ikkinchi salon ochilmaydi")
 post(admin, f"/admin/salonlar/{sal.id}/xizmat", name="Soch kesish", category="Soch", price="80 000", duration="60", discount="10")
 x = get(m.Service)
@@ -79,27 +78,25 @@ post(cl, "/royxat/1", first_name="Madina", phone="+998907654321", agree="1", reg
 post(cl, "/royxat/2", username="madina", password="parol123", password2="parol123")
 post(cl, "/royxat/3", code="1111")
 day = (date.today() + timedelta(days=2)).isoformat()
-ok("Lola" not in cl.get("/app/salonlar").text, "to'lanmagan salon mijozga ko'rinmaydi")
-ok(post(cl, f"/app/yozilish/{x.id}", d=day, t="10:00") == "/app/salonlar", "to'lanmagan salonga yozilib bo'lmaydi")
+ok("Lola" in cl.get("/app/salonlar").text, "salon mijozga ko'rinadi")
 owner = login("dilnoza")
-ok("250 000" in owner.get("/salon").text, "egasi panelida to'lov summasini ko'radi")
-loc = post(owner, "/salon/qoshilish", method="click")
-p = get(m.Payment)
-ok(loc.startswith("https://my.click.uz/") and f"transaction_param={p.id}" in loc and "amount=250000" in loc, "Click havolasi to'g'ri")
-
-print("2. Click")
-ok(click(p.id, "250000", 0, key="xato")["error"] == -1, "soxta imzo rad etiladi")
-ok(click(p.id, "1000", 0)["error"] == -2, "noto'g'ri summa rad etiladi")
-ok(click(99999, "250000", 0)["error"] == -5, "yo'q to'lov rad etiladi")
-ok(click(p.id, "250000", 1, trans="1", prepare=str(p.id))["error"] == -6, "prepare'siz complete rad etiladi")
-r = click(p.id, "250000.00", 0)
-ok(r["error"] == 0 and r["merchant_prepare_id"] == p.id, "prepare o'tdi")
-ok(get(m.Salon).status == "unpaid", "prepare'dan keyin hali faol emas")
-ok(click(p.id, "250000.00", 1, prepare=str(p.id))["error"] == 0 and get(m.Salon).status == "active", "complete: salon faollashdi")
-ok(click(p.id, "250000.00", 1, prepare=str(p.id))["error"] == -4, "takroriy complete: allaqachon to'langan")
-ok("Lola" in cl.get("/app/salonlar").text, "endi mijozga ko'rinadi")
+ok("so'm/oy" not in owner.get("/salon/menu").text and owner.get("/salon/tarif").status_code == 404, "salonchidan pul so'ralmaydi")
 ok(post(cl, f"/app/yozilish/{x.id}", d=day, t="10:00").startswith("/app/tasdiq/"), "mijoz joy band qildi")
 ok(cl.get(f"/app/yozilish/{x.id}?d=xato").status_code == 200, "noto'g'ri sana 500 bermaydi")
+loc = post(cl, "/app/obuna", method="click")
+p = get(m.Payment)
+ok(loc.startswith("https://my.click.uz/") and f"transaction_param={p.id}" in loc and "amount=45000" in loc, "Click havolasi to'g'ri")
+
+print("2. Click")
+ok(click(p.id, "45000", 0, key="xato")["error"] == -1, "soxta imzo rad etiladi")
+ok(click(p.id, "1000", 0)["error"] == -2, "noto'g'ri summa rad etiladi")
+ok(click(99999, "45000", 0)["error"] == -5, "yo'q to'lov rad etiladi")
+ok(click(p.id, "45000", 1, trans="1", prepare=str(p.id))["error"] == -6, "prepare'siz complete rad etiladi")
+r = click(p.id, "45000.00", 0)
+ok(r["error"] == 0 and r["merchant_prepare_id"] == p.id, "prepare o'tdi")
+ok(get(m.Payment).status == "processing", "prepare'dan keyin hali to'lanmagan")
+ok(click(p.id, "45000.00", 1, prepare=str(p.id))["error"] == 0 and get(m.Subscription).plan == "premium", "complete: obuna faollashdi")
+ok(click(p.id, "45000.00", 1, prepare=str(p.id))["error"] == -4, "takroriy complete: allaqachon to'langan")
 post(cl, "/app/obuna", method="click")
 p = get(m.Payment)
 click(p.id, "45000", 0, trans="9")
@@ -181,7 +178,7 @@ order("click")
 ok(get(m.Order).id == n, "do'kon kartani o'chirsa, karta bilan buyurtma berilmaydi")
 for u in ("/sotuvchi", "/sotuvchi/mahsulotlar", "/sotuvchi/mijozlar", "/sotuvchi/hisob", "/sotuvchi/profil"):
     ok(seller.get(u).status_code == 200, u)
-for u in ("/salon", "/salon/xizmatlar", "/salon/tarif", "/salon/jadval", "/salon/menu", "/salon/statistika"):
+for u in ("/salon", "/salon/xizmatlar", "/salon/jadval", "/salon/menu", "/salon/statistika", "/salon/profil", "/salon/aksiya", "/salon/sharhlar", "/salon/mijozlar"):
     ok(owner.get(u).status_code == 200, u)
 for u in ("/admin", "/admin/salonlar", "/admin/salonlar/yangi", f"/admin/salonlar/{sal.id}", "/admin/dokonlar", "/admin/dokonlar/yangi",
           f"/admin/dokonlar/{sh.id}", "/admin/tolovlar", "/admin/foydalanuvchilar", "/admin/mahsulotlar", "/admin/shikoyatlar"):
@@ -195,17 +192,70 @@ ok("Atir 50 ml" not in cl.get("/app/dokon").text, "yopilgan do'kon mahsuloti ko'
 post(admin, f"/admin/salonlar/{sal.id}/ochirish")
 ok(get(m.Salon).status == "deleted" and get(m.Booking).status == "cancelled", "salon o'chirildi, kelgusi yozilish bekor")
 ok(login("dilnoza").get("/app").status_code == 200, "sobiq egasi mijoz bo'lib qoladi")
-post(admin, "/admin/salonlar/yangi", **{**new, "name": "Yangi", "join_fee": "0"})
+post(admin, "/admin/salonlar/yangi", **{**new, "name": "Yangi"})
 s2 = get(m.Salon)
-ok(s2.name == "Yangi" and s2.status == "active", "to'lovsiz salon darhol faol")
-post(admin, f"/admin/salonlar/{s2.id}/tahrir", name="Yangi", district="Denov", join_fee="100000")
-ok(get(m.Salon).status == "unpaid", "summa qo'yilsa, to'lovgacha yashirinadi")
-post(admin, f"/admin/salonlar/{s2.id}/tolandi")
-ok(get(m.Salon).status == "active" and get(m.Payment).provider == "naqd", "admin naqd to'lovni qabul qildi")
+ok(s2.name == "Yangi" and s2.status == "active", "o'chirilgan salon egasiga yangisi ochiladi")
 post(admin, f"/admin/salonlar/{s2.id}/ochirish")
 ok(get(m.Salon).id == sal.id, "tarixi yo'q salon butunlay o'chadi")
 
-print("6. Kalitlar yo'q bo'lsa")
+print("6. Salon egasi o'zi ariza beradi")
+ap = TestClient(app)
+ap.get("/kirish?rol=salon")
+post(ap, "/royxat/1", first_name="Nargiza", phone="+998901112233", agree="1", region="Surxondaryo viloyati", district="Denov")
+post(ap, "/royxat/2", username="nargiza", password="parol123", password2="parol123")
+ok(post(ap, "/royxat/3", code="1111") == "/app/salon-ochish", "ro'yxatdan o'tgach ariza sahifasi ochiladi")
+ok(ap.get("/app/salon-ochish").status_code == 200, "/app/salon-ochish")
+ok(post(ap, "/app/salon-ochish", name="", district="Denov", address="x") == "/app/salon-ochish", "nomsiz ariza qabul qilinmaydi")
+ok(post(ap, "/app/salon-ochish", name="Nargiza Beauty", district="Denov", address="Markaz 5") == "/salon", "ariza yuborildi")
+s3 = get(m.Salon)
+ok(s3.status == "pending" and "Nargiza Beauty" not in cl.get("/app/salonlar").text, "tasdiqlanmaguncha mijozga ko'rinmaydi")
+ok("Nargiza Beauty" in admin.get("/admin/salonlar?tab=pending").text, "admin arizani ko'radi")
+ok(post(seller, "/app/salon-ochish", name="A", district="Denov", address="B") == "/app/salon-ochish", "do'kon egasi salon ocholmaydi")
+post(ap, "/salon/xizmatlar", name="Manikyur", category="Manikyur", price="60000", duration="60")
+x3 = get(m.Service)
+ok(x3.salon_id == s3.id and post(cl, f"/app/yozilish/{x3.id}", d=day, t="11:00") == "/app/salonlar", "tasdiqlanmagan salonga yozilib bo'lmaydi")
+n = get(m.Promotion)
+post(ap, "/salon/aksiya", tur="holiday", title="Reklama", pct="20")
+post(ap, "/salon/mijozlar/sogindik", pct="20")
+ok(get(m.Promotion) == n, "tasdiqlanmagan salon hammaga xabar yubora olmaydi")
+post(admin, f"/admin/salonlar/{s3.id}/rad", note="Manzil noaniq")
+ok("Qayta yuborish" in ap.get("/salon").text and post(ap, "/salon/qayta") and get(m.Salon).status == "pending", "rad etilgach qayta yuboriladi")
+post(admin, f"/admin/salonlar/{s3.id}/tasdiq")
+ok(get(m.Salon).status == "active" and "Nargiza Beauty" in cl.get("/app/salonlar").text, "tasdiqlangach ko'rinadi")
+
+print("7. Salon paneli")
+wd = date.today() + timedelta(days=1)
+while wd.weekday() > 4:
+    wd += timedelta(days=1)
+wd = wd.isoformat()
+post(ap, "/salon/jadval/dam", d=wd)
+ok("Kunni ochish" in ap.get(f"/salon/jadval?d={wd}").text and "/tasdiq/" not in post(cl, f"/app/yozilish/{x3.id}", d=wd, t="11:00"), "yopilgan kunga yozilib bo'lmaydi")
+post(ap, "/salon/jadval/dam", d=wd)
+ok("/tasdiq/" in post(cl, f"/app/yozilish/{x3.id}", d=wd, t="11:00"), "kun qayta ochildi, mijoz yozildi")
+b = get(m.Booking)
+ok(b.status == "pending" and post(ap, f"/salon/yozilish/{b.id}/qabul") and get(m.Booking).status == "confirmed", "salon qabul qildi")
+post(ap, "/salon/profil", name="Nargiza Beauty", open_weekday="25:00-99:00")
+ok(get(m.Salon).open_weekday == "09:00-20:00", "xato ish vaqti saqlanmaydi")
+post(ap, "/salon/profil", name="", open_weekday="10:00-19:00", member_discount="abc", cancel_hours="-5")
+s3 = get(m.Salon)
+ok(s3.name == "Nargiza Beauty" and s3.open_weekday == "10:00-19:00" and s3.cancel_hours == 1, "profil: bo'sh nom va xato son 500 bermaydi")
+for u, d in (("/salon/jadval/qolda", dict(name="A", service_id=x3.id, d="xato", t="10:00")),
+             ("/salon/jadval/qolda", dict(name="A", service_id=x3.id, d=wd, t="xato")), ("/salon/jadval/dam", dict(d="xato")),
+             ("/salon/aksiya", dict(tur="free_slot", d="xato", start="10:00", end="12:00")), ("/salon/aksiya", dict(tur="holiday", d="xato"))):
+    ok(ap.post(u, data=d, follow_redirects=False).status_code == 303, f"{u}: xato ma'lumot 500 bermaydi")
+k = get(m.Promotion).id
+for _ in range(4):
+    post(ap, "/salon/aksiya", tur="holiday", title="A", pct="20")
+ok(get(m.Promotion).id == 3 and k == 1, "kuniga 3 tadan ko'p aksiya ketmaydi")
+for u in ("/salon", "/salon/aksiya", "/salon/profil", "/salon/mijozlar"):
+    ok(ap.get(u).status_code == 200, u)
+with SessionLocal() as s:
+    s.get(m.Salon, s3.id).status = "unpaid"
+    s.commit()
+    sv.ensure_free_salons(s)
+ok(get(m.Salon).status == "active", "eski to'lov kutayotgan salon ochiladi")
+
+print("8. Kalitlar yo'q bo'lsa")
 settings.CLICK_SECRET_KEY = settings.PAYME_KEY = ""
 ok(pay.card_methods() == [], "karta usullari ko'rinmaydi")
 ok(cl.get("/app/obuna").status_code == 200 and post(cl, "/app/obuna", method="click") == "/app/obuna", "obuna tekin ochilmaydi")

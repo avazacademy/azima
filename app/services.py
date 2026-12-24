@@ -10,9 +10,6 @@ log = logging.getLogger("azima")
 
 PLAN_PRICES = {"premium": 45000}
 PLAN_DAYS = 150  # 3 oy to'lov + 2 oy bonus = 5 oy
-SALON_PLANS = {"free": 0, "standard": 150000, "business": 300000}
-SALON_PLAN_NAMES = {"free": "Bepul", "standard": "Standart", "business": "Biznes"}
-FREE_PLAN_LIMIT = 20
 BONUS_PCT = 5
 REFERRAL_BONUS = 5000
 REVIEW_BONUS = 500
@@ -137,8 +134,12 @@ def hm(t: time | None):
 
 
 def parse_hm(s: str) -> time:
-    h, mi = s.split(":")
-    return time(int(h), int(mi))
+    """"10:30" -> time. Noto'g'ri matn — 00:00 (ish vaqtiga tushmaydi, tekshiruvdan o'tmaydi)."""
+    try:
+        h, mi = s.split(":")[:2]
+        return time(int(h), int(mi))
+    except ValueError:
+        return time(0, 0)
 
 
 def add_minutes(t: time, mins: int) -> time:
@@ -243,6 +244,8 @@ _HOURS_RE = re.compile(r"(\d{1,2})[:.](\d{2})\s*[-–—]\s*(\d{1,2})[:.](\d{2})
 
 def salon_hours(salon: m.Salon, d: date):
     """Shu kuni salon ish soati (start, end) yoki None — dam olish kuni."""
+    if d.isoformat() in days_off(salon):
+        return None
     wd = d.weekday()
     v = salon.open_sunday if wd == 6 else salon.open_saturday if wd == 5 else salon.open_weekday
     mt = _HOURS_RE.search(v or "")
@@ -373,17 +376,39 @@ def set_setting(db: Session, key: str, value):
         db.add(m.Setting(key=key, value=str(value)))
 
 
-def default_join_fee(db: Session) -> int:
-    return to_int(get_setting(db, "join_fee", "0"))
-
-
 def owner_salon(db: Session, user_id: int) -> m.Salon | None:
     return db.scalar(select(m.Salon).where(m.Salon.owner_id == user_id, m.Salon.status != "deleted").order_by(m.Salon.id))
 
 
-def open_salon(s: m.Salon):
-    """Tasdiqlangan salon: qo'shilish to'lovi bo'lmasa yoki to'langan bo'lsa — faol, aks holda to'lov kutadi."""
-    s.status = "active" if not s.join_fee or s.join_paid_at else "unpaid"
+def new_salon(db: Session, u: m.User, status: str, **kw) -> m.Salon:
+    """Salon + egasining ish profili."""
+    s = m.Salon(owner_id=u.id, status=status, phone=pretty_phone(u.phone), mahalla=u.district or DEFAULT_DISTRICT, **kw)
+    db.add(s)
+    db.flush()
+    db.add(m.Master(salon_id=s.id, name=u.full_name, phone=u.phone))
+    return s
+
+
+def ensure_free_salons(db: Session):
+    """Salonlar uchun hammasi bepul: eski "to'lov kutilmoqda" holatidagilar ochiladi."""
+    for s in db.scalars(select(m.Salon).where(m.Salon.status == "unpaid")).all():
+        s.status = "active"
+    db.commit()
+
+
+def days_off(s: m.Salon) -> set[str]:
+    return set(filter(None, (s.days_off or "").split(",")))
+
+
+def hours_problem(v: str) -> bool:
+    """Ish vaqti maydoni noto'g'rimi (bo'sh — dam olish kuni, bu to'g'ri)."""
+    mt = _HOURS_RE.fullmatch(v)
+    if not v:
+        return False
+    if not mt:
+        return True
+    a, b, c, e = map(int, mt.groups())
+    return not (a < 24 and c <= 24 and b < 60 and e < 60 and (a, b) < (c, e))
 
 
 def delete_salon(db: Session, s: m.Salon):
@@ -726,21 +751,14 @@ def set_user_role(db: Session, u: m.User, role: str, name: str = "") -> str:
     salon = owner_salon(db, u.id)
     if role == m.SALON_OWNER:
         if salon:
-            open_salon(salon)
+            salon.status = "active"
             if name:
                 salon.name = name
         else:
-            salon = m.Salon(owner_id=u.id, name=name or f"{u.first_name} saloni", address="", mahalla=u.district or "",
-                            phone=pretty_phone(u.phone), plan="business", join_fee=default_join_fee(db),
-                            plan_paid_until=datetime.now() + timedelta(days=60))
-            open_salon(salon)
-            db.add(salon)
-            db.flush()
+            salon = new_salon(db, u, "active", name=name or f"{u.first_name} saloni", address="")
         if not db.scalar(select(m.Master.id).where(m.Master.salon_id == salon.id)):
             db.add(m.Master(salon_id=salon.id, name=u.full_name, phone=u.phone))
         text = f"Sizga Salonchi roli berildi: «{salon.name}». Kirib, salon profilini to'ldiring."
-        if salon.status == "unpaid":
-            text += f" Mijozlarga ko'rinishi uchun qo'shilish to'lovi: {money(salon.join_fee)} so'm."
     elif role == m.SELLER:
         ensure_shop(db, u, name).status = "active"
         text = f"Sizga Sotuvchi roli berildi: «{u.shop_name}». Endi mahsulot qo'shishingiz mumkin."

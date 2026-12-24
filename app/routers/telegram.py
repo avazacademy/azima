@@ -6,7 +6,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 from ..db import get_db
 from .. import models as m, services as sv, tg
-from ..web import render, redirect, flash, current_user, ROLE_HOME
+from ..web import render, redirect, flash, current_user, sign_in, ROLE_HOME
 
 router = APIRouter(prefix="/tg")
 
@@ -25,9 +25,7 @@ def _link(db, u: m.User, tg_id: int):
 
 
 def _login(request: Request, u: m.User):
-    request.session.clear()
-    request.session["uid"] = u.id
-    return {"ok": True, "url": ROLE_HOME[u.role]}
+    return {"ok": True, "url": sign_in(request, u)}
 
 
 @router.post("/kirish")
@@ -115,9 +113,8 @@ def tg_register_finish(request: Request, first_name: str = Form(""), last_name: 
     _link(db, u, reg["id"])
     sv.notify_new_user(db, u)
     db.commit()
-    request.session.clear()
-    request.session["uid"] = u.id
-    return redirect("/royxat/tayyor")
+    home = sign_in(request, u)
+    return redirect("/royxat/tayyor" if home == ROLE_HOME[u.role] else home)
 
 
 # ---------------- Botga yozilgan xabarlar ----------------

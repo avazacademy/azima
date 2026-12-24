@@ -1,20 +1,18 @@
 {% extends "base.html" %}
 {% block title %}Salonlar{% endblock %}
 {% block content %}
-{% set ST = {'active': ('c-ok','Faol'), 'unpaid': ('c-warn',"To'lov kutilmoqda"), 'pending': ('c-plum','Tekshiruvda'), 'blocked': ('c-err','Bloklangan'), 'rejected': ('c-err','Rad etilgan')} %}
+{% set ST = {'active': ('c-ok','Faol'), 'pending': ('c-plum','Tekshiruvda'), 'blocked': ('c-err','Bloklangan'), 'rejected': ('c-err','Rad etilgan')} %}
 <div class="a-hero"><div><h1>Salonlar</h1><p>Salon qo'shing, ma'lumotlari va xizmatlarini boshqaring</p></div><div class="acts"><a class="btn bp" href="/admin/salonlar/yangi">{{ icon('plus', 18, 2.4) }} Salon qo'shish</a></div></div>
 <div class="a-bar">
-  <nav class="a-tabs">{% for k, t in [('all','Hammasi'),('active','Faol'),('unpaid',"To'lov kutmoqda"),('pending','Tekshiruvda'),('blocked','Bloklangan')] %}<a href="?tab={{ k }}" class="{{ 'on' if tab == k }}">{{ t }}<em>{{ counts[k] }}</em></a>{% endfor %}</nav>
+  <nav class="a-tabs">{% for k, t in [('all','Hammasi'),('active','Faol'),('pending','Tekshiruvda'),('blocked','Bloklangan')] %}<a href="?tab={{ k }}" class="{{ 'on' if tab == k }}">{{ t }}<em>{{ counts[k] }}</em></a>{% endfor %}</nav>
   <form class="search">{{ icon('search', 18, 2) }}<input type="hidden" name="tab" value="{{ tab }}"><input name="q" value="{{ q }}" aria-label="Qidirish" placeholder="Salon nomi, manzil yoki egasi"></form>
 </div>
-<form method="post" action="/admin/salonlar/qoshilish-narxi" class="a-card row wrap" style="margin-bottom:18px"><span class="grow" style="min-width:220px"><b>Standart qo'shilish to'lovi</b><br><span class="small muted">Yangi salonlarga qo'llanadi. Har bir salonda alohida o'zgartirsa bo'ladi. 0 — bepul.</span></span><input class="in" style="width:170px" type="number" min="0" step="1000" name="join_fee" value="{{ join_fee }}" aria-label="Summa, so'm"><button class="btn bg">Saqlash</button></form>
 {% if rows %}
 <div class="a-grid">{% for s in rows %}{% set i = info[s.id] %}
   <article class="a-item"><div class="cov">{% if s.cover %}<img src="{{ s.cover }}" alt="">{% endif %}<span class="chip {{ ST[s.status][0] }}">{{ ST[s.status][1] }}</span><span class="a-logo">{% if s.logo %}<img src="{{ s.logo }}" alt="">{% else %}{{ icon('scissors', 24) }}{% endif %}</span></div>
     <div class="in-b"><h3><a href="/admin/salonlar/{{ s.id }}">{{ s.name }}</a>{% if s.top_until %} <span class="chip c-warn">Top</span>{% endif %}</h3>
       <div class="a-meta"><span>{{ icon('user', 14) }} {{ i.owner.full_name }}</span><span>{{ pretty_phone(i.owner.phone) }}</span>{% if s.address or s.mahalla %}<span>{{ s.address or s.mahalla }}</span>{% endif %}</div>
       <div class="a-facts"><div>Xizmat<b>{{ i.services }}</b></div><div>Yozilish<b>{{ i.bookings }}</b></div><div>Reyting<b>{{ i.rating or '—' }}</b></div></div>
-      {% if s.join_fee %}<div class="small {{ 'ok' if s.join_paid_at else 'warn' }} b">Qo'shilish: {{ money(s.join_fee) }} so'm · {{ "to'langan" if s.join_paid_at else "to'lanmagan" }}</div>{% endif %}
       {% if s.status == 'pending' %}<form method="post" class="acts"><button class="btn bg sm" formaction="/admin/salonlar/{{ s.id }}/rad">Rad etish</button><button class="btn bok sm" formaction="/admin/salonlar/{{ s.id }}/tasdiq">Tasdiqlash</button></form>{% endif %}
       <div class="acts"><a class="btn bs sm" href="/admin/salonlar/{{ s.id }}">{{ icon('edit', 15) }} Tahrirlash</a><a class="btn bg sm" href="/admin/salonlar/{{ s.id }}#xizmatlar">Xizmatlar</a></div>
     </div></article>{% endfor %}</div>

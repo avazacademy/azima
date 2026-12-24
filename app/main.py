@@ -37,6 +37,7 @@ with SessionLocal() as _db:
     _sv.single_master_migrate(_db)  # salonchi — bitta odam
     _sv.ensure_admin(_db)
     _sv.ensure_shops(_db)
+    _sv.ensure_free_salons(_db)
     if settings.DEMO_LOGINS:
         _sv.ensure_demo_logins(_db)
 

@@ -62,11 +62,10 @@ def run(reset=True):
         o = user(owner_phone, m.SALON_OWNER, owner_first, owner_last)
         kw.setdefault("doc_uploaded", status == "active")
         s = m.Salon(owner_id=o.id, name=name, mahalla=mahalla, address=address, landmark=landmark, member_discount=disc,
-                    phone=sv.pretty_phone(owner_phone), plan=plan, status=status,
-                    plan_paid_until=now + timedelta(days=27) if plan != "free" else None, **kw)
+                    phone=sv.pretty_phone(owner_phone), status=status, **kw)
         s.created_at = now - timedelta(days=200)
         if plan == "business":
-            s.top_until = s.plan_paid_until
+            s.top_until = now + timedelta(days=27)
         db.add(s)
         db.flush()
         return s
@@ -298,13 +297,6 @@ def run(reset=True):
     lobar = clients[9]
     db.add(m.Payment(user_id=lobar.id, purpose="subscription", amount=15000, description="Oddiy obuna · 30 kun",
                      provider="click", status="failed", error="Kartada mablag' yetmadi", meta="plan=oddiy;days=30"))
-    for s in (lola, gul):
-        p = m.Payment(user_id=s.owner_id, purpose="salon_plan", amount=sv.SALON_PLANS[s.plan],
-                      description=f"{sv.SALON_PLAN_NAMES[s.plan]} tarif · 30 kun", provider="payme", status="paid",
-                      meta=f"plan={s.plan};salon={s.id}")
-        p.created_at = now - timedelta(days=3)
-        db.add(p)
-
     # --- Kosmetolog chati ---
     for from_c, text, mins in [(True, "Assalomu alaykum. Peshonamda mayda toshmalar chiqyapti, qaysi krem ishlatsam bo'ladi?", 50),
                                (False, "Va alaykum assalom! Teri testingizga ko'ra teringiz aralash. Kechqurun niatsinamidli serum, ertalab yengil namlantiruvchi krem va SPF tavsiya qilaman.", 40),

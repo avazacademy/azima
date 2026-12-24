@@ -26,20 +26,21 @@ Sinash uchun namunaviy ma'lumot: `python -m app.seed`. **Bu buyruq bazani tozala
 ## Kim nima qiladi
 
 **Admin**
-- Salon qo'shadi, tahrirlaydi, bloklaydi, o'chiradi; xizmatlari, narxlari va rasmlarini boshqaradi.
-- Har bir salonga qo'shilish to'lovini belgilaydi. Standart summa "Salonlar" sahifasida.
+- Salon arizalarini tasdiqlaydi, salon qo'shadi, tahrirlaydi, bloklaydi, o'chiradi; xizmatlari, narxlari va rasmlarini boshqaradi.
 - Do'kon ochadi (kosmetika, parfyumeriya va boshqalar), komissiya va to'lov turlarini belgilaydi.
 - To'lovlar, qaytariladigan pullar, shikoyatlar, foydalanuvchilar va ommaviy xabarlar.
 
-**Salon egasi:** jadval, so'rovlar, xizmatlar, mijozlar, aksiyalar, sharhlar, statistika.
+**Salon egasi:** jadval (kunni yopish bilan), so'rovlar, xizmatlar, mijozlar, aksiyalar, sharhlar, statistika.
 
 **Sotuvchi:** buyurtmalar, mahsulotlar, mijozlar, do'kon profili; hisobda karta, naqd va komissiya alohida.
 
 **Mijoz:** salonga yozilish, do'kon va savat, obuna, bonuslar, teri testi, kosmetolog, to'y paketi.
 
-## Qo'shilish to'lovi
+## Salonlar uchun bepul
 
-Summa 0 dan katta bo'lsa, salon "To'lov kutilmoqda" holatida turadi: egasi panelga kirib xizmatlarini to'ldira oladi, lekin mijozlarga ko'rinmaydi. Click/Payme orqali to'lansa yoki admin naqd to'lovni tasdiqlasa, salon ochiladi.
+Salon egasi qo'shilish uchun ham, ishlatish uchun ham pul to'lamaydi. U `/app/salon-ochish` sahifasida ariza beradi, admin tasdiqlagach salon mijozlarga ko'rinadi. Admin salonni o'zi ham qo'sha oladi, bunda u darhol faol bo'ladi.
+
+Do'kon egalaridan sotuv bo'yicha komissiya olinadi (foizi har bir do'konda alohida).
 
 ## Karta to'lovi (Click / Payme)
 
@@ -59,7 +60,6 @@ Kaliti to'liq bo'lmagan provayder mijozga ko'rsatilmaydi va faqat naqd qoladi. `
 ## Hali ulanmagan
 
 - **SMS:** `app/services.py` dagi `send_sms_code()` ga provayder ulanishi kerak. Hozir kod ekranda ko'rinadi.
-- **Salon tarifi muddati** tugaganda salon avtomatik yopilmaydi.
 - **Do'konlarga pul o'tkazish** hisoblanadi, lekin o'tkazilgani qayd etilmaydi.
 
 ## Testlar

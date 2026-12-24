@@ -71,9 +71,6 @@ def payable(db: Session, p: m.Payment) -> bool:
     if p.purpose == "order":
         orders = payment_orders(db, p)
         return bool(orders) and all(o.status != "cancelled" and not o.paid for o in orders)
-    if p.purpose == "salon_join":
-        s = db.get(m.Salon, p.ref_id)
-        return bool(s and s.status != "deleted" and not s.join_paid_at)
     return True
 
 
@@ -89,20 +86,6 @@ def apply_paid(db: Session, p: m.Payment):
     if p.purpose == "subscription":
         sv.extend_subscription(db, user, meta.get("plan", "premium"), int(meta.get("days", 30)), p.provider)
         sv.notify(db, user.id, f"Obuna faollashdi: {meta.get('plan', 'premium').capitalize()}")
-    elif p.purpose == "salon_plan":
-        salon = db.get(m.Salon, int(meta["salon"]))
-        salon.plan = meta.get("plan", "standard")
-        base = salon.plan_paid_until if salon.plan_paid_until and salon.plan_paid_until > datetime.now() else datetime.now()
-        salon.plan_paid_until = base + timedelta(days=30)
-        if salon.plan == "business":
-            salon.top_until = salon.plan_paid_until
-    elif p.purpose == "salon_join":
-        salon = db.get(m.Salon, p.ref_id)
-        salon.join_paid_at = datetime.now()
-        if salon.status == "unpaid":
-            salon.status = "active"
-            sv.notify(db, salon.owner_id, f"Qo'shilish to'lovi qabul qilindi. «{salon.name}» endi mijozlarga ko'rinadi.")
-        sv.notify_admins(db, f"«{salon.name}» qo'shilish to'lovini qildi: {sv.money(p.amount)} so'm", user)
     elif p.purpose == "order":
         for order in payment_orders(db, p):
             order.paid = True

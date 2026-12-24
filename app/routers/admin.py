@@ -33,8 +33,6 @@ def panel(request: Request, db: Session = Depends(get_db)):
     premium = [s for s in paid if s.plan == "premium"]
     mrr = sum(sv.PLAN_PRICES.get(s.plan, sv.PLAN_PRICES["premium"]) for s in paid)  # eski "oddiy" obunalar ham a'zo narxida
     salons = db.scalars(select(m.Salon).where(m.Salon.status == "active")).all()
-    paid_salons = [s for s in salons if s.plan != "free" and s.plan_paid_until and s.plan_paid_until > datetime.now()]
-    mrr += sum(sv.SALON_PLANS[s.plan] for s in paid_salons)
     month_start = datetime.combine(date.today().replace(day=1), datetime.min.time())
     prev_start = (month_start - timedelta(days=1)).replace(day=1)
     this_m = db.scalar(select(func.coalesce(func.sum(m.Payment.amount), 0)).where(
@@ -63,7 +61,6 @@ def panel(request: Request, db: Session = Depends(get_db)):
         m.Booking.day >= days[0], m.Booking.day <= today, m.Booking.status.notin_(["cancelled", "rejected"]))
         .group_by(m.Booking.day)).all())
     ov = dict(shops=db.scalar(select(func.count(m.Shop.id)).where(m.Shop.status == "active")) or 0,
-              unpaid=db.scalar(select(func.count(m.Salon.id)).where(m.Salon.status == "unpaid")) or 0,
               clients=db.scalar(select(func.count(m.User.id)).where(m.User.role == m.CLIENT)) or 0,
               today=per_day.get(today, 0), orders=len(shop_orders), order_sum=sum(map(sv.order_sales, shop_orders)),
               bars=[(d, per_day.get(d, 0)) for d in days], top=max([*per_day.values(), 1]),
@@ -71,7 +68,7 @@ def panel(request: Request, db: Session = Depends(get_db)):
               latest=db.scalars(select(m.Booking).order_by(m.Booking.id.desc()).limit(6)).all())
     return render(request, "admin/panel.html", db, user, "panel", ov=ov, paid=len(paid), trial=len(trial), goal=GOAL,
                   pct=min(100, round(len(paid) * 100 / GOAL)), mrr=mrr, premium_share=round(len(premium) * 100 / max(1, len(paid))),
-                  premium=len(premium), salons=len(salons), paid_salons=len(paid_salons), churn=churn, todo=todo,
+                  premium=len(premium), salons=len(salons), churn=churn, todo=todo,
                   new_week=new_week, this_m=this_m, growth=round((this_m - prev_m) * 100 / prev_m) if prev_m else 0,
                   unread_msgs=db.scalar(select(func.count(m.AdminMessage.id)).where(
                       m.AdminMessage.from_user == True, m.AdminMessage.read == False)),  # noqa: E712
@@ -118,7 +115,7 @@ def broadcast(request: Request, text: str = Form(...), kimga: str = Form("all"),
 # ---------------- Salonlar ----------------
 @router.get("/salonlar")
 def salons(request: Request, tab: str = "all", q: str = "", db: Session = Depends(get_db), user=Depends(A)):
-    groups = {"all": ["active", "unpaid", "pending", "blocked", "rejected"], "active": ["active"], "unpaid": ["unpaid"],
+    groups = {"all": ["active", "pending", "blocked", "rejected"], "active": ["active"],
               "pending": ["pending"], "blocked": ["blocked", "rejected"]}
     tab = tab if tab in groups else "all"
     query = select(m.Salon).where(m.Salon.status.in_(groups[tab]))
@@ -138,8 +135,7 @@ def salons(request: Request, tab: str = "all", q: str = "", db: Session = Depend
                           bookings=db.scalar(select(func.count(m.Booking.id)).where(m.Booking.salon_id == s.id)) or 0)
     if tab == "active":
         rows.sort(key=lambda s: -info[s.id]["rating"])
-    return render(request, "admin/salons.html", db, user, "salonlar", rows=rows, tab=tab, counts=counts, info=info, q=q,
-                  names=sv.SALON_PLAN_NAMES, join_fee=sv.default_join_fee(db))
+    return render(request, "admin/salons.html", db, user, "salonlar", rows=rows, tab=tab, counts=counts, info=info, q=q)
 
 
 HOURS = ("open_weekday", "open_saturday", "open_sunday")
@@ -174,7 +170,7 @@ async def _fill_salon(db, s: m.Salon, f) -> str:
         return "Salon nomini kiriting"
     for k in HOURS:
         v = (f.get(k) or "").strip().replace(" ", "")
-        if v and not sv._HOURS_RE.fullmatch(v):
+        if sv.hours_problem(v):
             return "Ish vaqti 09:00-20:00 ko'rinishida bo'lsin (dam olish kuni — bo'sh)"
         setattr(s, k, v)
     s.name = name
@@ -183,9 +179,6 @@ async def _fill_salon(db, s: m.Salon, f) -> str:
     for k in ("women_only", "parking", "home_service", "auto_confirm", "card_payment", "wifi", "kids_area"):
         setattr(s, k, bool(f.get(k)))
     s.member_discount = sv.to_int(f.get("member_discount"), 0, 0, 50)
-    s.join_fee = sv.to_int(f.get("join_fee"))
-    if f.get("plan") in sv.SALON_PLANS:
-        s.plan = f.get("plan")
     owner = db.get(m.User, s.owner_id)
     if f.get("district") in sv.DISTRICT_REGION:  # mijozga salon egasining tumani bo'yicha ko'rinadi
         owner.district, owner.region = f.get("district"), sv.DISTRICT_REGION[f.get("district")]
@@ -204,19 +197,10 @@ def _districts():
     return list(sv.DISTRICT_REGION)
 
 
-@router.post("/salonlar/qoshilish-narxi")
-def join_fee_default(request: Request, join_fee: str = Form("0"), db: Session = Depends(get_db), user=Depends(A)):
-    sv.set_setting(db, "join_fee", sv.to_int(join_fee))
-    db.commit()
-    flash(request, "Standart qo'shilish to'lovi saqlandi. U yangi salonlarga qo'llanadi.", "ok")
-    return redirect("/admin/salonlar")
-
-
 @router.get("/salonlar/yangi")
 def salon_new(request: Request, db: Session = Depends(get_db), user=Depends(A)):
     old = request.session.pop("salon_form", {})
-    return render(request, "admin/salon_form.html", db, user, "salonlar", s=None, old=old, districts=_districts(),
-                  plans=sv.SALON_PLAN_NAMES, join_fee=old.get("join_fee", sv.default_join_fee(db)))
+    return render(request, "admin/salon_form.html", db, user, "salonlar", s=None, old=old, districts=_districts())
 
 
 @router.post("/salonlar/yangi")
@@ -229,20 +213,15 @@ async def salon_create(request: Request, db: Session = Depends(get_db), user=Dep
         return "Bu odam do'kon egasi. Salon uchun boshqa raqam kiriting" if u.role == m.SELLER else ""
     owner, problem = _owner_for(db, f, taken)
     if owner:
-        s = m.Salon(owner_id=owner.id, name="-", plan="business", plan_paid_until=datetime.now() + timedelta(days=60))
-        db.add(s)
-        db.flush()
+        s = sv.new_salon(db, owner, "active", name="-")
         problem = await _fill_salon(db, s, f)
     if problem:
         db.rollback()
         request.session["salon_form"] = {k: str(v)[:300] for k, v in f.items() if isinstance(v, str) and k != "password"}
         flash(request, problem, "err")
         return redirect("/admin/salonlar/yangi")
-    sv.open_salon(s)
     owner.role = m.SALON_OWNER
-    db.add(m.Master(salon_id=s.id, name=owner.full_name, phone=owner.phone))
-    sv.notify(db, owner.id, f"«{s.name}» saloni tizimga qo'shildi." + (
-        f" Mijozlarga ko'rinishi uchun qo'shilish to'lovi: {sv.money(s.join_fee)} so'm." if s.status == "unpaid" else ""))
+    sv.notify(db, owner.id, f"«{s.name}» saloni tizimga qo'shildi. Mijozlar endi sizga onlayn yozila oladi.")
     db.commit()
     flash(request, "Salon qo'shildi. Endi xizmatlarini kiriting.", "ok")
     return redirect(f"/admin/salonlar/{s.id}#xizmatlar")
@@ -265,7 +244,7 @@ def salon_edit(sid: int, request: Request, db: Session = Depends(get_db), user=D
         m.Booking.salon_id == s.id, m.Booking.status == "done")).one()
     rating = db.scalar(select(func.avg(m.Review.rating)).where(m.Review.salon_id == s.id))
     return render(request, "admin/salon_form.html", db, user, "salonlar", s=s, old={}, groups=groups, districts=_districts(),
-                  owner=db.get(m.User, s.owner_id), plans=sv.SALON_PLAN_NAMES, categories=sv.CATEGORIES, join_fee=s.join_fee,
+                  owner=db.get(m.User, s.owner_id), categories=sv.CATEGORIES,
                   photos=db.scalars(select(m.SalonPhoto).where(m.SalonPhoto.salon_id == s.id)).all(),
                   stats=dict(n=done[0], sum=done[1], rating=round(rating, 1) if rating else "—"))
 
@@ -279,22 +258,8 @@ async def salon_save(sid: int, request: Request, db: Session = Depends(get_db), 
     if problem:
         db.rollback()
     else:
-        if s.status in ("active", "unpaid"):  # summa o'zgargan bo'lishi mumkin
-            sv.open_salon(s)
         db.commit()
     flash(request, problem or "Salon ma'lumotlari saqlandi", "err" if problem else "ok")
-    return redirect(f"/admin/salonlar/{sid}")
-
-
-@router.post("/salonlar/{sid}/tolandi")
-def salon_paid_cash(sid: int, request: Request, db: Session = Depends(get_db), user=Depends(A)):
-    """Qo'shilish to'lovi naqd olinganda."""
-    s = _salon(db, sid)
-    if s and s.join_fee and not s.join_paid_at:
-        p = pay.create_payment(db, db.get(m.User, s.owner_id), "salon_join", s.join_fee, f"Tizimga qo'shilish · {s.name}",
-                               "naqd", ref_id=s.id)
-        pay.apply_paid(db, p)
-        flash(request, "To'lov qabul qilindi", "ok")
     return redirect(f"/admin/salonlar/{sid}")
 
 
@@ -485,9 +450,8 @@ def salon_action(sid: int, action: str, request: Request, note: str = Form(""), 
     if not s:
         return redirect("/admin/salonlar")
     if action == "tasdiq":
-        sv.open_salon(s)
-        sv.notify(db, s.owner_id, "Tabriklaymiz! Saloningiz tasdiqlandi va mijozlarga ko'rinmoqda." if s.status == "active" else
-                  f"Saloningiz tasdiqlandi. Mijozlarga ko'rinishi uchun qo'shilish to'lovi: {sv.money(s.join_fee)} so'm.")
+        s.status, s.reject_note = "active", ""
+        sv.notify(db, s.owner_id, "Tabriklaymiz! Saloningiz tasdiqlandi va mijozlarga ko'rinmoqda.")
     elif action == "rad":
         s.status, s.reject_note = "rejected", note.strip()
         sv.notify(db, s.owner_id, f"Salon arizasi rad etildi: {note.strip() or 'hujjatlar yetarli emas'}")
@@ -495,10 +459,7 @@ def salon_action(sid: int, action: str, request: Request, note: str = Form(""), 
         s.reject_note = note.strip()
         sv.notify(db, s.owner_id, f"Admin izohi: {note.strip()}")
     elif action == "blok":
-        if s.status in ("active", "unpaid"):
-            s.status = "blocked"
-        else:
-            sv.open_salon(s)
+        s.status = "blocked" if s.status == "active" else "active"
     elif action == "top":
         s.top_until = None if (s.top_until and s.top_until > datetime.now()) else datetime.now() + timedelta(days=7)
     db.commit()
@@ -570,14 +531,10 @@ def user_action(uid: int, action: str, request: Request, days: int = Form(7), ro
 def payments(request: Request, holat: str = "", db: Session = Depends(get_db), user=Depends(A)):
     month_start = datetime.combine(date.today().replace(day=1), datetime.min.time())
     paid = db.scalars(select(m.Payment).where(m.Payment.status == "paid", m.Payment.created_at >= month_start)).all()
-    src = {"Mijozlar obunasi": 0, "Salon qo'shilishi": 0, "Salon tariflari": 0, "Do'kon komissiyasi": 0, "Boshqa": 0}
+    src = {"Mijozlar obunasi": 0, "Do'kon komissiyasi": 0, "Boshqa": 0}
     for p in paid:
         if p.purpose == "subscription":
             src["Mijozlar obunasi"] += p.amount
-        elif p.purpose == "salon_join":
-            src["Salon qo'shilishi"] += p.amount
-        elif p.purpose == "salon_plan":
-            src["Salon tariflari"] += p.amount
         elif p.purpose == "question":
             src["Boshqa"] += p.amount
     delivered = db.scalars(select(m.Order).where(m.Order.status == "delivered", m.Order.created_at >= month_start)).all()

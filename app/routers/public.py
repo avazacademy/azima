@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from .. import models as m, services as sv, payments as pay
 from ..config import settings
-from ..web import render, redirect, flash, current_user, ROLE_HOME
+from ..web import render, redirect, flash, current_user, sign_in, ROLE_HOME
 
 router = APIRouter()
 
@@ -25,10 +25,12 @@ def landing(request: Request, db: Session = Depends(get_db)):
 
 
 @router.get("/kirish")
-def login_page(request: Request, db: Session = Depends(get_db)):
+def login_page(request: Request, rol: str = "", db: Session = Depends(get_db)):
     user = current_user(request, db)
     if user:
-        return redirect(ROLE_HOME[user.role])
+        return redirect("/app/salon-ochish" if rol == "salon" and user.role == m.CLIENT else ROLE_HOME[user.role])
+    if rol:  # "Salonni ro'yxatdan o'tkazish" tugmasidan kelgan
+        request.session["want"] = rol[:10]
     return render(request, "public/login.html", db, None, admin_phone=ADMIN_PHONE, admin_tg=ADMIN_TG)
 
 
@@ -56,9 +58,7 @@ def login_submit(request: Request, login: str = Form(""), password: str = Form("
         flash(request, "Hisobingiz bloklangan. Admin bilan bog'laning.", "err")
         return redirect("/kirish")
     sv.clear_fails(ip, key)
-    request.session.clear()
-    request.session["uid"] = user.id
-    return redirect(ROLE_HOME[user.role])
+    return redirect(sign_in(request, user))
 
 
 REG_STEPS = {1: "Ma'lumotlar", 2: "Hisob sozlamalari", 3: "Tasdiqlash"}
@@ -183,9 +183,8 @@ def register_finish(request: Request, code: str = Form(""), db: Session = Depend
     sv.create_client(db, u, reg.get("referral", ""))
     sv.notify_new_user(db, u)
     db.commit()
-    request.session.clear()
-    request.session["uid"] = u.id
-    return redirect("/royxat/tayyor")
+    home = sign_in(request, u)
+    return redirect("/royxat/tayyor" if home == ROLE_HOME[u.role] else home)
 
 
 @router.get("/royxat/tayyor")

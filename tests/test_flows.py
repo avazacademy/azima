@@ -265,11 +265,6 @@ s = db()
 rv = s.scalar(select(m.Review).where(m.Review.reply == "", m.Review.salon_id == 1))
 s.close()
 owner.post(f"/salon/sharhlar/{rv.id}/javob", data={"reply": "Rahmat!"})
-r = owner.post("/salon/tarif", data={"tarif": "standard", "method": "click"}, follow_redirects=False)
-pay_last(owner, r.headers["location"])
-s = db()
-ok(s.get(m.Salon, 1).plan == "standard", "salon tarifi o'zgardi")
-s.close()
 for u_ in ["/salon", "/salon/jadval", "/salon/mijozlar", "/salon/statistika"]:
     ok(owner.get(u_).status_code == 200, f"{u_} ochiladi")
 

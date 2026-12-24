@@ -45,7 +45,6 @@ NAV = {
         ("aksiya", "Aksiyalar", "/salon/aksiya", "tag"),
         ("sharhlar", "Sharhlar", "/salon/sharhlar", "star"),
         ("profil", "Salon profili", "/salon/profil", "building"),
-        ("tarif", "Tarif va to'lov", "/salon/tarif", "card"),
     ],
     m.SELLER: [
         ("buyurtmalar", "Buyurtmalar", "/sotuvchi", "bag"),
@@ -138,6 +137,14 @@ def render(request: Request, name: str, db: Session, user: m.User | None = None,
         "user": user, "ui_role": ui_role, "switch": switch, "plan": plan, "is_premium": sv.has_premium(plan), "nav": nav, "tabs": tabs,
         "active": active, "flashes": flashes, "unread": unread, **ctx,
     })
+
+
+def sign_in(request: Request, u: m.User) -> str:
+    """Sessiyani ochadi va qayerga o'tishni qaytaradi (salon egasi bo'lib kelgan — ariza sahifasiga)."""
+    want = request.session.get("want")
+    request.session.clear()
+    request.session["uid"] = u.id
+    return "/app/salon-ochish" if want == "salon" and u.role == m.CLIENT else ROLE_HOME[u.role]
 
 
 def redirect(url: str):

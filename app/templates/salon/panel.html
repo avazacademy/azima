@@ -2,10 +2,10 @@
 {% from "salon/_ui.html" import stat %}
 {% block title %}Panel{% endblock %}
 {% block content %}
-{% if s.status == 'pending' %}<div class="o-note warn">{{ icon('clock', 20) }}<span><b>Salon admin tekshiruvida.</b> Tasdiqlangach qizlarga ko'rinadi. Shu orada <a href="/salon/profil">profilni</a> va <a href="/salon/xizmatlar">xizmatlarni</a> to'ldiring.</span></div>
-{% elif s.status == 'unpaid' %}<div class="o-note warn">{{ icon('card', 20) }}<div class="grow"><b>Tizimga qo'shilish to'lovi: {{ money(s.join_fee) }} so'm.</b> To'langach salon mijozlarga ko'rinadi va onlayn yozilish ochiladi. Shu orada <a href="/salon/xizmatlar">xizmatlarni</a> to'ldiring.
-  {% if card_methods() %}<form method="post" action="/salon/qoshilish" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">{% for k in card_methods() %}<button class="wine-btn" name="method" value="{{ k }}">{{ PAY_NAMES[k] }} orqali to'lash</button>{% endfor %}</form>{% else %}<div style="margin-top:6px">Naqd to'lash uchun admin bilan bog'laning.</div>{% endif %}</div></div>
-{% elif s.status in ('rejected','blocked') %}<div class="o-note err">{{ icon('alert', 20) }}<span><b>Salon {{ 'rad etildi' if s.status == 'rejected' else 'bloklangan' }}.</b> {{ s.reject_note }}</span></div>{% endif %}
+{% if s.status == 'pending' %}<div class="o-note warn">{{ icon('clock', 20) }}<span><b>Salon admin tekshiruvida.</b> Tasdiqlangach mijozlarga ko'rinadi. Shu orada <a href="/salon/profil">profilni</a> va <a href="/salon/xizmatlar">xizmatlarni</a> to'ldiring.</span></div>
+{% elif s.status in ('rejected','blocked') %}<div class="o-note err">{{ icon('alert', 20) }}<span><b>Salon {{ 'rad etildi' if s.status == 'rejected' else 'bloklangan' }}.</b> {{ s.reject_note }}{% if s.status == 'rejected' %} Kamchilikni tuzatib, arizani qayta yuboring.<form method="post" action="/salon/qayta" style="margin-top:10px"><button class="wine-btn">Qayta yuborish</button></form>{% else %} Admin bilan bog'laning.{% endif %}</span></div>{% endif %}
+{% set left = steps|rejectattr(0)|list %}{% if left %}<section class="o-card" style="margin-bottom:22px"><h2>Boshlash uchun <em class="s-st ok">{{ steps|length - left|length }} / {{ steps|length }}</em></h2>
+  {% for done, t, href in steps %}<div class="o-row"><span class="o-av">{{ icon('check' if done else 'edit', 20) }}</span><span class="grow">{% if done %}<span class="o-muted">{{ t }}</span>{% else %}<b>{{ t }}</b>{% endif %}</span>{% if not done %}<a href="{{ href }}" class="soft-btn pill">To'ldirish</a>{% endif %}</div>{% endfor %}</section>{% endif %}
 <section class="o-hero">
   <img src="/static/img/salons/hero.jpg" alt="">
   <small>{{ s.name }} · Salon paneli</small>
@@ -47,7 +47,7 @@
     </div>
   </section>
 </div>
-{% if free_hours %}
+{% if free_hours and s.status == 'active' and s.services|selectattr('active')|list %}
 <a href="/salon/aksiya" class="o-cta">{{ icon('gift', 30) }}<span class="grow"><b>Bo'sh soatlarni to'ldiring</b><small>Bugun jadvalingizda {{ free_hours }} soat bo'sh. Chegirma e'lon qiling — a'zolarga darhol xabar boradi.</small></span><em>Aksiya qo'yish →</em></a>
 {% endif %}
 {% endblock %}

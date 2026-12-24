@@ -109,13 +109,15 @@ class Salon(Base):
     open_weekday: Mapped[str] = mapped_column(String(20), default="09:00-20:00")
     open_saturday: Mapped[str] = mapped_column(String(20), default="09:00-18:00")
     open_sunday: Mapped[str] = mapped_column(String(20), default="")
+    days_off: Mapped[str] = mapped_column(Text, default="")  # yopiq kunlar: 2026-12-31,2027-01-01
     member_discount: Mapped[int] = mapped_column(Integer, default=20)
     women_only: Mapped[bool] = mapped_column(Boolean, default=True)
     parking: Mapped[bool] = mapped_column(Boolean, default=False)
     home_service: Mapped[bool] = mapped_column(Boolean, default=False)
     auto_confirm: Mapped[bool] = mapped_column(Boolean, default=False)
-    status: Mapped[str] = mapped_column(String(12), default="pending")  # pending/unpaid/active/rejected/blocked/deleted
-    join_fee: Mapped[int] = mapped_column(Integer, default=0)  # tizimga qo'shilish to'lovi (bir martalik)
+    status: Mapped[str] = mapped_column(String(12), default="pending")  # pending/active/rejected/blocked/deleted
+    # salonlar uchun hammasi bepul: join_fee, join_paid_at, plan, plan_paid_until ishlatilmaydi, eski bazalar uchun qoldirilgan
+    join_fee: Mapped[int] = mapped_column(Integer, default=0)
     join_paid_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     reject_note: Mapped[str] = mapped_column(String(300), default="")
     doc_uploaded: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -342,7 +344,7 @@ class Payment(Base):
     __tablename__ = "payments"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
-    purpose: Mapped[str] = mapped_column(String(20))  # subscription/salon_plan/salon_join/order/question/deposit
+    purpose: Mapped[str] = mapped_column(String(20))  # subscription/order/question/deposit
     ref_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     description: Mapped[str] = mapped_column(String(200), default="")
     amount: Mapped[int] = mapped_column(Integer)

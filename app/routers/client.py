@@ -189,13 +189,6 @@ def booking_create(service_id: int, request: Request, d: str = Form(...),
         return redirect(f"/app/yozilish/{service_id}?d={d}")
     start = sv.parse_hm(t)
     salon = x.salon
-    if salon.plan == "free":
-        cnt = db.scalar(select(func.count(m.Booking.id)).where(
-            m.Booking.salon_id == salon.id, m.Booking.source == "azima",
-            m.Booking.created_at >= datetime.combine(date.today().replace(day=1), datetime.min.time())))
-        if cnt >= sv.FREE_PLAN_LIMIT:
-            flash(request, "Bu salon shu oy uchun onlayn yozilish limitiga yetgan. Telefon orqali bog'laning.", "err")
-            return redirect(f"/app/salon/{salon.id}")
     qt = sv.price_quote(db, user, x, ms.id, day, start, bool(bonus))
     b = m.Booking(client_id=user.id, salon_id=salon.id, master_id=ms.id, service_id=x.id, day=day, start=start,
                   end=sv.add_minutes(start, x.duration), price=qt["price"], discount=qt["discount"],
@@ -758,6 +751,40 @@ def profile_save(request: Request, first_name: str = Form(...), last_name: str =
     db.commit()
     flash(request, "Ma'lumotlar saqlandi", "ok")
     return redirect("/app/profil")
+
+
+# ---------------- Salon ochish (bepul ariza) ----------------
+@router.get("/salon-ochish")
+def salon_apply(request: Request, db: Session = Depends(get_db), user=Depends(C)):
+    if user.role == m.SALON_OWNER:
+        return redirect("/salon")
+    return render(request, "client/salon_apply.html", db, user, "profil", districts=list(sv.DISTRICT_REGION),
+                  district=user.district or sv.DEFAULT_DISTRICT)
+
+
+@router.post("/salon-ochish")
+def salon_apply_send(request: Request, name: str = Form(""), district: str = Form(""), address: str = Form(""),
+                     db: Session = Depends(get_db), user=Depends(C)):
+    if user.role == m.SALON_OWNER:
+        return redirect("/salon")
+    name, address = " ".join(name.split())[:100], address.strip()[:200]
+    problem = ""
+    if user.role == m.SELLER:
+        problem = "Siz do'kon egasisiz. Salon uchun boshqa raqamdan ro'yxatdan o'ting"
+    elif sv.owner_salon(db, user.id):  # admin rolni olib qo'ygan
+        problem = "Saloningiz bloklangan. Admin bilan bog'laning"
+    elif not name or not address or district not in sv.DISTRICT_REGION:
+        problem = "Salon nomi, tuman va manzilni to'ldiring"
+    if problem:
+        flash(request, problem, "err")
+        return redirect("/app/salon-ochish")
+    user.district, user.region = district, sv.DISTRICT_REGION[district]
+    sv.new_salon(db, user, "pending", name=name, address=address)
+    user.role = m.SALON_OWNER
+    sv.notify_admins(db, f"Yangi salon arizasi: «{name}», {district}\n{user.full_name}, {sv.pretty_phone(user.phone)}", user)
+    db.commit()
+    flash(request, "Ariza yuborildi. Endi xizmat va narxlaringizni kiriting.", "ok")
+    return redirect("/salon")
 
 
 @router.post("/profil/sozlama")
