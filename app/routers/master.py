@@ -49,7 +49,7 @@ def booking_action(bid: int, action: str, request: Request, db: Session = Depend
         b.status = "done"
         if b.client:
             plan = sv.user_plan(db, b.client)
-            pct = 7 if sv.has_premium(plan) else sv.BONUS_PCT
+            pct = sv.SERVICE_CASHBACK
             sv.add_bonus(db, b.client, round(b.final_price * pct / 100), f"{b.service.name} · {b.salon.name}")
             sv.notify(db, b.client_id, "Xizmat qanday bo'ldi? Sharh qoldiring va +500 bonus oling")
     elif action == "kelmadi" and b.status in ("pending", "confirmed"):

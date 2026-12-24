@@ -112,9 +112,7 @@ def booking_action(bid: int, action: str, request: Request, back: str = Form("/s
         if status == "rejected" and b.bonus_used:
             sv.add_bonus(db, b.client, b.bonus_used, "Rad etilgan yozilish uchun qaytarildi")
         if status == "done":
-            plan = sv.user_plan(db, b.client)
-            pct = 7 if sv.has_premium(plan) else sv.BONUS_PCT
-            sv.add_bonus(db, b.client, round(b.final_price * pct / 100), f"{b.service.name} · {s.name}")
+            sv.add_bonus(db, b.client, round(b.final_price * sv.SERVICE_CASHBACK / 100), f"{b.service.name} · {s.name}")
         if status == "no_show":
             b.client.no_show_count += 1
     db.commit()
@@ -484,7 +482,7 @@ def promos(request: Request, tur: str = "free_slot", db: Session = Depends(get_d
     rows = db.scalars(select(m.Promotion).where(m.Promotion.salon_id == s.id).order_by(m.Promotion.id.desc())).all()
     for p in rows:
         p.booked = db.scalar(select(func.count(m.Booking.id)).where(m.Booking.promo_id == p.id)) or 0
-    audience = db.scalar(select(func.count(m.User.id)).where(m.User.role == m.CLIENT, m.User.notify_promos == True))  # noqa
+    audience = len(sv.promo_audience(db))
     days = [date.today() + timedelta(days=i) for i in range(7)]
     return render(request, "salon/promos.html", db, user, "aksiya", s=s, rows=rows, tur=tur, audience=audience,
                   days=days, services=[x for x in s.services if x.active])
@@ -522,8 +520,7 @@ def promo_create(request: Request, tur: str = Form("free_slot"), d: str = Form("
     db.flush()
     p.sent_to = sv.announce_promo(db, p)
     db.commit()
-    flash(request, f"Aksiya e'lon qilindi — {p.sent_to} a'zoga" + (
-        f": Premium a'zolarga hozir, qolganlarga {sv.EARLY_MINUTES} daqiqadan keyin boradi" if p.others_at else " xabar ketdi"), "ok")
+    flash(request, f"Aksiya e'lon qilindi — {p.sent_to} Premium a'zoga xabar ketdi", "ok")
     return redirect("/salon/aksiya")
 
 

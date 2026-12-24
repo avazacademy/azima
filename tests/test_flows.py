@@ -108,7 +108,7 @@ s = db()
 b = s.get(m.Booking, bid)
 u = s.scalar(select(m.User).where(m.User.phone == "+998977770001"))
 ok(b.status == "done", "holat: bajarildi")
-ok(u.bonus > 0, "xizmatdan keyin bonus tushdi")
+ok(u.bonus == round(s.get(m.Booking, bid).final_price * 3 / 100), "xizmatdan keyin 3% keshbek tushdi")
 bonus1 = u.bonus
 s.close()
 for a in ("tugadi", "keldi", "tugadi", "rad", "kelmadi"):

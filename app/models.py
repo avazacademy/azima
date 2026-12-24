@@ -287,7 +287,6 @@ class Promotion(Base):
     end: Mapped[time | None] = mapped_column(Time, nullable=True)
     pct: Mapped[int] = mapped_column(Integer, default=20)
     sent_to: Mapped[int] = mapped_column(Integer, default=0)
-    others_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # Premium'siz mijozlarga xabar ketadigan vaqt
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
 

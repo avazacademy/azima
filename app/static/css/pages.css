@@ -434,7 +434,7 @@
 .cl .pr-win{font-size:14px;font-weight:600;color:#ffe2b8}
 .cl .pr-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin-top:3px}
 .cl .pr-btn{position:relative;overflow:hidden;display:inline-flex;align-items:center;gap:8px;min-height:46px;padding:0 22px;border-radius:99px;background:linear-gradient(120deg,#ffe9cb,#eebd86);color:#4f0c24;font-size:15.5px;font-weight:800}
-.cl .pr-btn::after{content:'';position:absolute;top:0;bottom:0;left:-60%;width:40%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.75),transparent);animation:pr-shine 3.6s infinite}
+.cl .pr-btn::after{content:'';position:absolute;top:0;bottom:0;left:-60%;width:40%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.45),transparent);animation:pr-shine 3.6s infinite}
 .cl .pr-in{display:inline-flex;align-items:center;gap:7px;min-height:42px;padding:0 16px;border-radius:99px;background:#E4F3EB;color:#1B6B3A;font-weight:700;font-size:14.5px}
 .cl .pr-left{font-size:15px;color:#fff}.cl .pr-left b{font-size:24px;color:#ffe2b8}
 .cl .pr-dots{position:absolute;z-index:3;left:28px;bottom:10px;display:flex}
@@ -458,3 +458,14 @@
   .cl .pr-dots{left:16px}.cl .pr-nav{display:none}
 }
 @media(prefers-reduced-motion:reduce){.cl .pr-btn::after,.cl .pr-dots .on i::after{animation:none!important}}
+.cl .pr-gifts{position:absolute;z-index:2;right:22px;top:22px;bottom:74px;width:40%;display:grid;grid-template:1fr 1fr/1.25fr 1fr;gap:10px}
+.cl .pr-gifts>span{position:relative;border-radius:18px;overflow:hidden;box-shadow:0 10px 24px rgba(0,0,0,.35);border:2px solid rgba(255,226,184,.75)}
+.cl .pr-gifts>span:first-child{grid-row:1/3}
+.cl .pr-gifts img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.cl .pr-slide:has(.pr-gifts) .pr-txt{width:55%}
+.cl .pr .pr-slide:has(.pr-gifts)::before{background:linear-gradient(120deg,#2b0f3a 30%,#5a1a55)}
+.cl .pr.one .pr-gifts{bottom:22px}
+@media(max-width:700px){
+  .cl .pr-gifts{left:14px;right:14px;top:14px;bottom:auto;width:auto;height:172px}
+  .cl .pr-slide:has(.pr-gifts) .pr-txt{width:100%}
+}

@@ -10,7 +10,8 @@ log = logging.getLogger("azima")
 
 PLAN_PRICES = {"premium": 45000}
 PLAN_DAYS = 150  # 3 oy to'lov + 2 oy bonus = 5 oy
-BONUS_PCT = 5
+BONUS_PCT = 5  # mahsulotlardan (Premium'da 7)
+SERVICE_CASHBACK = 3  # har bir salon xizmatidan mijozga qaytadi, %
 REFERRAL_BONUS = 5000
 REVIEW_BONUS = 500
 SELLER_COMMISSION = 10
@@ -230,7 +231,8 @@ def price_quote(db: Session, user: m.User, service: m.Service, master_id: int, d
     plan = user_plan(db, user)
     salon = service.salon
     pct = member_pct(plan, salon, service)
-    promo = promo_for(db, salon.id, master_id, service.id, day, start)
+    # aksiya narxi faqat Premium olganlarga (sinov davri kirmaydi)
+    promo = promo_for(db, salon.id, master_id, service.id, day, start) if plan == "premium" else None
     if promo and promo.pct > pct:
         pct = promo.pct
     free = service.free_for_premium and has_premium(plan) and not free_premium_used(db, user)
@@ -719,8 +721,7 @@ def create_client(db: Session, u: m.User, ref: str = ""):
         notify(db, inviter.id, f"{u.first_name} sizning kodingiz bilan qo'shildi: +5 000 bonus")
 
 
-# ---------- Premium imtiyozlari: aksiyani oldin bilish va sovg'a o'yini ----------
-EARLY_MINUTES = 30
+# ---------- Premium imtiyozlari: aksiyalar va sovg'a o'yini ----------
 MAX_PROMO_PCT = 80
 
 
@@ -733,38 +734,17 @@ def premium_clients(db: Session) -> list[m.User]:
                                                  m.Subscription.expires_at > now)))).all()
 
 
+def promo_audience(db: Session) -> list[m.User]:
+    """Aksiya xabarini oladiganlar: faqat Premium a'zolar."""
+    return [u for u in premium_clients(db) if u.notify_promos]
+
+
 def announce_promo(db: Session, p: m.Promotion) -> int:
-    """Xabar Premium a'zolarga darhol, qolganlarga EARLY_MINUTES dan keyin. Premium a'zo bo'lmasa hammaga darhol."""
-    everyone = db.scalars(select(m.User).where(m.User.role == m.CLIENT, m.User.notify_promos == True)).all()  # noqa: E712
-    vip = {u.id for u in premium_clients(db)}
-    first = [u for u in everyone if u.id in vip]
-    if first and len(first) < len(everyone):
-        p.others_at = datetime.now() + timedelta(minutes=EARLY_MINUTES)
-    for u in first or everyone:
-        notify(db, u.id, ("👑 Sizga birinchi bo'lib: " if first else "") + promo_text(p))
-    return len(everyone)
-
-
-def promo_text(p: m.Promotion) -> str:
-    return f"{p.salon.name}: {p.title}" + (f", {dayname(p.day)} {hm(p.start)}–{hm(p.end)}" if p.start else "")
-
-
-def announce_late(db: Session, now: datetime | None = None) -> int:
-    """Navbati kelgan aksiyalarni Premium'siz mijozlarga yuboradi. To'xtatilgan yoki vaqti o'tgani yuborilmaydi."""
-    now, n = now or datetime.now(), 0
-    for p in db.scalars(select(m.Promotion).where(m.Promotion.others_at <= now)).all():
-        since, p.others_at = p.others_at - timedelta(minutes=EARLY_MINUTES), None
-        over = p.day and (p.day < now.date() or (p.end and datetime.combine(p.day, p.end) <= now))
-        if not p.active or over or p.salon.status != "active":
-            continue
-        told = set(db.scalars(select(m.Subscription.user_id).where(
-            m.Subscription.plan == "premium", m.Subscription.starts_at <= since, m.Subscription.expires_at > since)))
-        for u in db.scalars(select(m.User).where(m.User.role == m.CLIENT, m.User.notify_promos == True)).all():  # noqa: E712
-            if u.id not in told:
-                notify(db, u.id, promo_text(p))
-                n += 1
-    db.commit()
-    return n
+    people = promo_audience(db)
+    when = f", {dayname(p.day)} {hm(p.start)}–{hm(p.end)}" if p.start else ""
+    for u in people:
+        notify(db, u.id, f"👑 Faqat Premium a'zolarga: {p.salon.name}, {p.title}{when}")
+    return len(people)
 
 
 def open_giveaway(db: Session) -> m.Giveaway | None:
@@ -796,7 +776,7 @@ def premium_ads(db: Session, user: m.User) -> dict | None:
     if member and (not game or user.role != m.CLIENT):
         return None
     last = db.scalar(select(m.Giveaway).where(m.Giveaway.status == "done").order_by(m.Giveaway.drawn_at.desc()))
-    return dict(game=game, member=member, early=EARLY_MINUTES, today=date.today(), winner=last.winner.first_name if last else "")
+    return dict(game=game, member=member, cashback=SERVICE_CASHBACK, today=date.today(), winner=last.winner.first_name if last else "")
 
 
 # ---------- urinishlar cheklovi ----------

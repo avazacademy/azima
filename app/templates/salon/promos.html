@@ -28,7 +28,7 @@
     {% endif %}
     <p class="o-lbl">Chegirma</p>
     <div class="o-pct">{% for p in [10,20,30,50,70,80] %}<label><input type="radio" name="pct" value="{{ p }}" {{ 'checked' if p == 30 }}><span>{{ p }}%</span></label>{% endfor %}</div>
-    {% if tur != 'comeback' %}<div class="o-note ok">{{ icon('send', 20) }}<span>Taxminan <b>~{{ money(audience) }} a'zoga</b> Telegram orqali xabar yuboriladi</span></div>{% endif %}
+    {% if tur != 'comeback' %}<div class="o-note ok">{{ icon('send', 20) }}<span>Aksiya narxi va xabari faqat Premium a'zolarga: hozir <b>{{ money(audience) }} kishi</b></span></div>{% endif %}
     <div class="o-send"><button class="wine-btn">{{ icon('send', 22) }} E'lon qilish</button><img src="/static/img/salon/gift.jpg" alt=""></div>
   </form>
   <div class="o-stack">

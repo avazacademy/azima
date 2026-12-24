@@ -159,7 +159,6 @@ def _reminder_loop():
             with SessionLocal() as db:
                 send_reminders(db, datetime.now())
                 services.charge_monthly(db)
-                services.announce_late(db)
         except Exception:
             log.exception("Eslatmalarda xato")
         time.sleep(120)

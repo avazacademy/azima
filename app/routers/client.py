@@ -73,7 +73,7 @@ def home(request: Request, db: Session = Depends(get_db), user=Depends(C)):
     salons = db.scalars(select(m.Salon).where(m.Salon.status == "active")).all()
     cards = sorted(salon_cards(db, salons), key=lambda c: (-(c["s"].top_until is not None and c["s"].top_until > datetime.now()), -c["rating"]))
     promos = {}
-    for p in todays_promos(db):
+    for p in todays_promos(db) if plan == "premium" else []:  # aksiyalar faqat Premium'ga ko'rinadi
         promos[p.salon_id] = max(p.pct, promos.get(p.salon_id, 0))
     return render(request, "client/home.html", db, user, "bosh", saved=saved, nxt=nxt, cards=cards[:3],
                   openings=today_openings(db, cards), promos=promos, ads=sv.premium_ads(db, user), today=date.today().isoformat(),
@@ -218,7 +218,7 @@ def booking_done(bid: int, request: Request, db: Session = Depends(get_db), user
     b = db.get(m.Booking, bid)
     if not b or b.client_id != user.id:
         return redirect("/app/yozilishlarim")
-    pct = 7 if sv.has_premium(sv.user_plan(db, user)) else sv.BONUS_PCT
+    pct = sv.SERVICE_CASHBACK
     return render(request, "client/booking_done.html", db, user, "yozilish", b=b,
                   future_bonus=round(b.final_price * pct / 100))
 
