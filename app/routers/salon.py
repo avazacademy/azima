@@ -71,15 +71,23 @@ def panel(request: Request, db: Session = Depends(get_db), user=Depends(O)):
 def booking_action(bid: int, action: str, request: Request, back: str = Form("/salon"),
                    db: Session = Depends(get_db), user=Depends(O)):
     s = ctx(db, user)
+    if back != "/salon" and not back.startswith(("/salon/", "/salon?")):
+        back = "/salon"
     b = db.get(m.Booking, bid)
     if not b or b.salon_id != s.id:
         return redirect(back)
-    msg = {"qabul": ("confirmed", "Yozilishingiz tasdiqlandi"), "rad": ("rejected", "Afsuski, salon yozilishni rad etdi"),
-           "keldi": ("arrived", None), "tugadi": ("done", None), "kelmadi": ("no_show", None)}
+    waiting = ("pending", "confirmed")
+    msg = {"qabul": (("pending",), "confirmed", "Yozilishingiz tasdiqlandi"),
+           "rad": (waiting, "rejected", "Afsuski, salon yozilishni rad etdi"),
+           "keldi": (waiting, "arrived", None), "tugadi": (("confirmed", "arrived"), "done", None),
+           "kelmadi": (waiting, "no_show", None)}
     if action not in msg:
         return redirect(back)
-    status, text = msg[action]
-    b.status = status
+    allowed, status, text = msg[action]
+    if not sv.move_booking(db, b, allowed, status):
+        db.rollback()
+        flash(request, "Bu yozilish holati allaqachon o'zgargan", "err")
+        return redirect(back)
     if b.client_id:
         if text:
             sv.notify(db, b.client_id, f"{text}: {s.name}, {sv.dayname(b.day)} {sv.hm(b.start)}")
@@ -166,10 +174,17 @@ def manual_booking(request: Request, name: str = Form(...), phone: str = Form(""
     if free.get(t, True):
         flash(request, "Bu vaqt band yoki ish vaqtidan tashqarida", "err")
         return redirect(f"/salon/jadval?d={d}")
-    db.add(m.Booking(client_name=name.strip(), client_phone=sv.normalize_phone(phone), salon_id=s.id,
-                     master_id=ms.id, service_id=x.id, day=day, start=start, end=sv.add_minutes(start, x.duration),
-                     price=x.price, final_price=x.price, source="manual", status="confirmed"))
-    db.commit()
+    end = sv.add_minutes(start, x.duration)
+    with sv.booking_lock:
+        taken = sv.is_busy(db, s.id, day, start, end)
+        if not taken:
+            db.add(m.Booking(client_name=name.strip(), client_phone=sv.normalize_phone(phone), salon_id=s.id,
+                             master_id=ms.id, service_id=x.id, day=day, start=start, end=end,
+                             price=x.price, final_price=x.price, source="manual", status="confirmed"))
+            db.commit()
+    if taken:
+        flash(request, "Bu vaqt band yoki ish vaqtidan tashqarida", "err")
+        return redirect(f"/salon/jadval?d={d}")
     flash(request, "Qo'lda yozildi", "ok")
     return redirect(f"/salon/jadval?d={d}")
 

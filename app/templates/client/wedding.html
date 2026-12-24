@@ -30,7 +30,7 @@
     <section class="panel order">
       <h2>{{ icon('calendar', 22) }} Sana va vaqtni tanlang</h2>
       <label class="fld">{{ icon('calendar', 20) }}<input type="date" name="day" min="{{ min_day }}" required aria-label="To'y sanasi"></label>
-      <label class="fld">{{ icon('clock', 20) }}<select name="time" aria-label="Boshlanish vaqti">{% for h in ['07:00','08:00','09:00','10:00','11:00','13:00'] %}<option {{ 'selected' if h == '08:00' }}>{{ h }}</option>{% endfor %}</select></label>
+      <label class="fld">{{ icon('clock', 20) }}<select name="time" aria-label="Boshlanish vaqti">{% for h in times %}<option {{ 'selected' if h == '08:00' }}>{{ h }}</option>{% endfor %}</select></label>
       <label class="fld">{{ icon('users', 20) }}<span class="grow">Kishilar soni</span><input type="number" name="group" min="1" max="15" value="1" style="width:70px"></label>
       <div class="note">{{ icon('gift', 26) }}<span><b>A'zo chegirmasi{% if pct %} −{{ pct }}%{% endif %}</b><small>{% if pct %}Avtomatik hisoblanadi.{% else %}Obunachilarga chegirma beriladi.{% endif %} 4 va undan ko'p kishi — har biriga yana −10%.</small></span></div>
       <div class="sum"><span>Tanlangan xizmatlar (<span id="n">0</span> ta)</span><b id="full">0</b></div>

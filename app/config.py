@@ -1,4 +1,4 @@
-import os
+import logging, os, secrets
 
 # .env faylini o'qish (agar bo'lsa) — qo'shimcha kutubxonasiz
 _env = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env")
@@ -11,8 +11,17 @@ if os.path.exists(_env):
                 os.environ.setdefault(_k.strip(), _v.strip())
 
 
+def _secret(name: str, nbytes: int) -> str:
+    """Maxfiy qiymat kodda saqlanmaydi: .env da bo'lmasa, har ishga tushishda tasodifiy yaratiladi."""
+    v = os.getenv(name, "").strip()
+    if v and v not in ("dev-secret-kaliti-o'zgartiring", "bu-yerga-uzun-tasodifiy-satr-yozing"):
+        return v
+    logging.getLogger("azima").warning("%s .env da berilmagan — vaqtinchalik tasodifiy qiymat ishlatiladi", name)
+    return secrets.token_urlsafe(nbytes)
+
+
 class Settings:
-    SECRET_KEY = os.getenv("SECRET_KEY", "dev-secret-kaliti-o'zgartiring")
+    SECRET_KEY = _secret("SECRET_KEY", 32)
     # SMS: "test" — kod ekranda va konsolda ko'rinadi. Haqiqiy provayder ulansa "live".
     SMS_MODE = os.getenv("SMS_MODE", "test")
     TEST_SMS_CODE = os.getenv("TEST_SMS_CODE", "1111")
@@ -26,7 +35,8 @@ class Settings:
     TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
     TELEGRAM_BOT_NAME = os.getenv("TELEGRAM_BOT_NAME", "azimasalon_bot")
     ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "admin")
-    ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "messi10")
+    ADMIN_PASSWORD = _secret("ADMIN_PASSWORD", 12)
+    ADMIN_PASSWORD_SET = bool(os.getenv("ADMIN_PASSWORD", "").strip())
     PUBLIC_URL = os.getenv("PUBLIC_URL", "https://azima.uz/")
     TRIAL_DAYS = 7
     SITE_NAME = "Azima"

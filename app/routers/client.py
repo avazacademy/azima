@@ -200,14 +200,20 @@ def booking_create(service_id: int, request: Request, d: str = Form(...),
                   bonus_used=qt["bonus"], final_price=qt["final"], is_free_premium=qt["free"], note=note.strip(),
                   promo_id=qt["promo"].id if qt["promo"] else None,
                   status="confirmed" if salon.auto_confirm else "pending")
-    db.add(b)
-    if qt["bonus"]:
-        sv.add_bonus(db, user, -qt["bonus"], f"{x.name} uchun ishlatildi")
-    db.flush()
-    sv.notify(db, salon.owner_id, f"Yangi yozilish: {user.full_name}, {x.name}, {sv.dayname(day)} {t}")
-    if ms.user_id:
-        sv.notify(db, ms.user_id, f"Sizga yozilish: {user.full_name}, {sv.dayname(day)} {t}")
-    db.commit()
+    with sv.booking_lock:
+        taken = sv.is_busy(db, salon.id, day, start, b.end)
+        if not taken:
+            db.add(b)
+            if qt["bonus"]:
+                sv.add_bonus(db, user, -qt["bonus"], f"{x.name} uchun ishlatildi")
+            db.flush()
+            sv.notify(db, salon.owner_id, f"Yangi yozilish: {user.full_name}, {x.name}, {sv.dayname(day)} {t}")
+            if ms.user_id:
+                sv.notify(db, ms.user_id, f"Sizga yozilish: {user.full_name}, {sv.dayname(day)} {t}")
+            db.commit()
+    if taken:
+        flash(request, "Bu vaqt band bo'lib qoldi, boshqasini tanlang", "err")
+        return redirect(f"/app/yozilish/{service_id}?d={d}")
     return redirect(f"/app/tasdiq/{b.id}")
 
 
@@ -254,9 +260,8 @@ def my_bookings(request: Request, tab: str = "kelgusi", oy: str = "", db: Sessio
 @router.post("/yozilish/{bid}/bekor")
 def booking_cancel(bid: int, request: Request, db: Session = Depends(get_db), user=Depends(C)):
     b = db.get(m.Booking, bid)
-    if b and b.client_id == user.id and b.status in ("pending", "confirmed"):
+    if b and b.client_id == user.id and sv.move_booking(db, b, ("pending", "confirmed"), "cancelled"):
         start = datetime.combine(b.day, b.start)
-        b.status = "cancelled"
         if b.bonus_used:
             sv.add_bonus(db, user, b.bonus_used, "Bekor qilingan yozilish uchun qaytarildi")
         sv.notify(db, b.salon.owner_id, f"Yozilish bekor qilindi: {user.full_name}, {sv.dayname(b.day)} {sv.hm(b.start)}")
@@ -550,6 +555,7 @@ async def cosmetologist_send(request: Request, text: str = Form(""), image: Uplo
 
 # ---------------- To'y paketi ----------------
 WEDDING_CATS = ["Kelin bezash", "Soch", "Makiyaj", "Manikyur", "Qosh-kiprik"]
+WEDDING_TIMES = ["07:00", "08:00", "09:00", "10:00", "11:00", "13:00"]  # kelinga salon ochilishidan oldin ham mumkin
 
 
 @router.get("/toy")
@@ -561,7 +567,7 @@ def wedding(request: Request, salon: int = 0, tur: str = "kelin", db: Session = 
     plan = sv.user_plan(db, user)
     return render(request, "client/wedding.html", db, user, "toy", salons=salons, s=s, services=services, tur=tur,
                   premium=sv.has_premium(plan), pct=(sv.member_pct(plan, s, services[0]) if s and services else 0),
-                  pcts={x.id: sv.member_pct(plan, s, x) for x in services},
+                  pcts={x.id: sv.member_pct(plan, s, x) for x in services}, times=WEDDING_TIMES,
                   min_day=(date.today() + timedelta(days=1)).isoformat())
 
 
@@ -583,11 +589,15 @@ async def wedding_book(request: Request, db: Session = Depends(get_db), user=Dep
         flash(request, "Kamida bitta xizmat va kelajakdagi sanani tanlang", "err")
         return redirect(f"/app/toy?salon={s.id}")
     plan = sv.user_plan(db, user)
-    t = sv.parse_hm(form.get("time") or "08:00")
+    hm = form.get("time") or "08:00"
+    if hm not in WEDDING_TIMES:
+        flash(request, "Boshlanish vaqtini ro'yxatdan tanlang", "err")
+        return redirect(f"/app/toy?salon={s.id}")
+    t = first = sv.parse_hm(hm)
     total_price, total_disc, created = 0, 0, []
     for sid in ids:
         x = db.get(m.Service, sid)
-        if not x or x.salon_id != s.id:
+        if not x or x.salon_id != s.id or not x.active:
             continue
         ms = sv.salon_master(db, s)
         pct = sv.member_pct(plan, s, x)
@@ -598,7 +608,6 @@ async def wedding_book(request: Request, db: Session = Depends(get_db), user=Dep
         b = m.Booking(client_id=user.id, salon_id=s.id, master_id=ms.id, service_id=x.id, day=day, start=t,
                       end=sv.add_minutes(t, x.duration), price=price, discount=disc, final_price=price - disc,
                       kind="wedding", group_size=group, note=f"To'y paketi · {form.get('tur', 'kelin')}", status="pending")
-        db.add(b)
         created.append(b)
         total_price += price
         total_disc += disc
@@ -607,9 +616,16 @@ async def wedding_book(request: Request, db: Session = Depends(get_db), user=Dep
         return redirect("/app/toy")
     deposit = round((total_price - total_disc) * 0.2)
     created[0].deposit = deposit
-    db.flush()
-    sv.notify(db, s.owner_id, f"To'y paketi band qilindi: {user.full_name}, {sv.dayname(day)}, {group} kishi")
-    db.commit()
+    with sv.booking_lock:
+        taken = t <= first or sv.is_busy(db, s.id, day, first, t)  # t — oxirgi xizmat tugashi
+        if not taken:
+            db.add_all(created)
+            db.flush()
+            sv.notify(db, s.owner_id, f"To'y paketi band qilindi: {user.full_name}, {sv.dayname(day)}, {group} kishi")
+            db.commit()
+    if taken:
+        flash(request, "Bu vaqtda salon band. Boshqa kun yoki vaqtni tanlang", "err")
+        return redirect(f"/app/toy?salon={s.id}")
     p = pay.create_payment(db, user, "deposit", deposit, f"To'y paketi oldindan to'lov · {s.name}", "click",
                            ref_id=created[0].id)
     request.session["pay_back"] = "/app/toy"

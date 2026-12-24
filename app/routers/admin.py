@@ -66,11 +66,17 @@ def panel(request: Request, db: Session = Depends(get_db)):
 
 @router.post("/kirish")
 def admin_login(request: Request, username: str = Form(""), password: str = Form(""), db: Session = Depends(get_db)):
+    ip, key = request.client.host if request.client else "", "admin:" + username.strip().lower()[:40]
+    if sv.too_many_fails(ip, key):
+        flash(request, sv.TOO_MANY, "err")
+        return redirect("/admin")
     u = db.scalar(select(m.User).where(m.User.username == username.strip().lower(), m.User.role == m.ADMIN))
     if not u or not sv.verify_password(password, u.password_hash or ""):
+        sv.add_fail(ip, key)
         request.session["admin_last"] = username.strip()[:40]
         flash(request, "Login yoki parol noto'g'ri", "err")
         return redirect("/admin")
+    sv.clear_fails(ip, key)
     request.session.clear()
     request.session["uid"] = u.id
     return redirect("/admin")
@@ -229,6 +235,9 @@ def payments(request: Request, holat: str = "", db: Session = Depends(get_db), u
 
 @router.post("/tolovlar/qayta")
 def retry_failed(request: Request, db: Session = Depends(get_db), user=Depends(A)):
+    if settings.PAYMENT_MODE != "test":  # pul yechilmasdan "to'langan" bo'lib qolmasin
+        flash(request, "Qayta urinish faqat sinov rejimida ishlaydi", "err")
+        return redirect("/admin/tolovlar")
     rows = db.scalars(select(m.Payment).where(m.Payment.status == "failed")).all()
     ok = 0
     for p in rows:

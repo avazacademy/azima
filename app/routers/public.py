@@ -42,14 +42,20 @@ def find_login_user(db, login: str):
 
 @router.post("/kirish")
 def login_submit(request: Request, login: str = Form(""), password: str = Form(""), db: Session = Depends(get_db)):
+    ip, key = request.client.host if request.client else "", login.strip().lstrip("@").lower()[:40]
+    if sv.too_many_fails(ip, key):
+        flash(request, sv.TOO_MANY, "err")
+        return redirect("/kirish")
     user = find_login_user(db, login)
     if not user or not user.password_hash or not sv.verify_password(password, user.password_hash):
+        sv.add_fail(ip, key)
         request.session["last_login"] = login.strip()[:40]
         flash(request, "Login yoki parol noto'g'ri", "err")
         return redirect("/kirish")
     if user.is_blocked:
         flash(request, "Hisobingiz bloklangan. Admin bilan bog'laning.", "err")
         return redirect("/kirish")
+    sv.clear_fails(ip, key)
     request.session.clear()
     request.session["uid"] = user.id
     return redirect(ROLE_HOME[user.role])
@@ -157,7 +163,12 @@ def register_finish(request: Request, code: str = Form(""), db: Session = Depend
     ph = reg.get("phone", "")
     if not ph or not reg.get("password_hash"):
         return redirect("/kirish")
+    ip, key = request.client.host if request.client else "", "sms:" + ph
+    if sv.too_many_fails(ip, key):
+        flash(request, sv.TOO_MANY, "err")
+        return redirect("/royxat?qadam=3")
     if not sv.check_sms_code(db, ph, code):
+        sv.add_fail(ip, key)
         flash(request, "Kod noto'g'ri yoki eskirgan", "err")
         return redirect("/royxat?qadam=3")
     if db.scalar(select(m.User.id).where(m.User.phone == ph)):
@@ -198,7 +209,7 @@ def logout(request: Request):
 def pay_page(pid: int, request: Request, db: Session = Depends(get_db)):
     user = current_user(request, db)
     p = db.get(m.Payment, pid)
-    if not user or not p or p.user_id != user.id:
+    if settings.PAYMENT_MODE != "test" or not user or not p or p.user_id != user.id:
         return redirect("/")
     return render(request, "public/pay.html", db, user, p=p, back=request.session.get("pay_back", "/"))
 
@@ -207,7 +218,8 @@ def pay_page(pid: int, request: Request, db: Session = Depends(get_db)):
 def pay_do(pid: int, request: Request, result: str = Form("ok"), db: Session = Depends(get_db)):
     user = current_user(request, db)
     p = db.get(m.Payment, pid)
-    if not user or not p or p.user_id != user.id:
+    # Haqiqiy rejimda to'lovni faqat Click/Payme tasdiqlaydi, mijozning o'zi emas
+    if settings.PAYMENT_MODE != "test" or not user or not p or p.user_id != user.id:
         return redirect("/")
     back = request.session.pop("pay_back", None) or ROLE_HOME[user.role]
     if result == "ok":

@@ -4,6 +4,8 @@ import io, os, re, sys, tempfile
 from datetime import date, timedelta
 
 _tmp = tempfile.mkdtemp()
+os.environ.update(SECRET_KEY="test", ADMIN_PASSWORD="test-admin", SMS_MODE="test", TEST_SMS_CODE="1111",
+                  PAYMENT_MODE="test", TELEGRAM_BOT_TOKEN="")
 os.environ["DATABASE_URL"] = "sqlite:///" + os.path.join(_tmp, "test.db")
 
 import logging  # noqa: E402
@@ -11,8 +13,9 @@ logging.disable(logging.WARNING)
 from fastapi.testclient import TestClient  # noqa: E402
 from app.main import app  # noqa: E402
 from app.db import SessionLocal  # noqa: E402
-from app import models as m, services as sv  # noqa: E402
-from sqlalchemy import select  # noqa: E402
+from app import models as m, services as sv, seed  # noqa: E402
+from app.config import settings  # noqa: E402
+from sqlalchemy import func, select  # noqa: E402
 
 PNG = (b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89"
        b"\x00\x00\x00\rIDATx\x9cc\xf8\x0f\x00\x00\x01\x01\x00\x05\x18\xd8N\x00\x00\x00\x00IEND\xaeB`\x82")
@@ -29,13 +32,21 @@ def ok(cond, name):
         print("  ✗", name)
 
 
-def client(phone, role=None):
+def client(login, password="demo1234"):
+    """Login-parol bilan kiradi. Telefon berilsa, sinov uchun parol o'rnatiladi."""
+    if login.startswith("+"):
+        with SessionLocal() as s:
+            s.scalar(select(m.User).where(m.User.phone == login)).password_hash = sv.hash_password(password)
+            s.commit()
     c = TestClient(app)
-    if role:
-        c.get(f"/kirish?rol={role}")
-    c.post("/kirish", data={"phone": phone})
-    r = c.post("/kirish/kod", data={"code": "1111"}, follow_redirects=False)
+    r = c.post("/kirish", data={"login": login, "password": password}, follow_redirects=False)
     return c, r.headers.get("location")
+
+
+seed.run()
+with SessionLocal() as _s:
+    sv.single_master_migrate(_s)
+    sv.ensure_admin(_s)
 
 
 def db():
@@ -50,11 +61,17 @@ def pay_last(c, html_or_url):
 
 
 print("1. Ro'yxatdan o'tish (taklif kodi bilan)")
-c, loc = client("+998977770001", "mijoz")
-ok(loc == "/royxat", "yangi raqam ro'yxatga yo'naltiriladi")
-r = c.post("/royxat", data={"first_name": "Test", "last_name": "Qiz", "agree": "1", "referral": "MADINA25",
-                            "interests": ["Soch"]}, follow_redirects=False)
-ok(r.headers["location"] == "/app", "ro'yxatdan so'ng /app")
+c = TestClient(app)
+r = c.post("/royxat/1", data={"first_name": "Test", "last_name": "Qiz", "phone": "+998977770001", "agree": "1",
+                              "region": "Surxondaryo viloyati", "district": "Denov", "referral": "MADINA25"},
+           follow_redirects=False)
+ok(r.headers["location"] == "/royxat?qadam=2", "1-qadam qabul qilindi")
+r = c.post("/royxat/2", data={"username": "testqiz", "password": "demo1234", "password2": "demo1234"}, follow_redirects=False)
+ok(r.headers["location"] == "/royxat?qadam=3", "2-qadam: login va parol")
+r = c.post("/royxat/3", data={"code": "0000"}, follow_redirects=False)
+ok(r.headers["location"] == "/royxat?qadam=3", "noto'g'ri SMS kod qabul qilinmaydi")
+r = c.post("/royxat/3", data={"code": "1111"}, follow_redirects=False)
+ok(r.headers["location"] == "/royxat/tayyor", "ro'yxatdan o'tish tugadi")
 s = db()
 u = s.scalar(select(m.User).where(m.User.phone == "+998977770001"))
 ok(sv.user_plan(s, u) == "trial", "7 kunlik sinov ochildi")
@@ -67,7 +84,7 @@ svc = s.scalar(select(m.Service).where(m.Service.name == "Pedikyur"))
 day = date.today() + timedelta(days=3)
 while day.weekday() == 6:
     day += timedelta(days=1)
-master = s.get(m.Master, svc.master_id_list[0])
+master = sv.salon_master(s, svc.salon)
 slot = next(sv.hm(t) for t, busy in sv.free_slots(s, master, day, svc.duration) if not busy)
 s.close()
 r = c.get(f"/app/yozilish/{svc.id}?master={master.id}&d={day.isoformat()}&t={slot}")
@@ -84,16 +101,24 @@ r = c.post(f"/app/yozilish/{svc.id}", data={"master_id": master.id, "d": day.iso
 ok("yozilish/" in r.headers["location"], "band vaqtga ikkinchi marta yozib bo'lmaydi")
 owner, _ = client("+998911112233")
 owner.post(f"/salon/yozilish/{bid}/qabul")
-usta, uloc = client("+998912223344")
-ok(uloc == "/usta", "usta paneliga kirdi")
-usta.post(f"/usta/yozilish/{bid}/keldi")
-usta.post(f"/usta/yozilish/{bid}/tugadi")
+owner.post(f"/salon/yozilish/{bid}/keldi")
+owner.post(f"/salon/yozilish/{bid}/tugadi")
 s = db()
 b = s.get(m.Booking, bid)
 u = s.scalar(select(m.User).where(m.User.phone == "+998977770001"))
 ok(b.status == "done", "holat: bajarildi")
 ok(u.bonus > 0, "xizmatdan keyin bonus tushdi")
+bonus1 = u.bonus
 s.close()
+for a in ("tugadi", "keldi", "tugadi", "rad", "kelmadi"):
+    owner.post(f"/salon/yozilish/{bid}/{a}")
+s = db()
+u = s.scalar(select(m.User).where(m.User.phone == "+998977770001"))
+ok(s.get(m.Booking, bid).status == "done" and u.bonus == bonus1 and u.no_show_count == 0,
+   "takroriy amal bonusni ko'paytirmaydi")
+s.close()
+r = owner.post(f"/salon/yozilish/{bid}/qabul", data={"back": "https://example.com"}, follow_redirects=False)
+ok(r.headers["location"] == "/salon", "tashqi saytga yo'naltirmaydi")
 c.post(f"/app/yozilish/{bid}/sharh", data={"rating": 5, "text": "Zo'r!"})
 s = db()
 ok(s.scalar(select(m.Review).where(m.Review.booking_id == bid)) is not None, "sharh saqlandi")
@@ -153,8 +178,9 @@ c.post("/app/kosmetolog", data={"text": "Qaysi krem mos?"}, files={"image": ("y.
 s = db()
 ok(s.scalar(select(m.ChatMessage).where(m.ChatMessage.client_id == u.id)) is not None, "savol yuborildi (rasm bilan)")
 s.close()
-admin, aloc = client("+998900000000")
-ok(aloc == "/admin", "admin kirdi")
+admin = TestClient(app)
+admin.post("/admin/kirish", data={"username": "admin", "password": "test-admin"})
+ok(admin.get("/admin/foydalanuvchilar", follow_redirects=False).status_code == 200, "admin kirdi")
 admin.post(f"/admin/kosmetolog/{u.id}", data={"text": "Namlantiruvchi krem ishlating", "product_id": prod.id})
 r = c.get("/app/kosmetolog")
 ok("Namlantiruvchi krem ishlating" in r.text, "kosmetolog javobi ko'rindi")
@@ -162,10 +188,24 @@ s = db()
 gs = s.scalar(select(m.Salon).where(m.Salon.name == "Gulnora salon"))
 ws = [x.id for x in gs.services if x.category in ("Kelin bezash", "Makiyaj")][:2]
 s.close()
-r = c.post("/app/toy", data={"salon_id": gs.id, "services": ws, "group": 4, "day": (date.today() + timedelta(days=40)).isoformat(),
-                              "time": "08:00", "tur": "kelin"}, follow_redirects=False)
+toy = {"salon_id": gs.id, "services": ws, "group": 4, "day": (date.today() + timedelta(days=40)).isoformat(),
+       "time": "08:00", "tur": "kelin"}
+
+
+def n_wedding():
+    with SessionLocal() as s_:
+        return s_.scalar(select(func.count(m.Booking.id)).where(m.Booking.kind == "wedding",
+                                                                m.Booking.day == date.fromisoformat(toy["day"])))
+
+
+r = c.post("/app/toy", data=toy, follow_redirects=False)
 ok(r.headers["location"].startswith("/tolov/"), "to'y paketi: oldindan to'lov")
 pay_last(c, r.headers["location"])
+n0 = n_wedding()
+r = c.post("/app/toy", data=toy, follow_redirects=False)
+ok(r.headers["location"].startswith("/app/toy") and n_wedding() == n0, "to'y paketi band vaqtga yozilmaydi")
+r = c.post("/app/toy", data={**toy, "time": "03:00"}, follow_redirects=False)
+ok(r.headers["location"].startswith("/app/toy") and n_wedding() == n0, "ro'yxatda yo'q vaqt (03:00) rad etiladi")
 
 print("8. Salon egasi amallari")
 r = owner.post("/salon/xizmatlar", data={"name": "Test xizmat", "category": "Soch", "duration": 60, "price": 70000, "discount": 20},
@@ -173,9 +213,6 @@ r = owner.post("/salon/xizmatlar", data={"name": "Test xizmat", "category": "Soc
 s = db()
 ok(s.scalar(select(m.Service).where(m.Service.name == "Test xizmat")) is not None, "xizmat qo'shildi")
 s.close()
-owner.post("/salon/ustalar", data={"name": "Yangi Usta", "phone": "+998977770099", "specialty": "Soch", "days": ["0", "1", "2"]})
-nu, nloc = client("+998977770099")
-ok(nloc == "/usta", "yangi qo'shilgan usta kira oladi")
 owner.post("/salon/aksiya", data={"tur": "free_slot", "d": date.today().isoformat(), "start": "18:00", "end": "19:00", "pct": 30})
 s = db()
 ok(s.scalar(select(m.Promotion).where(m.Promotion.start == sv.parse_hm("18:00"))) is not None, "aksiya e'lon qilindi")
@@ -210,16 +247,15 @@ s = db()
 ok(s.get(m.Product, p.id).status == "active", "mahsulot tasdiqlandi")
 s.close()
 
-print("10. Yangi salon ro'yxatdan o'tadi → admin tasdiqlaydi")
-ns, nsloc = client("+998977770055", "salon")
-ns.post("/royxat", data={"first_name": "Yangi", "salon_name": "Test salon", "salon_address": "Markaz 1", "mahalla": "Markaz"})
+print("10. Admin mijozga Salonchi rolini beradi")
+s = db()
+nid = s.scalar(select(m.User.id).where(m.User.role == m.CLIENT, m.User.phone != "+998977770001")
+                             .order_by(m.User.id.desc()))
+s.close()
+admin.post(f"/admin/foydalanuvchilar/{nid}/rol", data={"role": "salon", "name": "Test salon"})
 s = db()
 sal = s.scalar(select(m.Salon).where(m.Salon.name == "Test salon"))
-ok(sal.status == "pending", "salon tekshiruvda")
-s.close()
-admin.post(f"/admin/salonlar/{sal.id}/tasdiq")
-s = db()
-ok(s.get(m.Salon, sal.id).status == "active", "salon tasdiqlandi")
+ok(sal is not None and sal.status == "active" and s.get(m.User, nid).role == m.SALON_OWNER, "salon ochildi")
 s.close()
 
 print("11. Admin: shikoyat, xabar, to'lovlar")
@@ -238,13 +274,39 @@ for u_ in ["/admin", "/admin/foydalanuvchilar", "/admin/tolovlar", "/admin/shiko
     ok(admin.get(u_).status_code == 200, f"{u_} ochiladi")
 
 print("12. Ruxsatlar")
-r = c.get("/admin", follow_redirects=False)
+r = c.get("/admin/foydalanuvchilar", follow_redirects=False)
 ok(r.headers["location"] == "/app", "mijoz admin paneliga kira olmaydi")
 anon = TestClient(app)
 r = anon.get("/app", follow_redirects=False)
 ok(r.headers["location"] == "/kirish", "kirmagan foydalanuvchi /kirish ga")
-r = anon.post("/kirish/kod", data={"code": "0000"}, follow_redirects=False)
-ok(r.headers["location"] == "/kirish", "noto'g'ri kod qabul qilinmaydi")
+
+print("13. Xavfsizlik")
+settings.PAYMENT_MODE = "live"
+c.post("/app/obuna", data={"method": "click"}, follow_redirects=False)
+s = db()
+pid = s.scalar(select(func.max(m.Payment.id)))
+s.close()
+c.post(f"/tolov/{pid}", data={"result": "ok"}, follow_redirects=False)
+s = db()
+ok(s.get(m.Payment, pid).status == "pending", "live rejimda mijoz to'lovni o'zi tasdiqlay olmaydi")
+s.close()
+settings.PAYMENT_MODE = "test"
+bad = TestClient(app)
+for i in range(sv.FAIL_LIMIT):
+    bad.post("/kirish", data={"login": "testqiz", "password": f"xato{i}"})
+r = bad.post("/kirish", data={"login": "testqiz", "password": "demo1234"}, follow_redirects=False)
+ok(r.headers["location"] == "/kirish", "5 xatodan keyin kirish vaqtincha yopiladi")
+_, loc = client("+998911112233")
+ok(loc == "/salon", "boshqa foydalanuvchi kira oladi")
+for i in range(sv.FAIL_LIMIT):
+    bad.post("/admin/kirish", data={"username": "admin", "password": f"xato{i}"})
+bad.post("/admin/kirish", data={"username": "admin", "password": "test-admin"})
+ok(bad.get("/admin/foydalanuvchilar", follow_redirects=False).status_code == 303, "admin kirishi ham cheklanadi")
+settings.SMS_MODE = "live"
+s = db()
+ok(len({sv.send_sms_code(s, "+998000000000") for _ in range(6)}) > 1, "live rejimda SMS kod tasodifiy")
+s.close()
+settings.SMS_MODE = "test"
 
 print(f"\nNatija: {passed} o'tdi, {failed} xato")
 sys.exit(1 if failed else 0)

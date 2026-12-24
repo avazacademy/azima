@@ -1,5 +1,5 @@
 """Biznes qoidalari: obuna, narx/chegirma, bo'sh vaqtlar, bonus, xabarnoma, to'lov (sinov rejimi)."""
-import logging, os, random, re, string, uuid
+import logging, os, random, re, secrets, string, threading, time as _clock, uuid
 from datetime import datetime, date, time, timedelta
 from sqlalchemy import select, func
 from sqlalchemy.orm import Session
@@ -319,6 +319,25 @@ def free_slots(db: Session, master: m.Master, d: date, duration: int, step=30):
     return out
 
 
+booking_lock = threading.Lock()  # tekshirish va saqlash orasida boshqa yozuv kirib qolmasin (bitta worker)
+
+
+def is_busy(db: Session, salon_id: int, d: date, start: time, end: time) -> bool:
+    """Shu oraliqda salonda boshqa faol yozuv bormi."""
+    return db.scalar(select(m.Booking.id).where(
+        m.Booking.salon_id == salon_id, m.Booking.day == d, m.Booking.start < end, m.Booking.end > start,
+        m.Booking.status.in_(["pending", "confirmed", "arrived", "done"])).limit(1)) is not None
+
+
+def move_booking(db: Session, b: m.Booking, allowed: tuple, new: str) -> bool:
+    """Holatni faqat ruxsat etilgan holatdan o'zgartiradi. Takroriy so'rovda False — bonus ikki marta yozilmaydi."""
+    from sqlalchemy import update
+    done = db.execute(update(m.Booking).where(m.Booking.id == b.id, m.Booking.status.in_(allowed))
+                      .values(status=new).execution_options(synchronize_session=False)).rowcount == 1
+    db.refresh(b)
+    return done
+
+
 # ---------- bonus ----------
 def add_bonus(db: Session, user: m.User, amount: int, reason: str):
     if not amount:
@@ -388,9 +407,47 @@ def create_client(db: Session, u: m.User, ref: str = ""):
         notify(db, inviter.id, f"{u.first_name} sizning kodingiz bilan qo'shildi: +5 000 bonus")
 
 
+# ---------- urinishlar cheklovi ----------
+FAIL_WINDOW = 15 * 60
+FAIL_LIMIT, FAIL_LIMIT_IP = 5, 50  # bitta mobil IP ortida ko'p mijoz bo'lishi mumkin
+TOO_MANY = "Juda ko'p noto'g'ri urinish. 15 daqiqadan keyin qayta urinib ko'ring."
+_fails: dict = {}
+_fails_lock = threading.Lock()
+
+
+def _recent(key, now):
+    rows = [t for t in _fails.get(key, []) if now - t < FAIL_WINDOW]
+    if rows:
+        _fails[key] = rows
+    else:
+        _fails.pop(key, None)
+    return rows
+
+
+def too_many_fails(ip: str, login: str) -> bool:
+    now = _clock.monotonic()
+    with _fails_lock:
+        return len(_recent((ip, login), now)) >= FAIL_LIMIT or len(_recent((ip, None), now)) >= FAIL_LIMIT_IP
+
+
+def add_fail(ip: str, login: str):
+    now = _clock.monotonic()
+    with _fails_lock:
+        if len(_fails) > 10000:  # xotira cheksiz o'smasin
+            for k in list(_fails):
+                _recent(k, now)
+        for key in ((ip, login), (ip, None)):
+            _fails.setdefault(key, []).append(now)
+
+
+def clear_fails(ip: str, login: str):
+    with _fails_lock:
+        _fails.pop((ip, login), None)
+
+
 # ---------- SMS (sinov rejimi) ----------
 def send_sms_code(db: Session, phone: str) -> str:
-    code = settings.TEST_SMS_CODE or f"{random.randint(0, 9999):04d}"
+    code = (settings.SMS_MODE == "test" and settings.TEST_SMS_CODE) or f"{secrets.randbelow(10000):04d}"
     db.add(m.SmsCode(phone=phone, code=code))
     db.commit()
     if settings.SMS_MODE == "test":
@@ -464,6 +521,8 @@ def ensure_admin(db: Session):
     admin.username = un
     if not verify_password(settings.ADMIN_PASSWORD, admin.password_hash or ""):
         admin.password_hash = hash_password(settings.ADMIN_PASSWORD)
+    if not settings.ADMIN_PASSWORD_SET:
+        log.warning("Vaqtinchalik admin paroli (%s): %s — doimiysini .env da ADMIN_PASSWORD ga yozing", un, settings.ADMIN_PASSWORD)
     db.commit()
 
 
