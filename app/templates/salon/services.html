@@ -10,7 +10,7 @@
 <div class="o-svc">
   <div class="o-stack">
     {% if groups %}
-    <nav class="s-tabs"><button type="button" class="on" data-c="">Barchasi <em>{{ s.services|length }}</em></button>{% for cat, items in groups.items() %}<button type="button" data-c="{{ loop.index }}">{{ cat }} <em>{{ items|length }}</em></button>{% endfor %}</nav>
+    <nav class="s-tabs"><button type="button" class="on" data-c="">Barchasi <em>{{ s.services|rejectattr('archived')|list|length }}</em></button>{% for cat, items in groups.items() %}<button type="button" data-c="{{ loop.index }}">{{ cat }} <em>{{ items|length }}</em></button>{% endfor %}</nav>
     {% for cat, items in groups.items() %}
     <details class="o-group" open data-g="{{ loop.index }}">
       <summary>{{ ico(cat, 26) }}<b>{{ cat }}</b><small>{{ items|length }} ta xizmat</small></summary>
@@ -20,9 +20,18 @@
         <div class="grow"><b>{{ x.name }}</b>{% if x.free_for_premium %} <em class="s-st ok">{{ icon('crown', 14) }} Premium: bepul 1×/oy</em>{% endif %}
           <small class="o-meta"><span>{{ icon('clock', 14) }} {{ duration_text(x.duration) }}</span><span class="pct">{{ icon('tag', 14) }} −{{ x.member_discount }}%</span></small></div>
         <em class="o-price">{{ money(x.price) }} so'm</em>
-        <button type="button" class="o-edit" aria-label="Narxni o'zgartirish" onclick="var f=this.closest('.o-item').querySelector('.o-priceform');f.hidden=!f.hidden"><span>{{ icon('edit', 18) }}</span></button>
+        <button type="button" class="o-edit" aria-label="Tahrirlash" onclick="var f=this.closest('.o-item').querySelector('.o-priceform');f.hidden=!f.hidden"><span>{{ icon('edit', 18) }}</span></button>
         <form method="post" action="/salon/xizmatlar/{{ x.id }}/holat"><button class="o-switch {{ 'on' if x.active }}" role="switch" aria-checked="{{ 'true' if x.active else 'false' }}" aria-label="{{ x.name }} faol"><i></i></button></form>
-        <form method="post" action="/salon/xizmatlar/{{ x.id }}/narx" class="o-priceform" hidden><input name="price" type="number" min="1000" step="1000" value="{{ x.price }}" aria-label="Yangi narx"><button class="wine-btn">Saqlash</button></form>
+        <form method="post" enctype="multipart/form-data" action="/salon/xizmatlar/{{ x.id }}/tahrir" class="o-priceform o-form two o-full" hidden>
+          <label class="wide">Nomi<input name="name" required maxlength="120" value="{{ x.name }}"></label>
+          <label>Kategoriya<select name="category">{% if x.category not in categories %}<option selected>{{ x.category }}</option>{% endif %}{% for c in categories %}<option {{ 'selected' if c == x.category }}>{{ c }}</option>{% endfor %}</select></label>
+          <label>Narxi (so'm)<input name="price" type="number" min="1000" step="1000" required value="{{ x.price }}"></label>
+          <label>Davomiyligi (daqiqa)<input name="duration" type="number" min="5" max="600" step="5" required value="{{ x.duration }}"></label>
+          <label>A'zo chegirmasi (%)<input name="discount" type="number" min="0" max="50" value="{{ x.member_discount }}"></label>
+          <label class="wide o-check"><input type="checkbox" name="free" value="1" {{ 'checked' if x.free_for_premium }}> Premium a'zolarga oyiga 1 marta bepul</label>
+          <label class="wide">Yangi rasm<input type="file" name="photo" accept="image/*"></label>
+          <button class="wine-btn">Saqlash</button><button class="soft-btn" formnovalidate formaction="/salon/xizmatlar/{{ x.id }}/ochir" onclick="return confirm('Xizmat o\'chirilsinmi?')">O'chirish</button>
+        </form>
       </div>
       {% endfor %}
     </details>
@@ -51,7 +60,7 @@
     </form>
   </section>
 </div>
-<style>.o-caterr{margin:8px 0 0;color:#b3261e;font-size:13.5px;font-weight:600}.o-form .o-tiles label{display:block;margin:0}</style>
+<style>.cl .o-item{flex-wrap:wrap}.cl .o-full:not([hidden]){display:grid;flex:1 0 100%;width:100%;margin-top:8px}.o-caterr{margin:8px 0 0;color:#b3261e;font-size:13.5px;font-weight:600}.o-form .o-tiles label{display:block;margin:0}</style>
 <script>
 (function () {
   var err = document.getElementById('cat-e');

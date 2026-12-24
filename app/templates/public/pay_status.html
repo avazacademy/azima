@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}To'lov holati{% endblock %}
+{% block content %}
+<div class="card pad24 stack s12 center" style="max-width:460px;margin:24px auto">
+  {% if p.status in ('failed','refunded') %}<h2>To'lov o'tmadi</h2><p class="muted">{{ p.error or "Qayta urinib ko'ring" }}</p>
+  {% else %}<h2>To'lov tekshirilmoqda…</h2><p class="muted">{{ PAY_NAMES.get(p.provider, p.provider) }} tasdig'i kelishi bilan sahifa o'zi yangilanadi.</p><script>setTimeout(function(){location.reload()},5000)</script>{% endif %}
+  <div class="b">{{ p.description }} · {{ money(p.amount) }} so'm</div><a class="btn bg full" href="{{ back }}">Orqaga</a>
+</div>
+{% endblock %}

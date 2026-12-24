@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Mijozlar{% endblock %}
+{% block content %}
+<div class="s-head">{{ icon('users', 38, 1.6) }}<div><h1>Mijozlar</h1><p>Do'koningizdan xarid qilganlar</p></div></div>
+<div class="s-stats three">
+  <div class="s-stat rose"><span>{{ icon('users', 26) }}</span><div><small>Jami mijozlar</small><b>{{ total }}</b></div></div>
+  <div class="s-stat green"><span>{{ icon('heart', 26) }}</span><div><small>Qayta xarid qilgan</small><b>{{ repeat }}</b></div></div>
+  <div class="s-stat gold"><span>{{ icon('coins', 26) }}</span><div><small>Jami xarid</small><b>{{ mln(spent) }}</b></div></div>
+</div>
+<div class="s-bar"><form class="s-search">{{ icon('search', 18, 2) }}<input name="q" value="{{ q }}" aria-label="Mijoz qidirish" placeholder="Ism yoki telefon"></form></div>
+<section class="s-table"><div class="s-row acc s-th"><span>Buyurtma</span><span>Mijoz</span><span>Ko'p oladi</span><span>Jami xarid</span><span>Oxirgisi</span></div>
+  {% for c in rows %}<div class="s-row acc"><span><em class="s-id">{{ c.n }} ta</em></span><span class="s-who"><i class="av">{{ c.u.initials }}</i><span><b>{{ c.u.full_name }}</b><br><small><a href="tel:{{ c.u.phone }}">{{ pretty_phone(c.u.phone) }}</a></small></span></span><span class="s-date">{{ c.fav }}</span><span class="s-sum"><b>{{ money(c.spent) }} so'm</b></span><span class="s-date">{{ c.last.strftime('%d.%m.%Y') }}</span></div>
+  {% else %}<div class="s-empty"><img src="/static/img/seller/bag.jpg" alt=""><h3>{{ 'Topilmadi' if q else "Hali mijoz yo'q" }}</h3><p>Birinchi buyurtmadan keyin mijozlar shu yerda ko'rinadi.</p></div>{% endfor %}</section>
+{% endblock %}

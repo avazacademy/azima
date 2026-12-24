@@ -18,6 +18,8 @@ def salon_rating(db, salon_id):
 
 
 def need_subscription(request, db, user):
+    if not pay.card_methods():  # obunani sotib olishning iloji yo'q ekan, yozilishni to'xtatmaymiz (chegirmasiz)
+        return None
     if not sv.user_plan(db, user):
         flash(request, "Bu amal uchun obuna kerak. Tarifni tanlang.", "err")
         return redirect("/app/obuna")
@@ -153,13 +155,12 @@ def toggle_save(sid: int, request: Request, back: str = Form(""), user=Depends(C
 def booking_page(service_id: int, request: Request, master: int = 0, d: str = "", t: str = "",
                  bonus: int = 1, db: Session = Depends(get_db), user=Depends(C)):
     x = db.get(m.Service, service_id)
-    if not x or not x.active:
+    if not x or not x.active or x.salon.status != "active":
         return redirect("/app/salonlar")
     ms = sv.salon_master(db, x.salon)  # salonchi — bitta odam
     days = [date.today() + timedelta(days=i) for i in range(14)]
-    if d:
-        day = date.fromisoformat(d)
-    else:  # bo'sh vaqti bor birinchi kunni avtomatik tanlash
+    day = sv.parse_day(d)
+    if not day:  # bo'sh vaqti bor birinchi kunni avtomatik tanlash
         day = next((dd for dd in days if any(not busy for _, busy in sv.free_slots(db, ms, dd, x.duration))), days[0])
     slot_list = [(sv.hm(tm), None if busy else ms.id) for tm, busy in sv.free_slots(db, ms, day, x.duration)]
     sel_master = ms if t and any(k == t and v for k, v in slot_list) else None
@@ -176,16 +177,17 @@ def booking_create(service_id: int, request: Request, d: str = Form(...),
     if r:
         return r
     x = db.get(m.Service, service_id)
-    if not x or not x.active:
+    if not x or not x.active or x.salon.status != "active":
         return redirect("/app/salonlar")
     ms = sv.salon_master(db, x.salon)
-    day, start = date.fromisoformat(d), sv.parse_hm(t)
+    day = sv.parse_day(d)
+    if not day or not date.today() <= day <= date.today() + timedelta(days=60):
+        return redirect(f"/app/yozilish/{service_id}")
     ok = any(sv.hm(tm) == t and not busy for tm, busy in sv.free_slots(db, ms, day, x.duration))
     if not ok:
         flash(request, "Bu vaqt band bo'lib qoldi, boshqasini tanlang", "err")
         return redirect(f"/app/yozilish/{service_id}?d={d}")
-    if user.no_show_count >= 2 and x.salon.plan:
-        pass
+    start = sv.parse_hm(t)
     salon = x.salon
     if salon.plan == "free":
         cnt = db.scalar(select(func.count(m.Booking.id)).where(
@@ -311,15 +313,26 @@ def cart_set(request, cart):
 
 
 @router.get("/dokon")
-def shop(request: Request, cat: str = "", q: str = "", db: Session = Depends(get_db), user=Depends(C)):
-    query = select(m.Product).where(m.Product.status == "active")
+def shop(request: Request, cat: str = "", q: str = "", tur: str = "", d: int = 0, db: Session = Depends(get_db),
+         user=Depends(C)):
+    query = sv.shop_products()
+    stores = db.scalars(select(m.Shop).where(m.Shop.status == "active").order_by(m.Shop.name)).all()
+    store = next((x for x in stores if x.id == d), None)
+    if store:
+        query = query.where(m.Shop.id == store.id)
+    elif tur:
+        query = query.where(m.Shop.kind == tur)
     if cat:
         query = query.where(m.Product.category == cat)
     if q:
-        query = query.where(or_(m.Product.name.ilike(f"%{q}%"), m.Product.brand.ilike(f"%{q}%")))
+        query = query.where(or_(m.Product.name.ilike(f"%{q}%"), m.Product.brand.ilike(f"%{q}%"),
+                                m.Product.category.ilike(f"%{q}%"), m.Shop.name.ilike(f"%{q}%")))
     products = db.scalars(query.order_by(m.Product.id.desc())).all()
     return render(request, "client/shop.html", db, user, "dokon", products=products, cat=cat, q=q,
-                  categories=sv.product_categories(db), favorites=request.session.get("fav_products", []))
+                  stores=[x for x in stores if not tur or x.kind == tur], store=store, tur=tur,
+                  kinds=[k for k in sv.SHOP_KINDS if any(x.kind == k for x in stores)],
+                  categories=sorted({c for c in db.scalars(sv.shop_products().with_only_columns(m.Product.category).distinct())
+                                     if c}), favorites=request.session.get("fav_products", []))
 
 
 @router.post("/mahsulot/{pid}/saqlash")
@@ -333,7 +346,7 @@ def toggle_product(pid: int, request: Request, back: str = Form(""), user=Depend
 @router.get("/mahsulot/{pid}")
 def product_page(pid: int, request: Request, db: Session = Depends(get_db), user=Depends(C)):
     p = db.get(m.Product, pid)
-    if not p or p.status != "active":
+    if not sv.product_visible(p):
         return redirect("/app/dokon")
     plan = sv.user_plan(db, user)
     match = None
@@ -371,10 +384,17 @@ def cart_lines(db, request, user):
     lines = []
     for pid, qty in cart_get(request).items():
         p = db.get(m.Product, pid)
-        if p and p.status == "active":
+        if sv.product_visible(p):
             unit = p.member_price if plan else p.price
             lines.append(dict(p=p, qty=qty, unit=unit, total=unit * qty, full=p.price * qty))
     return lines, plan
+
+
+def cart_methods(lines) -> list[str]:
+    """Savatdagi barcha do'konlar qabul qiladigan to'lov usullari."""
+    shops = {l_["p"].seller_id: l_["p"].seller.shop for l_ in lines}.values()
+    out = pay.card_methods() if all(x.card_on for x in shops) else []
+    return out + (["naqd"] if all(x.cash_on for x in shops) else [])
 
 
 @router.get("/savat")
@@ -390,7 +410,7 @@ def cart(request: Request, db: Session = Depends(get_db), user=Depends(C)):
     salons = db.scalars(select(m.Salon).where(m.Salon.status == "active")).all()
     return render(request, "client/cart.html", db, user, "dokon", lines=lines, full=full, sub=sub, bonus=bonus,
                   use_bonus=use_bonus, fee=fee, total=sub - bonus + fee, delivery=delivery,
-                  delivery_free=delivery_free, salons=salons)
+                  delivery_free=delivery_free, salons=salons, methods=cart_methods(lines))
 
 
 @router.post("/savat/buyurtma")
@@ -399,9 +419,13 @@ def checkout(request: Request, delivery: str = Form("home"), address: str = Form
     r = need_subscription(request, db, user)
     if r:
         return r
+    pay.expire_orders(db)
     lines, plan = cart_lines(db, request, user)
     if not lines:
         return redirect("/app/dokon")
+    if method not in cart_methods(lines):
+        flash(request, "To'lov usulini tanlang", "err")
+        return redirect("/app/savat")
     for l_ in lines:
         if l_["p"].stock < l_["qty"]:
             flash(request, f"{l_['p'].name}: omborda faqat {l_['p'].stock} dona bor", "err")
@@ -422,7 +446,7 @@ def checkout(request: Request, delivery: str = Form("home"), address: str = Form
         fee = 0 if (sv.has_premium(plan) or delivery == "pickup") else 10000
         o = m.Order(client_id=user.id, seller_id=seller_id, delivery=delivery, address=address.strip(),
                     pickup_salon_id=salon_id or None, method=method, subtotal=full, member_saving=full - sub,
-                    bonus_used=bonus, delivery_fee=fee, total=sub - bonus + fee, paid=(method == "naqd"))
+                    bonus_used=bonus, delivery_fee=fee, total=sub - bonus + fee, paid=False)
         db.add(o)
         db.flush()
         for x in ls:
@@ -443,8 +467,26 @@ def checkout(request: Request, delivery: str = Form("home"), address: str = Form
     # Bir necha sotuvchi bo'lsa ham to'lov bitta: buyurtmalar faqat shu to'lov o'tgach "to'langan" bo'ladi
     p = pay.create_payment(db, user, "order", total, ("Buyurtma " + ", ".join(f"#{o.id}" for o in created))[:200], method,
                            ref_id=created[0].id, meta="orders=" + ",".join(str(o.id) for o in created))
-    request.session["pay_back"] = "/app/savat"
+    request.session["pay_back"] = "/app/yozilishlarim#buyurtmalar"
+    if total <= 0:  # hammasi bonus bilan yopildi
+        pay.apply_paid(db, p)
+        flash(request, "Buyurtma bonus hisobidan to'landi", "ok")
+        return redirect("/app/yozilishlarim#buyurtmalar")
     request.session["pay_next"] = "/app/yozilishlarim#buyurtmalar"
+    return redirect(pay.checkout_url(p))
+
+
+@router.post("/buyurtma/{oid}/tolash")
+def order_pay_again(oid: int, request: Request, db: Session = Depends(get_db), user=Depends(C)):
+    """To'lov sahifasidan chiqib ketgan mijoz buyurtmasini qayta to'laydi."""
+    pay.expire_orders(db)
+    rows = db.scalars(select(m.Payment).where(m.Payment.user_id == user.id, m.Payment.purpose == "order",
+                                              m.Payment.status != "paid").order_by(m.Payment.id.desc())).all()
+    p = next((x for x in rows if any(o.id == oid for o in pay.payment_orders(db, x)) and pay.payable(db, x)), None)
+    if not p or p.provider not in pay.card_methods():
+        flash(request, "Bu buyurtmani to'lab bo'lmaydi", "err")
+        return redirect("/app/yozilishlarim#buyurtmalar")
+    request.session["pay_back"] = request.session["pay_next"] = "/app/yozilishlarim#buyurtmalar"
     return redirect(pay.checkout_url(p))
 
 
@@ -498,7 +540,7 @@ def skin_result(request: Request, db: Session = Depends(get_db), user=Depends(C)
     result = max(votes, key=votes.get)
     user.skin_type = result
     db.commit()
-    products = db.scalars(select(m.Product).where(m.Product.status == "active", or_(
+    products = db.scalars(sv.shop_products().where(or_(
         m.Product.skin_types.ilike(f"%{result}%"), m.Product.skin_types == "Hammasi"))).all()[:4]
     return render(request, "client/skin_result.html", db, user, "", result=result, products=products)
 
@@ -539,7 +581,10 @@ async def cosmetologist_send(request: Request, text: str = Form(""), image: Uplo
     continuing = last is not None and last.from_client and (datetime.now() - last.created_at) < timedelta(hours=1)
     paid_extra = False
     if left <= 0 and not continuing:
-        p = pay.create_payment(db, user, "question", sv.EXTRA_QUESTION_PRICE, "Kosmetologga qo'shimcha savol", "click",
+        if not pay.card_methods():
+            flash(request, "Bu oy bepul savol tugagan. Keyingi oy yana so'rashingiz mumkin.", "info")
+            return redirect("/app/kosmetolog")
+        p = pay.create_payment(db, user, "question", sv.EXTRA_QUESTION_PRICE, "Kosmetologga qo'shimcha savol", pay.card_methods()[0],
                                  meta=text.strip()[:290])
         request.session["pay_back"] = "/app/kosmetolog"
         request.session["pay_next"] = "/app/kosmetolog"
@@ -553,15 +598,16 @@ async def cosmetologist_send(request: Request, text: str = Form(""), image: Uplo
 
 
 # ---------------- To'y paketi ----------------
-WEDDING_CATS = ["Kelin bezash", "Soch", "Makiyaj", "Manikyur", "Qosh-kiprik"]
+WEDDING_CATS = ["Kelin xizmatlari", "Soch", "Makiyaj", "Manikyur", "Qosh", "Kiprik",
+                "Kelin bezash", "Qosh-kiprik"]  # oxirgi ikkitasi — eski nomlar
 WEDDING_TIMES = ["07:00", "08:00", "09:00", "10:00", "11:00", "13:00"]  # kelinga salon ochilishidan oldin ham mumkin
 
 
 @router.get("/toy")
 def wedding(request: Request, salon: int = 0, tur: str = "kelin", db: Session = Depends(get_db), user=Depends(C)):
     salons = db.scalars(select(m.Salon).where(m.Salon.status == "active", m.Salon.id.in_(
-        select(m.Service.salon_id).where(m.Service.category.in_(WEDDING_CATS))))).all()
-    s = db.get(m.Salon, salon) if salon else (salons[0] if salons else None)
+        select(m.Service.salon_id).where(m.Service.category.in_(WEDDING_CATS), m.Service.active == True)))).all()  # noqa: E712
+    s = next((x for x in salons if x.id == salon), salons[0] if salons else None)
     services = [x for x in (s.services if s else []) if x.active and x.category in WEDDING_CATS]
     plan = sv.user_plan(db, user)
     return render(request, "client/wedding.html", db, user, "toy", salons=salons, s=s, services=services, tur=tur,
@@ -576,9 +622,11 @@ async def wedding_book(request: Request, db: Session = Depends(get_db), user=Dep
     if r:
         return r
     form = await request.form()
-    s = db.get(m.Salon, int(form.get("salon_id")))
-    ids = [int(i) for i in form.getlist("services")]
-    group = max(1, min(int(form.get("group") or 1), 15))
+    s = db.get(m.Salon, sv.to_int(form.get("salon_id")))
+    if not s or s.status != "active":
+        return redirect("/app/toy")
+    ids = [sv.to_int(i) for i in form.getlist("services")]
+    group = sv.to_int(form.get("group"), 1, 1, 15)
     try:
         day = date.fromisoformat(form.get("day"))
     except (TypeError, ValueError):
@@ -614,7 +662,7 @@ async def wedding_book(request: Request, db: Session = Depends(get_db), user=Dep
     if not created:
         return redirect("/app/toy")
     deposit = round((total_price - total_disc) * 0.2)
-    created[0].deposit = deposit
+    created[0].deposit = deposit if pay.card_methods() else 0
     with sv.booking_lock:
         taken = t <= first or sv.is_busy(db, s.id, day, first, t)  # t — oxirgi xizmat tugashi
         if not taken:
@@ -625,7 +673,9 @@ async def wedding_book(request: Request, db: Session = Depends(get_db), user=Dep
     if taken:
         flash(request, "Bu vaqtda salon band. Boshqa kun yoki vaqtni tanlang", "err")
         return redirect(f"/app/toy?salon={s.id}")
-    p = pay.create_payment(db, user, "deposit", deposit, f"To'y paketi oldindan to'lov · {s.name}", "click",
+    if not pay.card_methods():
+        return redirect(f"/app/tasdiq/{created[0].id}")
+    p = pay.create_payment(db, user, "deposit", deposit, f"To'y paketi oldindan to'lov · {s.name}", pay.card_methods()[0],
                            ref_id=created[0].id)
     request.session["pay_back"] = "/app/toy"
     request.session["pay_next"] = f"/app/tasdiq/{created[0].id}"
@@ -642,6 +692,9 @@ def subscription(request: Request, db: Session = Depends(get_db), user=Depends(C
 
 @router.post("/obuna")
 def subscription_pay(request: Request, method: str = Form("click"), db: Session = Depends(get_db), user=Depends(C)):
+    if method not in pay.card_methods():
+        flash(request, pay.NO_CARD, "err")
+        return redirect("/app/obuna")
     amount = sv.PLAN_PRICES["premium"]
     days = sv.PLAN_DAYS
     p = pay.create_payment(db, user, "subscription", amount, f"Azima obuna · {days} kun", method,

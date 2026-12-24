@@ -3,7 +3,7 @@
 {% block content %}
 <div class="page-h"><h1>Boshqaruv</h1></div>
 <div class="stack" style="max-width:640px">
-  {% for group in [[('/salon/xizmatlar','list','Xizmatlar va narxlar', s.services|length ~ ' ta xizmat'),('/salon/aksiya','tag','Aksiyalar va chegirmalar', promos ~ ' ta faol aksiya')],
+  {% for group in [[('/salon/xizmatlar','list','Xizmatlar va narxlar', s.services|rejectattr('archived')|list|length ~ ' ta xizmat'),('/salon/aksiya','tag','Aksiyalar va chegirmalar', promos ~ ' ta faol aksiya')],
                    [('/salon/profil','building','Salon profili','Manzil, ish vaqti, rasmlar'),('/salon/sharhlar','star','Sharhlar', unanswered ~ ' ta javobsiz sharh'),('/salon/tarif','card',"Tarif va to'lov", plan_name ~ ' · ' ~ money(plan_price) ~ " so'm/oy")]] %}
   <div class="card padx list">
     {% for href, ic, t, d in group %}

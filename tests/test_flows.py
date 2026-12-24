@@ -47,6 +47,7 @@ seed.run()
 with SessionLocal() as _s:
     sv.single_master_migrate(_s)
     sv.ensure_admin(_s)
+    sv.ensure_shops(_s)
 
 
 def db():
@@ -161,7 +162,10 @@ s.close()
 
 print("4b. Savatda ikki sotuvchi")
 s = db()
-other = s.scalar(select(m.User).where(m.User.role == m.SALON_OWNER))
+other = m.User(phone="+998901112299", role=m.SELLER, first_name="Atir", referral_code="ATIR01")
+s.add(other)
+s.flush()
+sv.ensure_shop(s, other, "Atir Olami", "Parfyumeriya")
 prod2 = m.Product(seller_id=other.id, name="Ikkinchi sotuvchi kremi", price=30000, member_price=27000, stock=5, status="active")
 s.add(prod2)
 s.commit()
@@ -315,8 +319,8 @@ r = anon.get("/app", follow_redirects=False)
 ok(r.headers["location"] == "/kirish", "kirmagan foydalanuvchi /kirish ga")
 
 print("13. Xavfsizlik")
-settings.PAYMENT_MODE = "live"
 c.post("/app/obuna", data={"method": "click"}, follow_redirects=False)
+settings.PAYMENT_MODE = "live"
 s = db()
 pid = s.scalar(select(func.max(m.Payment.id)))
 s.close()

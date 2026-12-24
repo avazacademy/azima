@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% from "admin/_ui.html" import field, file, owner_fields, service_fields %}
+{% block title %}{{ s.name if s else "Salon qo'shish" }}{% endblock %}
+{% block topleft %}<a href="/admin/salonlar" class="back" aria-label="Orqaga">{{ icon('back', 20, 2) }}</a><div class="grow b">Salonlar</div>{% endblock %}
+{% block content %}
+{% macro v(k, d='') %}{{ (s[k] if s else old.get(k, d)) or '' }}{% endmacro %}
+{% macro on(k, d=false) %}{{ 'checked' if (s[k] if s else (old.get(k) if old else d)) }}{% endmacro %}
+{% set ST = {'active': ('c-ok','Faol'), 'unpaid': ('c-warn',"To'lov kutilmoqda"), 'pending': ('c-plum','Tekshiruvda'), 'blocked': ('c-err','Bloklangan'), 'rejected': ('c-err','Rad etilgan')} %}
+<div class="a-hero"><div class="row"><span class="a-logo">{% if s and s.logo %}<img src="{{ s.logo }}" alt="">{% else %}{{ icon('scissors', 24) }}{% endif %}</span><div><h1>{{ s.name if s else "Yangi salon" }}</h1><p>{% if s %}<span class="chip {{ ST[s.status][0] }}">{{ ST[s.status][1] }}</span> Egasi: {{ owner.full_name }}, {{ pretty_phone(owner.phone) }}{% else %}Egasi va salon ma'lumotlarini kiriting{% endif %}</p></div></div>
+  {% if s %}<div class="acts"><a class="btn bg" href="#xizmatlar">Xizmatlar</a></div>{% endif %}</div>
+<div class="a-two">
+  <div class="a-col">
+    <form id="sf" method="post" action="{{ '/admin/salonlar/' ~ s.id ~ '/tahrir' if s else '/admin/salonlar/yangi' }}" enctype="multipart/form-data" class="a-col">
+      {% if not s %}{{ owner_fields(old) }}{% endif %}
+      <section class="a-card"><h2>{{ icon('building', 20) }} Salon ma'lumotlari</h2><div class="a-form">
+        {{ field('Salon nomi', 'name', v('name'), ph='Masalan: Lola Beauty', wide=true, req=true, extra='maxlength=100') }}
+        {% set dist = owner.district if s else old.get('district', '') %}
+        <label class="f1">Tuman<select class="in" name="district">{% for d in districts %}<option {{ 'selected' if d == dist }}>{{ d }}</option>{% endfor %}</select><small>Shu tumandagi mijozlarga ko'rinadi</small></label>
+        {{ field('Telefon', 'phone', v('phone'), 'tel', '+998 90 123 45 67') }}
+        {{ field('Manzil', 'address', v('address'), ph="Ko'cha, uy", wide=true) }}
+        {{ field("Mo'ljal", 'landmark', v('landmark'), ph='Bozor yonida') }}
+        {{ field('Telegram', 'telegram', v('telegram'), ph='@salon') }}
+        <label class="f1 wide">Salon haqida<textarea class="in" name="about" rows="3" placeholder="Qisqacha tavsif">{{ v('about') }}</textarea></label>
+      </div></section>
+      <section class="a-card"><h2>{{ icon('clock', 20) }} Ish vaqti va shartlar</h2><div class="a-form">
+        {{ field('Dushanba–Juma', 'open_weekday', v('open_weekday', '09:00-20:00'), ph='09:00-20:00') }}
+        {{ field('Shanba', 'open_saturday', v('open_saturday', '09:00-18:00'), ph='09:00-18:00') }}
+        {{ field('Yakshanba', 'open_sunday', v('open_sunday'), ph="dam olish kuni — bo'sh") }}
+        {{ field("A'zolarga chegirma, % gacha", 'member_discount', (s.member_discount if s else old.get('member_discount', 10)), 'number', extra='min=0 max=50') }}
+        <div class="wide a-checks">{% for k, t, d in [('women_only','Faqat ayollar',true),('auto_confirm','Yozilish avtomatik tasdiqlanadi',true),('card_payment','Karta qabul qiladi',false),('home_service','Uyga boradi',false),('parking','Parking',false),('wifi','Wi-Fi',false),('kids_area','Bolalar burchagi',false)] %}<label><input type="checkbox" name="{{ k }}" value="1" {{ on(k, d) }}> {{ t }}</label>{% endfor %}</div>
+      </div></section>
+      <section class="a-card" id="rasmlar"><h2>{{ icon('image', 20) }} Rasmlar</h2>
+        {% if s and photos %}<div class="a-photos">{% for p in photos %}<div><img src="{{ p.path }}" alt=""><button form="ph{{ p.id }}" aria-label="Rasmni o'chirish">×</button></div>{% endfor %}</div>{% endif %}
+        <div class="a-form">{{ file('Logo', 'logo', s.logo if s else '') }}{{ file('Muqova', 'cover', s.cover if s else '') }}<div class="wide">{{ file("Salon ichidan rasmlar (bir nechta)", 'photos', '', true) }}</div></div></section>
+      <section class="a-card"><h2>{{ icon('wallet', 20) }} To'lov</h2><div class="a-form">
+        {{ field("Tizimga qo'shilish to'lovi (so'm)", 'join_fee', join_fee, 'number', '0', hint="Bir martalik. To'lanmaguncha salon mijozlarga ko'rinmaydi. 0 — bepul.", extra='min=0 step=1000') }}
+        <label class="f1">Tarif<select class="in" name="plan">{% for k, t in plans.items() %}<option value="{{ k }}" {{ 'selected' if k == (s.plan if s else old.get('plan', 'business')) }}>{{ t }}</option>{% endfor %}</select><small>Yangi salonga 2 oy bepul</small></label>
+      </div></section>
+      <div class="a-sticky"><button class="btn bp lg">{{ icon('check', 18, 2.4) }} {{ 'Saqlash' if s else "Salonni qo'shish" }}</button></div>
+    </form>
+    {% if s %}{% for p in photos %}<form id="ph{{ p.id }}" method="post" action="/admin/salonlar/{{ s.id }}/rasm/{{ p.id }}/ochir"></form>{% endfor %}
+    <section class="a-card" id="xizmatlar"><h2>{{ icon('list', 20) }} Xizmatlar</h2>
+      <details class="a-svc" {{ 'open' if not groups }}><summary><span class="pic">{{ icon('plus', 20, 2.4) }}</span><b class="grow">Yangi xizmat qo'shish</b></summary><form class="body" method="post" enctype="multipart/form-data" action="/admin/salonlar/{{ s.id }}/xizmat">{{ service_fields(categories) }}<button class="btn bp mt12">Qo'shish</button></form></details>
+      {% for cat, items in groups.items() %}<div class="a-cat">{{ cat }} · {{ items|length }}</div>{% for x in items %}
+      <details class="a-svc {{ 'off' if not x.active }}"><summary><span class="pic">{% if x.photo %}<img src="{{ x.photo }}" alt="">{% else %}{{ icon('scissors', 20) }}{% endif %}</span><span class="grow"><b>{{ x.name }}</b><small>{{ duration_text(x.duration) }}{% if x.member_discount %} · a'zoga −{{ x.member_discount }}%{% endif %}{% if not x.active %} · o'chirib qo'yilgan{% endif %}</small></span><b>{{ money(x.price) }} so'm</b>{{ icon('edit', 17) }}</summary>
+        <form class="body" method="post" enctype="multipart/form-data" action="/admin/salonlar/{{ s.id }}/xizmat/{{ x.id }}">{{ service_fields(categories, x) }}<div class="row mt12"><button class="btn bp">Saqlash</button><button class="btn bg err" formnovalidate formaction="/admin/salonlar/{{ s.id }}/xizmat/{{ x.id }}/ochir" onclick="return confirm('Xizmat o\'chirilsinmi?')">O'chirish</button></div></form></details>
+      {% endfor %}{% endfor %}</section>{% endif %}
+  </div>
+  <div class="a-col">
+    {% if s %}
+    <section class="a-card"><h2>{{ icon('chart', 20) }} Natijalar</h2><div class="a-facts"><div>Bajarilgan<b>{{ stats.n }}</b></div><div>Tushum<b>{{ mln(stats.sum) }}</b></div><div>Reyting<b>{{ stats.rating }}</b></div></div></section>
+    <section class="a-card"><h2>{{ icon('card', 20) }} Qo'shilish to'lovi</h2>
+      {% if not s.join_fee %}<div class="small muted">Bu salon uchun to'lov belgilanmagan.</div>
+      {% elif s.join_paid_at %}<div class="a-pay done"><b class="sum">{{ money(s.join_fee) }} so'm</b><span>To'langan · {{ s.join_paid_at.strftime('%d.%m.%Y') }}</span></div>
+      {% else %}<div class="a-pay due"><b class="sum">{{ money(s.join_fee) }} so'm</b><span>To'lanmagan. Egasi o'z panelidan to'laydi yoki siz naqd olganingizni belgilang.</span><form method="post" action="/admin/salonlar/{{ s.id }}/tolandi" onsubmit="return confirm('To\'lov naqd olindimi?')"><button class="btn bok full">Naqd qabul qildim</button></form></div>{% endif %}</section>
+    <section class="a-card stack s10"><h2 style="margin:0">{{ icon('shield', 20) }} Holat</h2>
+      {% if s.status in ('pending','rejected') %}<form method="post" action="/admin/salonlar/{{ s.id }}/tasdiq"><input type="hidden" name="back" value="1"><button class="btn bok full">Tasdiqlash</button></form>{% else %}
+      <form method="post" action="/admin/salonlar/{{ s.id }}/blok"><input type="hidden" name="back" value="1"><button class="btn bg full">{{ 'Blokdan chiqarish' if s.status == 'blocked' else 'Vaqtincha bloklash' }}</button></form>
+      <form method="post" action="/admin/salonlar/{{ s.id }}/top"><input type="hidden" name="back" value="1"><button class="btn bg full">{{ 'Topdan olish' if s.top_until else "Topga chiqarish (7 kun)" }}</button></form>{% endif %}
+      <a class="btn bg full" href="/admin/yozishmalar?u={{ s.owner_id }}">Egasiga yozish</a>
+      <form method="post" action="/admin/salonlar/{{ s.id }}/ochirish" onsubmit="return confirm('Salon butunlay o\'chirilsinmi? Kelgusi yozilishlari bekor qilinadi.')"><button class="btn bg full err">Salonni o'chirish</button></form></section>
+    {% else %}<section class="a-card"><h2>{{ icon('list', 20) }} Qanday ishlaydi</h2><div class="stack s10 small"><div><b>1.</b> Egasi va salonni kiritasiz.</div><div><b>2.</b> Keyingi sahifada xizmat va narxlarni qo'shasiz.</div><div><b>3.</b> Qo'shilish to'lovi bo'lsa, egasi to'lagach salon mijozlarga ko'rinadi.</div><div><b>4.</b> Mijozlar bo'sh vaqtni tanlab onlayn yoziladi.</div></div></section>{% endif %}
+  </div>
+</div>
+{% endblock %}

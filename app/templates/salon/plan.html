@@ -15,7 +15,7 @@
     {% endfor %}
     {% if s.plan == 'free' %}<p class="o-muted">Bu oy onlayn yozilishlar: <b>{{ used }} / {{ limit }}</b></p>{% endif %}
     <h2 class="o-title">{{ icon('wallet', 26) }} To'lov usuli</h2>
-    <div class="o-pay">{% for k, t in [('click','Click'),('payme','Payme'),('uzum','Uzum')] %}<label><input type="radio" name="method" value="{{ k }}" {{ 'checked' if loop.first }}><span><i class="{{ k }}">{{ t[0] }}</i> {{ t }}</span></label>{% endfor %}</div>
+    <div class="o-pay">{% for k in card_methods() %}{% set t = PAY_NAMES[k] %}<label><input type="radio" name="method" value="{{ k }}" {{ 'checked' if loop.first }}><span><i class="{{ k }}">{{ t[0] }}</i> {{ t }}</span></label>{% else %}<p class="o-muted">Karta orqali to'lov hali ulanmagan. Admin bilan bog'laning.</p>{% endfor %}</div>
     <button class="wine-btn o-wide">{{ icon('card', 22) }} Tanlangan tarifga o'tish / to'lash</button>
   </form>
   <div class="o-stack">

@@ -4,18 +4,20 @@ from sqlalchemy import select, func
 from sqlalchemy.orm import Session
 from ..db import get_db
 from .. import models as m, services as sv, payments as pay
-from ..web import render, redirect, flash, require
+from ..web import render, redirect, flash, require, Forbidden
 
 router = APIRouter(prefix="/salon")
 O = require(m.SALON_OWNER)
 
 
 def my_salon(db, user) -> m.Salon:
-    return db.scalar(select(m.Salon).where(m.Salon.owner_id == user.id))
+    return sv.owner_salon(db, user.id)
 
 
 def ctx(db, user):
     s = my_salon(db, user)
+    if not s:  # roli bor, saloni yo'q — mijoz bo'limiga
+        raise Forbidden("/app")
     return s
 
 
@@ -117,7 +119,7 @@ def menu(request: Request, db: Session = Depends(get_db), user=Depends(O)):
 @router.get("/jadval")
 def calendar(request: Request, d: str = "", db: Session = Depends(get_db), user=Depends(O)):
     s = ctx(db, user)
-    day = date.fromisoformat(d) if d else date.today()
+    day = sv.parse_day(d) or date.today()
     week_start = day - timedelta(days=day.weekday())
     week = [week_start + timedelta(days=i) for i in range(7)]
     rows = db.scalars(select(m.Booking).where(m.Booking.salon_id == s.id, m.Booking.day == day,
@@ -353,7 +355,7 @@ def stats_csv(db: Session = Depends(get_db), user=Depends(O)):
 def services_page(request: Request, db: Session = Depends(get_db), user=Depends(O)):
     s = ctx(db, user)
     groups = {}
-    for x in sorted(s.services, key=lambda x: (x.category, x.id)):
+    for x in sorted((x for x in s.services if not x.archived), key=lambda x: (x.category, x.id)):
         groups.setdefault(x.category, []).append(x)
     return render(request, "salon/services.html", db, user, "xizmatlar", s=s, groups=groups,
                   categories=sv.CATEGORIES)
@@ -363,20 +365,13 @@ def services_page(request: Request, db: Session = Depends(get_db), user=Depends(
 async def service_add(request: Request, db: Session = Depends(get_db), user=Depends(O)):
     s = ctx(db, user)
     f = await request.form()
-    try:
-        price = int(str(f.get("price", "0")).replace(" ", ""))
-    except ValueError:
-        price = 0
-    if not f.get("name") or price <= 0:
-        flash(request, "Nomi va narxini kiriting", "err")
+    x = m.Service(salon_id=s.id, master_ids="", active=True)
+    problem = sv.fill_service(x, f)
+    if problem:
+        flash(request, problem, "err")
         return redirect("/salon/xizmatlar")
-    if f.get("category") not in sv.CATEGORIES:
-        flash(request, "Kategoriyani tanlang", "err")
-        return redirect("/salon/xizmatlar")
-    photo = await sv.save_upload(f.get("photo")) if f.get("photo") else ""
-    db.add(m.Service(salon_id=s.id, name=f.get("name").strip(), category=f.get("category"),
-                     duration=int(f.get("duration") or 60), price=price, member_discount=int(f.get("discount") or 20),
-                     free_for_premium=bool(f.get("free")), master_ids="", photo=photo))
+    x.photo = await sv.save_upload(f.get("photo")) if f.get("photo") else ""
+    db.add(x)
     db.commit()
     flash(request, "Xizmat qo'shildi", "ok")
     return redirect("/salon/xizmatlar")
@@ -386,20 +381,35 @@ async def service_add(request: Request, db: Session = Depends(get_db), user=Depe
 def service_toggle(xid: int, request: Request, db: Session = Depends(get_db), user=Depends(O)):
     s = ctx(db, user)
     x = db.get(m.Service, xid)
-    if x and x.salon_id == s.id:
+    if x and x.salon_id == s.id and not x.archived:
         x.active = not x.active
         db.commit()
     return redirect("/salon/xizmatlar")
 
 
-@router.post("/xizmatlar/{xid}/narx")
-def service_price(xid: int, request: Request, price: int = Form(...), db: Session = Depends(get_db), user=Depends(O)):
+@router.post("/xizmatlar/{xid}/tahrir")
+async def service_edit(xid: int, request: Request, db: Session = Depends(get_db), user=Depends(O)):
     s = ctx(db, user)
     x = db.get(m.Service, xid)
-    if x and x.salon_id == s.id and price > 0:
-        x.price = price
-        db.commit()
-        flash(request, "Narx yangilandi", "ok")
+    if x and x.salon_id == s.id and not x.archived:
+        f = await request.form()
+        problem = sv.fill_service(x, f)
+        if problem:
+            db.rollback()
+        else:
+            x.photo = (await sv.save_upload(f.get("photo")) if f.get("photo") else "") or x.photo
+            db.commit()
+        flash(request, problem or "Xizmat yangilandi", "err" if problem else "ok")
+    return redirect("/salon/xizmatlar")
+
+
+@router.post("/xizmatlar/{xid}/ochir")
+def service_delete(xid: int, request: Request, db: Session = Depends(get_db), user=Depends(O)):
+    s = ctx(db, user)
+    x = db.get(m.Service, xid)
+    if x and x.salon_id == s.id:
+        sv.delete_service(db, x)
+        flash(request, "Xizmat o'chirildi", "ok")
     return redirect("/salon/xizmatlar")
 
 
@@ -561,6 +571,20 @@ def photo_delete(pid: int, request: Request, db: Session = Depends(get_db), user
 
 
 # ---------------- Tarif ----------------
+@router.post("/qoshilish")
+def join_pay(request: Request, method: str = Form(""), db: Session = Depends(get_db), user=Depends(O)):
+    """Tizimga qo'shilish to'lovi: summani har bir salonga admin belgilaydi."""
+    s = ctx(db, user)
+    if not s.join_fee or s.join_paid_at:
+        return redirect("/salon")
+    if method not in pay.card_methods():
+        flash(request, pay.NO_CARD, "err")
+        return redirect("/salon")
+    p = pay.create_payment(db, user, "salon_join", s.join_fee, f"Tizimga qo'shilish · {s.name}", method, ref_id=s.id)
+    request.session["pay_back"] = "/salon"
+    return redirect(pay.checkout_url(p))
+
+
 @router.get("/tarif")
 def plan(request: Request, db: Session = Depends(get_db), user=Depends(O)):
     s = ctx(db, user)
@@ -585,6 +609,9 @@ def plan_pay(request: Request, tarif: str = Form(...), method: str = Form("click
         s.plan, s.plan_paid_until, s.top_until = "free", None, None
         db.commit()
         flash(request, "Bepul tarifga o'tildi", "info")
+        return redirect("/salon/tarif")
+    if method not in pay.card_methods():
+        flash(request, pay.NO_CARD, "err")
         return redirect("/salon/tarif")
     p = pay.create_payment(db, user, "salon_plan", sv.SALON_PLANS[tarif], f"{sv.SALON_PLAN_NAMES[tarif]} tarif · 30 kun",
                            method, meta=f"plan={tarif};salon={s.id}")

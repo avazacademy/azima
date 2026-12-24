@@ -3,7 +3,7 @@ from fastapi import APIRouter, Request, Depends, Form, UploadFile
 from sqlalchemy import select, func
 from sqlalchemy.orm import Session
 from ..db import get_db
-from .. import models as m, services as sv
+from .. import models as m, services as sv, payments as pay
 from ..web import render, redirect, flash, require
 
 router = APIRouter(prefix="/sotuvchi")
@@ -16,9 +16,7 @@ def new_orders(db: Session, user) -> int:
     return db.scalar(select(func.count(m.Order.id)).where(m.Order.seller_id == user.id, m.Order.status == "new")) or 0
 
 
-def sales(o) -> int:
-    """Sotuvchiga hisoblanadigan savdo: yetkazib berish haqisiz, ishlatilgan bonus bilan."""
-    return o.total - o.delivery_fee + o.bonus_used
+sales = sv.order_sales
 
 
 def growth(now: int, before: int):
@@ -27,6 +25,7 @@ def growth(now: int, before: int):
 
 @router.get("")
 def orders(request: Request, tab: str = "yangi", q: str = "", db: Session = Depends(get_db), user=Depends(S)):
+    pay.expire_orders(db)
     tab = tab if tab in TABS else "yangi"
     every = db.scalars(select(m.Order).where(m.Order.seller_id == user.id).order_by(m.Order.id.desc())).all()
     counts = {k: sum(o.status in v for o in every) for k, v in TABS.items()}
@@ -45,6 +44,7 @@ def orders(request: Request, tab: str = "yangi", q: str = "", db: Session = Depe
         "done_g": growth(len(in_month(done, month)), len(in_month(done, prev))),
         "sum_g": growth(sum(map(sales, in_month(done, month))), sum(map(sales, in_month(done, prev)))),
         "total": sum(map(sales, done)),
+        "today": sum(sales(o) for o in live if o.created_at.date() == date.today() and (o.paid or o.method == "naqd")),
     }
     low = db.scalars(select(m.Product).where(m.Product.seller_id == user.id, m.Product.status == "active",
                                              m.Product.stock <= 3)).all()
@@ -62,16 +62,16 @@ def order_action(oid: int, action: str, request: Request, db: Session = Depends(
     if action not in nxt:
         return redirect("/sotuvchi")
     need, new, text = nxt[action]
-    if need and o.status != need:
+    if action == "qabul" and o.method != "naqd" and not o.paid:
+        flash(request, "Karta to'lovi hali tushmagan. To'lov kelgach qabul qilasiz.", "err")
         return redirect("/sotuvchi")
-    if new == "cancelled" and o.status in ("delivered", "cancelled"):
+    moved = sv.cancel_order(db, o, ("new", "accepted", "shipping")) if new == "cancelled" else sv.move_order(db, o, (need,), new)
+    if not moved:
+        db.rollback()
         return redirect("/sotuvchi")
-    o.status = new
-    if new == "cancelled":
-        for it in o.items:
-            it.product.stock += it.qty
-        if o.bonus_used:
-            sv.add_bonus(db, o.client, o.bonus_used, f"Buyurtma #{o.id} bekor qilindi")
+    if new == "cancelled" and o.paid and o.method != "naqd" and o.total > 0:
+        o.refund = "due"
+        sv.notify_admins(db, f"Buyurtma #{o.id} bekor bo'ldi: mijozga {sv.money(o.total)} so'm qaytarish kerak", o.client)
     if new == "delivered":
         o.paid = True
         plan = sv.user_plan(db, o.client)
@@ -85,7 +85,8 @@ def order_action(oid: int, action: str, request: Request, db: Session = Depends(
 
 @router.get("/mahsulotlar")
 def products(request: Request, db: Session = Depends(get_db), user=Depends(S)):
-    rows = db.scalars(select(m.Product).where(m.Product.seller_id == user.id).order_by(m.Product.id.desc())).all()
+    rows = db.scalars(select(m.Product).where(m.Product.seller_id == user.id, m.Product.status != "deleted")
+                      .order_by(m.Product.id.desc())).all()
     return render(request, "seller/products.html", db, user, "mahsulotlar", rows=rows, categories=sv.product_categories(db, user.id),
                   skin_types=sv.product_skin_types(db, user.id), new_count=new_orders(db, user))
 
@@ -147,10 +148,20 @@ async def product_add(request: Request, db: Session = Depends(get_db), user=Depe
 def product_update(pid: int, request: Request, stock: int = Form(...), price: int = Form(...), member_price: int = Form(...),
                    db: Session = Depends(get_db), user=Depends(S)):
     p = db.get(m.Product, pid)
-    if p and p.seller_id == user.id:
+    if p and p.seller_id == user.id and p.status != "deleted":
         p.stock, p.price, p.member_price = max(0, stock), max(1, price), max(1, min(member_price, price))
         db.commit()
         flash(request, "Yangilandi", "ok")
+    return redirect("/sotuvchi/mahsulotlar")
+
+
+@router.post("/mahsulotlar/{pid}/ochir")
+def product_delete(pid: int, request: Request, db: Session = Depends(get_db), user=Depends(S)):
+    p = db.get(m.Product, pid)
+    if p and p.seller_id == user.id:
+        p.status = "deleted"  # eski buyurtmalar tarixi uchun yozuv qoladi
+        db.commit()
+        flash(request, "Mahsulot o'chirildi", "ok")
     return redirect("/sotuvchi/mahsulotlar")
 
 
@@ -163,14 +174,56 @@ def product_hide(pid: int, db: Session = Depends(get_db), user=Depends(S)):
     return redirect("/sotuvchi/mahsulotlar")
 
 
+@router.get("/mijozlar")
+def customers(request: Request, q: str = "", db: Session = Depends(get_db), user=Depends(S)):
+    people = {}
+    for o in db.scalars(select(m.Order).where(m.Order.seller_id == user.id, m.Order.status != "cancelled")
+                        .order_by(m.Order.id.desc())):
+        c = people.setdefault(o.client_id, dict(u=o.client, n=0, spent=0, last=o.created_at, items={}))
+        c["n"] += 1
+        if o.status == "delivered":
+            c["spent"] += sales(o)
+        for it in o.items:
+            c["items"][it.product.name] = c["items"].get(it.product.name, 0) + it.qty
+    rows, needle = list(people.values()), q.strip().lower()
+    for c in rows:
+        c["fav"] = max(c["items"], key=c["items"].get) if c["items"] else "—"
+    repeat, total = sum(c["n"] > 1 for c in rows), len(rows)
+    if needle:
+        rows = [c for c in rows if needle in (c["u"].full_name + " " + c["u"].phone).lower()]
+    return render(request, "seller/customers.html", db, user, "mijozlar", rows=rows, q=q, total=total, repeat=repeat,
+                  spent=sum(c["spent"] for c in people.values()), new_count=new_orders(db, user))
+
+
+@router.get("/profil")
+def shop_profile(request: Request, db: Session = Depends(get_db), user=Depends(S)):
+    shop = sv.ensure_shop(db, user)
+    db.commit()
+    return render(request, "seller/shop.html", db, user, "dokonim", shop=shop, kinds=sv.SHOP_KINDS,
+                  new_count=new_orders(db, user))
+
+
+@router.post("/profil")
+async def shop_save(request: Request, db: Session = Depends(get_db), user=Depends(S)):
+    f, shop = await request.form(), sv.ensure_shop(db, user)
+    if not (f.get("cash_on") or f.get("card_on")):
+        flash(request, "Kamida bitta to'lov usulini yoqing", "err")
+        return redirect("/sotuvchi/profil")
+    await sv.fill_shop(shop, f)
+    user.shop_name = shop.name
+    db.commit()
+    flash(request, "Do'kon ma'lumotlari saqlandi", "ok")
+    return redirect("/sotuvchi/profil")
+
+
 @router.get("/hisob")
 def account(request: Request, db: Session = Depends(get_db), user=Depends(S)):
     start = datetime.combine(date.today().replace(day=1), datetime.min.time())
     delivered = db.scalars(select(m.Order).where(m.Order.seller_id == user.id, m.Order.status == "delivered",
                                                  m.Order.created_at >= start)).all()
-    gross = sum(o.total - o.delivery_fee + o.bonus_used for o in delivered)
-    commission = round(gross * sv.SELLER_COMMISSION / 100)
+    shop = sv.ensure_shop(db, user)
+    db.commit()
     all_rows = db.scalars(select(m.Order).where(m.Order.seller_id == user.id).order_by(m.Order.id.desc()).limit(20)).all()
-    return render(request, "seller/account.html", db, user, "hisob", gross=gross, commission=commission,
-                  net=gross - commission, n=len(delivered), rows=all_rows, pct=sv.SELLER_COMMISSION,
+    return render(request, "seller/account.html", db, user, "hisob", mo=sv.shop_money(delivered, shop.commission),
+                  rows=all_rows, pct=shop.commission,
                   new_count=new_orders(db, user))

@@ -7,7 +7,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from .db import Base, engine
 from .config import settings
 from .web import LoginRequired, Forbidden, templates
-from .routers import public, client, salon, seller, admin, telegram
+from .routers import public, client, salon, seller, admin, telegram, pay as pay_api
 from . import tg
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
@@ -36,10 +36,11 @@ from . import services as _sv  # noqa: E402
 with SessionLocal() as _db:
     _sv.single_master_migrate(_db)  # salonchi — bitta odam
     _sv.ensure_admin(_db)
-    if settings.SMS_MODE == "test":
+    _sv.ensure_shops(_db)
+    if settings.DEMO_LOGINS:
         _sv.ensure_demo_logins(_db)
 
-for r in (public, client, salon, seller, admin, telegram):
+for r in (pay_api, public, client, salon, seller, admin, telegram):
     app.include_router(r.router)
 
 

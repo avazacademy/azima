@@ -4,11 +4,12 @@
 {% set ST = {'new': ('ok','Yangi'), 'accepted': ('warn','Qabul qilindi'), 'shipping': ('warn',"Yo'lda"), 'delivered': ('done','Yetkazildi'), 'cancelled': ('err','Bekor')} %}
 <div class="s-head">{{ icon('wallet', 38, 1.6) }}<div><h1>Hisob</h1><p>Sotuvchi hisobingiz va shu oydagi moliyaviy ko'rsatkichlar</p></div></div>
 <div class="s-stats four">
-  <div class="s-stat rose"><span>{{ icon('wallet', 26) }}</span><div><small>Yetkazilganlar</small><b>{{ n }}</b></div></div>
-  <div class="s-stat gold"><span>{{ icon('coins', 26) }}</span><div><small>Savdo</small><b>{{ mln(gross) }}</b></div></div>
-  <div class="s-stat pink"><span>{{ icon('percent', 26, 2) }}</span><div><small>Komissiya ({{ pct }}%)</small><b class="neg">−{{ mln(commission) }}</b></div></div>
-  <div class="s-stat green"><span>{{ icon('check', 26, 2) }}</span><div><small>Sizga tushadi</small><b class="pos">{{ mln(net) }}</b></div></div>
+  <div class="s-stat rose"><span>{{ icon('wallet', 26) }}</span><div><small>Savdo ({{ mo.n }} ta)</small><b>{{ mln(mo.gross) }}</b></div></div>
+  <div class="s-stat gold"><span>{{ icon('card', 26) }}</span><div><small>Karta ({{ mo.n_card }} ta)</small><b>{{ mln(mo.card) }}</b></div></div>
+  <div class="s-stat green"><span>{{ icon('coins', 26) }}</span><div><small>Naqd ({{ mo.n_cash }} ta)</small><b>{{ mln(mo.cash) }}</b></div></div>
+  <div class="s-stat pink"><span>{{ icon('percent', 26, 2) }}</span><div><small>Komissiya ({{ pct }}%)</small><b class="neg">−{{ mln(mo.commission) }}</b></div></div>
 </div>
+<div class="s-low" style="{{ 'background:#E4F3EB;color:#1B6B3A' if mo.balance >= 0 }}">{{ icon('wallet', 20) }}<span>{% if mo.balance >= 0 %}<b>Platforma sizga o'tkazadi: {{ money(mo.balance) }} so'm.</b>{% else %}<b>Siz platformaga to'laysiz: {{ money(-mo.balance) }} so'm.</b>{% endif %} Karta puli platformaga, naqd pul sizga tushadi. Hisob shu oydagi yetkazilgan buyurtmalar bo'yicha.</span></div>
 <section class="s-table">
   <div class="s-row acc s-th"><span>#</span><span>Mijoz</span><span>Sana</span><span>Summa</span><span>Holat</span></div>
   {% for o in rows %}

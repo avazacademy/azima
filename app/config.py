@@ -38,6 +38,8 @@ class Settings:
     ADMIN_PASSWORD = _secret("ADMIN_PASSWORD", 12)
     ADMIN_PASSWORD_SET = bool(os.getenv("ADMIN_PASSWORD", "").strip())
     PUBLIC_URL = os.getenv("PUBLIC_URL", "https://azima.uz/")
+    # Faqat dasturchi kompyuterida: birinchi mijoz/salon/do'kon hisobiga ma'lum login-parol qo'yadi
+    DEMO_LOGINS = os.getenv("DEMO_LOGINS", "0") == "1"
     TRIAL_DAYS = 7
     SITE_NAME = "Azima"
 

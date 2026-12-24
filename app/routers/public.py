@@ -232,6 +232,20 @@ def pay_do(pid: int, request: Request, result: str = Form("ok"), db: Session = D
     return redirect(back)
 
 
+@router.get("/tolov/{pid}/holat")
+def pay_status(pid: int, request: Request, db: Session = Depends(get_db)):
+    """Click/Payme sahifasidan qaytganda: natijani provayder serveri alohida yuboradi."""
+    user = current_user(request, db)
+    p = db.get(m.Payment, pid)
+    if not user or not p or p.user_id != user.id:
+        return redirect("/")
+    if p.status == "paid":
+        flash(request, f"To'lov qabul qilindi: {sv.money(p.amount)} so'm", "ok")
+        back = request.session.pop("pay_back", None) or ROLE_HOME[user.role]
+        return redirect(request.session.pop("pay_next", None) or back)
+    return render(request, "public/pay_status.html", db, user, p=p, back=request.session.get("pay_back", "/"))
+
+
 @router.get("/xabarlar")
 def notifications(request: Request, db: Session = Depends(get_db)):
     user = current_user(request, db)
