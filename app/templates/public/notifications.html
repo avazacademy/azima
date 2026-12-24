@@ -2,7 +2,7 @@
 {% block title %}Xabarlar{% endblock %}
 {% block content %}
 <div class="page-h"><h1>Xabarlar</h1></div>
-<div class="card padx list" style="max-width:760px">
+<div class="card padx list">
   {% for n in rows %}
   <div class="li"><span class="qi" style="width:38px;height:38px;{{ '' if not n.read else 'background:var(--soft);color:var(--ink3)' }}">{{ icon('bell', 18) }}</span>
     <div class="grow"><div class="{{ 'b' if not n.read }}" style="white-space:pre-line;overflow-wrap:anywhere">{{ n.text }}</div><div class="xs muted">{{ n.created_at.strftime('%d.%m.%Y %H:%M') }}</div></div></div>

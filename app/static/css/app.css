@@ -106,8 +106,8 @@ button{cursor:pointer}
   backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
   border-bottom:1px solid var(--line)
 }
-.top .in-top{max-width:1200px;margin:0 auto;padding:10px 28px;display:flex;align-items:center;gap:12px}
-.content{max-width:1200px;margin:0 auto;padding:28px 28px 56px}
+.top .in-top{max-width:1720px;margin:0 auto;padding:10px 28px;display:flex;align-items:center;gap:12px}
+.content{max-width:1720px;margin:0 auto;padding:28px 28px 56px}
 .page-h{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:24px}
 .page-h .sub{font-size:13px;color:var(--muted)}
 .pub-head{background:#fff;border-bottom:1px solid var(--line)}

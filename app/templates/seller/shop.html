@@ -3,7 +3,7 @@
 {% block content %}
 <div class="s-head">{{ icon('building', 38, 1.6) }}<div><h1>Do'kon profili</h1><p>Mijozlar ko'radigan ma'lumotlar va to'lov usullari</p></div></div>
 {% if shop.status != 'active' %}<div class="s-low">{{ icon('alert', 20) }}<span><b>Do'kon yopilgan.</b> Mahsulotlaringiz mijozlarga ko'rinmaydi. Admin bilan bog'laning.</span></div>{% endif %}
-<form method="post" enctype="multipart/form-data" class="s-form" style="max-width:760px">
+<form method="post" enctype="multipart/form-data" class="s-form">
   <label class="wide"><span>Do'kon nomi <i>*</i></span><input name="name" required maxlength="100" value="{{ shop.name }}"></label>
   <label>Turi<select name="kind">{% for k in kinds %}<option {{ 'selected' if k == shop.kind }}>{{ k }}</option>{% endfor %}</select></label>
   <label>Telefon<input name="phone" value="{{ shop.phone }}"></label>
