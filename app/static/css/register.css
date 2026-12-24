@@ -199,3 +199,7 @@
 .rg-owner a{color:#8c1f42;text-decoration:underline}
 .rg-done-owner{font-size:14px!important;color:#7a6a6e}
 .rg-done-owner a{color:#8c1f42;font-weight:600;text-decoration:underline}
+
+.rg a.rg-tg{display:flex;align-items:center;justify-content:center;gap:12px;max-width:430px;min-height:58px;margin:0 auto 20px;padding:8px 18px;border-radius:16px;background:#1c7fb8;color:#fff;font-size:17px;font-weight:700;text-decoration:none}
+.rg a.rg-tg:hover{filter:brightness(1.08)}
+.rg-confirm>p.rg-then{margin-bottom:12px}

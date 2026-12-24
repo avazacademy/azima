@@ -51,6 +51,10 @@ Admin har bir do'konga ikki shartdan birini tanlaydi:
 
 Karta puli platformaga, naqd pul do'konga tushadi. Qoldiq = karta tushumi + bonus bilan yopilgan qism − komissiya − oylik − do'konga berilgan pul + do'kondan olingan pul. Berilgan va olingan pulni admin `/admin/dokonlar/ID/hisob` sahifasida yozadi; xato yozuv o'chirilmaydi, bekor qilinadi. Do'kon egasi shu hisobni `/sotuvchi/hisob` da ko'radi va provayder ulangan bo'lsa qarzini Click/Payme orqali to'laydi.
 
+## Tasdiqlash kodi
+
+Ro'yxatdan o'tish kodi Telegram bot orqali beriladi: mijoz saytdagi tugma bilan botni ochadi, o'z raqamini ulashadi, raqam saytda yozilganiga mos bo'lsa bot kodni yuboradi. Buning uchun `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_NAME` va webhook kerak. `SMS_MODE=live` va `SMS_TOKEN` yozilsa kod SMS bilan ketadi. Bot ham, SMS ham bo'lmasa kod ekranda ko'rinadi (faqat kompyuterda sinash uchun).
+
 ## Karta to'lovi (Click / Payme)
 
 1. `.env` da `PAYMENT_MODE=live` qiling va provayder bergan kalitlarni yozing.
@@ -68,7 +72,6 @@ Kaliti to'liq bo'lmagan provayder mijozga ko'rsatilmaydi va faqat naqd qoladi. `
 
 ## Hali ulanmagan
 
-- **SMS:** `app/services.py` dagi `send_sms_code()` ga provayder ulanishi kerak. Hozir kod ekranda ko'rinadi.
 - **Do'konlarga pul o'tkazish** avtomatik emas: pulni admin o'zi o'tkazadi va daftarga yozadi.
 
 ## Testlar

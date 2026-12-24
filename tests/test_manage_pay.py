@@ -354,5 +354,56 @@ with SessionLocal() as s:
     demo.add(s)
     ok("Gulshan SPA" in cl.get("/app/salonlar").text and count() == new, "qayta ochiladi")
 
+print("10. Kod Telegram bot orqali, salon raqami Premium'da")
+from app import tg  # noqa: E402
+sal2 = get(m.Salon, m.Salon.name == "Gulshan SPA")
+secret_no = sal2.phone.replace(" ", "")
+page = lambda c: c.get(f"/app/salon/{sal2.id}").text.replace(" ", "")
+with SessionLocal() as s:
+    me = s.scalar(select(m.User).where(m.User.first_name == "Nargiza"))
+    s.query(m.Subscription).filter_by(user_id=me.id).delete()
+    s.commit()
+    ok(secret_no not in page(ap) and "Premium'da" in ap.get(f"/app/salon/{sal2.id}").text, "obunasiz salon raqami ko'rinmaydi")
+    sv.extend_subscription(s, me, "trial", 7)
+    s.commit()
+    ok(secret_no not in page(ap), "sinov davrida ham ko'rinmaydi")
+    sv.extend_subscription(s, me, "premium", 30)
+    s.commit()
+    ok(secret_no in page(ap), "Premium olgach ko'rinadi")
+settings.TELEGRAM_BOT_TOKEN, sent, upd = "1:sinov", [], iter(range(1, 999))
+tg._outbox.queue.clear()
+
+
+def bot(uid, **msg):
+    TestClient(app).post("/tg/webhook", headers={"X-Telegram-Bot-Api-Secret-Token": tg.webhook_secret()},
+                         json={"update_id": next(upd), "message": {"chat": {"id": uid, "type": "private"}, "from": {"id": uid}, **msg}})
+    out = list(tg._outbox.queue)
+    tg._outbox.queue.clear()
+    return next((x for x in out if x[0] == uid), (0, "", None))
+
+
+T = "+998901115577"
+nt = TestClient(app)
+post(nt, "/royxat/1", first_name="Sabo", phone=T, agree="1", region="Surxondaryo viloyati", district="Denov")
+post(nt, "/royxat/2", username="sabo", password="parol123", password2="parol123")
+html = nt.get("/royxat?qadam=3").text
+code = get(m.SmsCode).code
+ok("?start=kod" in html and f"kodi — {code}" not in html and "yuborildi" not in html, "sahifa botga yo'llaydi, kod ekranda chiqmaydi")
+ok("request_contact" in str(bot(501, text="/start kod")[2]), "bot raqam so'raydi")
+ok(code not in bot(502, contact={"phone_number": T, "user_id": 501})[1], "birovning raqami bilan kod berilmaydi")
+ok(code not in bot(502, contact={"phone_number": T})[1], "egasi noma'lum kontaktga kod berilmaydi")
+ok(code not in bot(503, contact={"phone_number": "998907770011", "user_id": 503})[1], "boshqa raqamga kod berilmaydi")
+ok(code in bot(501, contact={"phone_number": T[1:], "user_id": 501})[1], "raqam egasiga kod keladi")
+post(nt, "/royxat/kod")
+code2 = get(m.SmsCode).code
+ok([x for x in list(tg._outbox.queue) if x[0] == 501 and code2 in x[1]], "yangi kod to'g'ri botga boradi")
+tg._outbox.queue.clear()
+wrong = f"{(int(code2) + 1) % 10000:04d}"
+ok(post(nt, "/royxat/3", code=wrong) == "/royxat?qadam=3", "noto'g'ri kod o'tmaydi")
+ok(post(nt, "/royxat/3", code=code2) == "/royxat/tayyor" and get(m.User).telegram_id == 501, "ro'yxatdan o'tdi, Telegram ulandi")
+ok("allaqachon" in bot(501, contact={"phone_number": T, "user_id": 501})[1], "bor raqamga kod berilmaydi")
+ok(isinstance(tg._markup(("A", "https://a")), dict) and tg._markup({"remove_keyboard": True}) == {"remove_keyboard": True}, "bot tugmalari")
+settings.TELEGRAM_BOT_TOKEN = ""
+
 print(f"\nNatija: {passed} o'tdi, {failed} xato")
 sys.exit(1 if failed else 0)

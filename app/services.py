@@ -177,6 +177,11 @@ def has_premium(plan: str) -> bool:
     return plan in ("premium", "trial")
 
 
+def sees_salon_phone(db: Session, user: m.User, salon: m.Salon) -> bool:
+    """Salon raqami faqat Premium olganlarga (sinov davri kirmaydi) va salon egasining o'ziga."""
+    return salon.owner_id == user.id or user_plan(db, user) == "premium"
+
+
 def extend_subscription(db: Session, user: m.User, plan: str, days: int, method="click"):
     s = active_subscription(db, user)
     now = datetime.now()
@@ -752,16 +757,49 @@ def clear_fails(ip: str, login: str):
         _fails.pop((ip, login), None)
 
 
-# ---------- SMS (sinov rejimi) ----------
+# ---------- tasdiqlash kodi: Telegram bot, SMS yoki sinov ----------
+CODE_MINUTES = 10
+
+
+def code_channel() -> str:
+    """'sms' — token bilan live; 'telegram' — bot ulangan; 'test' — kod ekranda ko'rinadi (faqat botsiz kompyuterda)."""
+    if settings.SMS_MODE == "live" and (settings.SMS_TOKEN or not settings.TELEGRAM_BOT_TOKEN):
+        return "sms"
+    return "telegram" if settings.TELEGRAM_BOT_TOKEN else "test"
+
+
+def _last_code(db: Session, phone: str) -> m.SmsCode | None:
+    return db.scalar(select(m.SmsCode).where(m.SmsCode.phone == phone, m.SmsCode.used == False)  # noqa: E712
+                     .order_by(m.SmsCode.id.desc()))
+
+
 def send_sms_code(db: Session, phone: str) -> str:
-    code = settings.TEST_SMS_CODE if settings.SMS_MODE == "test" else f"{secrets.randbelow(10000):04d}"
-    db.add(m.SmsCode(phone=phone, code=code))
+    channel, old = code_channel(), _last_code(db, phone)
+    code = settings.TEST_SMS_CODE if channel == "test" else f"{secrets.randbelow(10000):04d}"
+    row = m.SmsCode(phone=phone, code=code)
+    if channel == "telegram" and old and old.tg_id:  # raqamini botda tasdiqlagan: yangi kod to'g'ri o'sha chatga ketadi
+        row.tg_id = old.tg_id
+        tg.queue_message(db, row.tg_id, code_text(code), {"remove_keyboard": True})
+    db.add(row)
     db.commit()
-    if settings.SMS_MODE == "test":
-        log.warning("[SMS SINOV] %s raqamiga kod: %s", phone, code)
-    else:
+    if channel == "sms":
         _send_sms(phone, f"Azima tasdiqlash kodi: {code}")
+    elif channel == "test":
+        log.warning("[SMS SINOV] %s raqamiga kod: %s", phone, code)
     return code
+
+
+def code_text(code: str) -> str:
+    return f"Azima tasdiqlash kodingiz: {code}\n\nUni saytdagi sahifaga kiriting. Kod {CODE_MINUTES} daqiqa ishlaydi, hech kimga bermang."
+
+
+def telegram_code(db: Session, phone: str, tg_id: int) -> str:
+    """Botda o'z raqamini ulashgan odamga kod matni; saytda ro'yxat boshlanmagan bo'lsa bo'sh."""
+    row = _last_code(db, phone)
+    if not row or datetime.now() - row.created_at > timedelta(minutes=CODE_MINUTES):
+        return ""
+    row.tg_id = tg_id
+    return code_text(row.code)
 
 
 def _send_sms(phone: str, text: str):
@@ -782,16 +820,15 @@ def _send_sms(phone: str, text: str):
         log.error("[SMS] Yuborib bo'lmadi: %s", e)
 
 
-def check_sms_code(db: Session, phone: str, code: str) -> bool:
-    row = db.scalar(select(m.SmsCode).where(m.SmsCode.phone == phone, m.SmsCode.used == False)  # noqa
-                    .order_by(m.SmsCode.id.desc()))
+def check_sms_code(db: Session, phone: str, code: str) -> m.SmsCode | None:
+    row = _last_code(db, phone)
     if not row or row.code != code.strip():
-        return False
-    if datetime.now() - row.created_at > timedelta(minutes=10):
-        return False
+        return None
+    if datetime.now() - row.created_at > timedelta(minutes=CODE_MINUTES):
+        return None
     row.used = True
     db.commit()
-    return True
+    return row
 
 
 def normalize_phone(raw: str) -> str:

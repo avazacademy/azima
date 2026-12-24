@@ -66,8 +66,8 @@ def set_webhook() -> str:
     return r.text
 
 
-def queue_message(db, chat_id: int, text: str, button: tuple | None = None, msg_id: int | None = None):
-    """Xabar faqat tranzaksiya saqlangach ketadi. button: (matn, havola); msg_id: holati yoziladigan AdminMessage."""
+def queue_message(db, chat_id: int, text: str, button: tuple | dict | None = None, msg_id: int | None = None):
+    """Xabar faqat tranzaksiya saqlangach ketadi. button: (matn, havola) yoki tayyor reply_markup; msg_id: holati yoziladigan AdminMessage."""
     if settings.TELEGRAM_BOT_TOKEN:
         db.info.setdefault("tg", []).append((chat_id, text, button, msg_id))
 
@@ -83,9 +83,15 @@ def _drop(session):
     session.info.pop("tg", None)
 
 
-def _send(client: httpx.Client, chat_id: int, text: str, button: tuple | None = None) -> bool:
+def _markup(button: tuple | dict | None) -> dict:
+    if isinstance(button, dict):
+        return button
     key = {"text": button[0], "url": button[1]} if button else {"text": "AZIMA'ni ochish", "web_app": {"url": settings.PUBLIC_URL}}
-    body = {"chat_id": chat_id, "text": text[:4000], "reply_markup": {"inline_keyboard": [[key]]}}
+    return {"inline_keyboard": [[key]]}
+
+
+def _send(client: httpx.Client, chat_id: int, text: str, button: tuple | dict | None = None) -> bool:
+    body = {"chat_id": chat_id, "text": text[:4000], "reply_markup": _markup(button)}
     for attempt in range(4):
         try:
             r = client.post(f"https://api.telegram.org/bot{settings.TELEGRAM_BOT_TOKEN}/sendMessage", json=body)

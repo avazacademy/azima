@@ -130,15 +130,35 @@ def tg_webhook(upd: dict = Body(...), x_telegram_bot_api_secret_token: str = Hea
     chat = msg.get("chat") or {}
     if uid in _seen or chat.get("type") != "private":
         return {"ok": True}
-    _on_message(db, chat["id"], (msg.get("text") or msg.get("caption") or "").strip(), "text" in msg)
+    if msg.get("contact"):
+        _on_contact(db, chat["id"], (msg.get("from") or {}).get("id"), msg["contact"])
+    else:
+        _on_message(db, chat["id"], (msg.get("text") or msg.get("caption") or "").strip(), "text" in msg)
     db.commit()
     _seen.append(uid)
     return {"ok": True}
 
 
+ASK_PHONE = {"keyboard": [[{"text": "📱 Raqamimni yuborish", "request_contact": True}]], "resize_keyboard": True, "one_time_keyboard": True}
+
+
+def _on_contact(db, chat_id: int, sender: int | None, card: dict):
+    """Ro'yxatdan o'tish kodi faqat raqamning haqiqiy egasiga beriladi."""
+    say = lambda t, kb={"remove_keyboard": True}: tg.queue_message(db, chat_id, t, kb)  # noqa: E731
+    if not sender or card.get("user_id") != sender:
+        return say("Faqat o'zingizning raqamingizni pastdagi tugma orqali yuboring.", ASK_PHONE)
+    ph = sv.normalize_phone(str(card.get("phone_number", "")))
+    if db.scalar(select(m.User.id).where(m.User.phone == ph)):
+        return say("Bu raqam allaqachon ro'yxatdan o'tgan. Saytga login va parolingiz bilan kiring.")
+    say(sv.telegram_code(db, ph, sender) or f"{sv.pretty_phone(ph)} raqami uchun kod so'ralmagan yoki muddati o'tgan. "
+        "Saytda ro'yxatdan o'tishda aynan shu raqamni yozing yoki «Yangi kod olish» ni bosing, keyin raqamni qayta yuboring.")
+
+
 def _on_message(db, chat_id: int, text: str, is_text: bool):
     say = lambda t: tg.queue_message(db, chat_id, t)  # noqa: E731
     if text.startswith("/start"):
+        if text[6:].strip() == "kod":
+            return tg.queue_message(db, chat_id, "Tasdiqlash kodini olish uchun pastdagi «Raqamimni yuborish» tugmasini bosing.", ASK_PHONE)
         aid = tg.read_admin_code(text[6:].strip())
         admin = db.get(m.User, aid) if aid else None
         if admin and admin.role == m.ADMIN:

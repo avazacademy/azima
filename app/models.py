@@ -470,6 +470,7 @@ class SmsCode(Base):
     code: Mapped[str] = mapped_column(String(6))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
     used: Mapped[bool] = mapped_column(Boolean, default=False)
+    tg_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)  # kod so'ragan Telegram hisobi
 
 
 class ProductImage(Base):

@@ -25,7 +25,8 @@
       <p>{{ icon('clock', 18) }}<span>{{ s.open_weekday.replace('-', '–') }} (Du–Ju){% if s.open_saturday %} · Shanba {{ s.open_saturday.replace('-', '–') }}{% endif %}{% if s.open_sunday %} · Yakshanba {{ s.open_sunday.replace('-', '–') }}{% endif %}</span></p>
       <div class="sd-acts">
         <a target="_blank" rel="noopener" href="https://yandex.uz/maps/?pt={{ s.lng }},{{ s.lat }}&z=17">{{ icon('map', 18) }}<span>Xarita</span></a>
-        <a href="tel:{{ s.phone.replace(' ', '') }}">{{ icon('phone', 18) }}<span>Qo'ng'iroq</span></a>
+        {% if phone %}<a href="tel:{{ phone.replace(' ', '') }}">{{ icon('phone', 18) }}<span>Qo'ng'iroq</span></a>
+        {% else %}<a href="/app/obuna">{{ icon('phone', 18) }}<span>Premium'da</span></a>{% endif %}
         <form method="post" action="/app/salon/{{ s.id }}/saqlash"><button class="{{ 'on' if saved }}">{{ icon('heart', 18) }}<span>{{ 'Saqlangan' if saved else 'Saqlash' }}</span></button></form>
       </div>
     </div>
@@ -115,7 +116,7 @@
       <h3>Salon haqida</h3>
       <div class="muted" style="line-height:1.7;font-size:14px">{{ s.about or 'Ma\'lumot qo\'shilmagan.' }}</div>
       <div class="small stack s10">
-        <div><span class="muted">Telefon:</span> <b>{{ s.phone }}</b></div>
+        <div><span class="muted">Telefon:</span> {% if phone %}<b>{{ phone }}</b>{% else %}<a href="/app/obuna" style="text-decoration:underline">Premium obunada ko'rinadi</a>{% endif %}</div>
         {% if s.instagram %}<div><span class="muted">Instagram:</span> <b>@{{ s.instagram.lstrip('@') }}</b></div>{% endif %}
       </div>
       <div class="row wrap" style="gap:6px">

@@ -337,7 +337,7 @@ bad.post("/admin/kirish", data={"username": "admin", "password": "test-admin"})
 ok(bad.get("/admin/foydalanuvchilar", follow_redirects=False).status_code == 303, "admin kirishi ham cheklanadi")
 settings.SMS_MODE = "live"
 s = db()
-ok(len({sv.send_sms_code(s, "+998000000000") for _ in range(6)}) > 1, "live rejimda SMS kod tasodifiy")
+ok(len({sv.send_sms_code(s, "+998000000000") for _ in range(6)}) > 1, "live rejimda kod tasodifiy")
 s.close()
 settings.SMS_MODE = "test"
 

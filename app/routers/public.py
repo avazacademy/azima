@@ -74,7 +74,8 @@ def register_page(request: Request, qadam: int = 1, db: Session = Depends(get_db
     step = qadam if qadam in REG_STEPS else 1
     ph = reg.get("phone", "")
     return render(request, "public/register.html", db, None, phone=sv.pretty_phone(ph) if ph else "",
-                  admin_phone=ADMIN_PHONE, admin_tg=ADMIN_TG, step=step, steps=REG_STEPS, reg=reg, regions=sv.REGIONS)
+                  admin_phone=ADMIN_PHONE, admin_tg=ADMIN_TG, step=step, channel=sv.code_channel(),
+                  bot_url=f"https://t.me/{settings.TELEGRAM_BOT_NAME}?start=kod", steps=REG_STEPS, reg=reg, regions=sv.REGIONS)
 
 
 @router.post("/royxat/1")
@@ -141,8 +142,8 @@ def register_step2(request: Request, username: str = Form(""), password: str = F
     reg["password_hash"] = sv.hash_password(password)
     request.session["reg"] = reg
     code = sv.send_sms_code(db, ph)
-    if settings.SMS_MODE == "test":
-        flash(request, f"Sinov rejimi: SMS kod — {code}", "info")
+    if sv.code_channel() == "test":
+        flash(request, f"Sinov rejimi: tasdiqlash kodi — {code}", "info")
     return redirect("/royxat?qadam=3")
 
 
@@ -153,7 +154,9 @@ def register_resend(request: Request, db: Session = Depends(get_db)):
     if not ph:
         return redirect("/royxat")
     code = sv.send_sms_code(db, ph)
-    flash(request, "Kod qayta yuborildi" + (f": {code}" if settings.SMS_MODE == "test" else ""), "info")
+    channel = sv.code_channel()
+    flash(request, {"test": f"Yangi kod: {code}", "sms": "Kod qayta yuborildi"}.get(
+        channel, "Yangi kod tayyor. Botga kelmagan bo'lsa, raqamingizni botda qayta yuboring"), "info")
     return redirect("/royxat?qadam=3")
 
 
@@ -167,7 +170,8 @@ def register_finish(request: Request, code: str = Form(""), db: Session = Depend
     if sv.too_many_fails(ip, key):
         flash(request, sv.TOO_MANY, "err")
         return redirect("/royxat?qadam=3")
-    if not sv.check_sms_code(db, ph, code):
+    confirmed = sv.check_sms_code(db, ph, code)
+    if not confirmed:
         sv.add_fail(ip, key)
         flash(request, "Kod noto'g'ri yoki eskirgan", "err")
         return redirect("/royxat?qadam=3")
@@ -181,6 +185,8 @@ def register_finish(request: Request, code: str = Form(""), db: Session = Depend
                birth_date=reg.get("birth_date", ""), region=reg.get("region", ""), district=reg.get("district", ""),
                username=reg["username"], password_hash=reg["password_hash"], referral_code=sv.gen_code(6))
     sv.create_client(db, u, reg.get("referral", ""))
+    if confirmed.tg_id and not db.scalar(select(m.User.id).where(m.User.telegram_id == confirmed.tg_id)):
+        u.telegram_id = confirmed.tg_id  # yozilish va eslatmalar ham shu botga keladi
     sv.notify_new_user(db, u)
     db.commit()
     home = sign_in(request, u)

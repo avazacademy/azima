@@ -41,7 +41,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&display=swap">
 <link rel="stylesheet" href="/static/css/landing.css?v=6">
-<link rel="stylesheet" href="/static/css/register.css?v=6">
+<link rel="stylesheet" href="/static/css/register.css?v=7">
 
 <div class="az rg">
   {% include "public/_azhead.html" %}
@@ -213,13 +213,17 @@
         <form method="post" action="/royxat/3" class="rg-form rg-confirm">
           <div class="rg-phone" aria-hidden="true">{{ ic('smsphone', 74) }}<span>•••</span></div>
           <h2>Tasdiqlash kodi</h2>
-          <p><b>{{ phone }}</b> raqamingizga 4 xonali tasdiqlash kodi yuborildi. Iltimos, kodni kiriting.</p>
+          {% if channel == 'telegram' %}<p>Kod Telegram bot orqali keladi. Botni oching, <b>Start</b> ni, keyin <b>«Raqamimni yuborish»</b> tugmasini bosing. Telegramingiz <b>{{ phone }}</b> raqamida bo'lishi kerak.</p>
+          <a class="rg-tg" href="{{ bot_url }}" target="_blank" rel="noopener"><svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.9 4.300 18.700 19.400c-.2 1-.9 1.300-1.700.8l-4.800-3.500-2.300 2.200c-.3.3-.5.5-1 .5l.3-4.900 8.900-8c.4-.3-.1-.5-.6-.2l-11 6.900-4.700-1.500c-1-.3-1-1 .2-1.500l18.500-7.100c.9-.3 1.600.2 1.400 1.200z"/></svg> Telegram botdan kod olish</a>
+          <p class="rg-then">Bot yuborgan 4 xonali kodni shu yerga yozing:</p>
+          {% elif channel == 'sms' %}<p><b>{{ phone }}</b> raqamingizga 4 xonali tasdiqlash kodi yuborildi. Iltimos, kodni kiriting.</p>
+          {% else %}<p>Sinov rejimi: xabar yuborilmaydi, kod ekranda ko'rsatiladi.</p>{% endif %}
           <div class="rg-otp">
-            <input id="code" name="code" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="one-time-code" aria-label="4 xonali tasdiqlash kodi" required autofocus>
+            <input id="code" name="code" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="one-time-code" aria-label="4 xonali tasdiqlash kodi" required {{ 'autofocus' if channel != 'telegram' }}>
             <span></span><span></span><span></span><span></span>
           </div>
-          <p class="rg-timer">{{ ic('clock', 20) }} <span id="tm-wrap">Qayta yuborish: <b id="timer">01:00</b></span>
-            <button type="submit" form="resend-form" id="resend" hidden>Kodni qayta yuborish</button></p>
+          <p class="rg-timer">{{ ic('clock', 20) }} <span id="tm-wrap">Yangi kod olish: <b id="timer">01:00</b></span>
+            <button type="submit" form="resend-form" id="resend" hidden>Yangi kod olish</button></p>
           <div class="rg-nav">
             <a class="rg-prev" href="/royxat?qadam=2">{{ ic('back', 20) }} Orqaga</a>
             <button class="rg-submit" type="submit">Ro'yxatdan o'tishni yakunlash {{ ic('check', 22) }}</button>

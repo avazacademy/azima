@@ -132,7 +132,8 @@ def salon_page(sid: int, request: Request, tab: str = "xizmatlar", db: Session =
     works = db.scalars(select(m.MasterWork).join(m.Master).where(m.Master.salon_id == sid)).all()
     saved_ids = request.session.get("saved", [])
     return render(request, "client/salon.html", db, user, "salonlar", s=s, groups=groups, rating=rating, cnt=cnt,
-                  reviews=reviews, tab=tab, photos=photos, works=works, saved=sid in saved_ids)
+                  reviews=reviews, tab=tab, photos=photos, works=works, saved=sid in saved_ids,
+                  phone=s.phone if sv.sees_salon_phone(db, user, s) else "")
 
 
 @router.post("/salon/{sid}/saqlash")
