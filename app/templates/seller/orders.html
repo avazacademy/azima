@@ -6,10 +6,11 @@
 <div class="s-head">{{ icon('bag', 36, 1.6) }}<div><h1>Buyurtmalar</h1><p>Barcha buyurtmalar va ularning holati</p></div></div>
 
 {% macro grow(v) %}{% if v is not none %}<em class="{{ 'down' if v < 0 }}" title="O'tgan oyga nisbatan">{{ '+' if v > 0 }}{{ v }}% {{ '↓' if v < 0 else '↑' }}</em>{% endif %}{% endmacro %}
-<div class="s-stats three">
+<div class="s-stats four">
+  <div class="s-stat pink"><span>{{ icon('coins', 26) }}</span><div><small>Bugungi savdo</small><b>{{ mln(stats.today) }}</b></div></div>
   <div class="s-stat rose"><span>{{ icon('bag', 26) }}</span><div><small>Yangi buyurtmalar</small><b>{{ counts.yangi }}</b>{{ grow(stats.new_g) }}</div></div>
   <div class="s-stat green"><span>{{ icon('check', 26, 2) }}</span><div><small>Yakunlangan</small><b>{{ counts.yetkazildi }}</b>{{ grow(stats.done_g) }}</div></div>
-  <div class="s-stat gold"><span>{{ icon('coins', 26) }}</span><div><small>Jami savdo</small><b>{{ money(stats.total) }} <i>so'm</i></b>{{ grow(stats.sum_g) }}</div></div>
+  <div class="s-stat gold"><span>{{ icon('coins', 26) }}</span><div><small>Jami savdo</small><b title="{{ money(stats.total) }} so'm">{{ mln(stats.total) }}</b>{{ grow(stats.sum_g) }}</div></div>
 </div>
 
 <div class="s-bar">
@@ -26,7 +27,7 @@
       <span><em class="s-id">#{{ o.id }}</em></span>
       <span class="s-who"><i class="av">{{ o.client.initials }}</i><span><b>{{ o.client.full_name }}</b><small>{{ pretty_phone(o.client.phone) }}</small></span></span>
       <span class="s-items">{% for it in o.items %}<span class="s-item"><img src="{{ it.product.image or '/static/img/pages/' ~ ART.get(it.product.category, 'cat-cream') ~ '.jpg' }}" alt=""><span><b>{{ it.product.name }}</b><small>×{{ it.qty }}</small></span></span>{% endfor %}</span>
-      <span class="s-sum"><b>{{ money(o.total) }} so'm</b></span>
+      <span class="s-sum"><b>{{ money(o.total) }} so'm</b><br><em class="s-st {{ 'gray' if o.method == 'naqd' else ('ok' if o.paid else 'warn') }}" style="margin-top:4px">{{ 'Naqd' if o.method == 'naqd' else (PAY_NAMES.get(o.method, o.method) ~ (" ✓" if o.paid else ' kutilmoqda')) }}</em></span>
       <span><em class="s-st {{ ST[o.status][0] }}">{{ ST[o.status][1] }}</em></span>
       <span class="s-date">{% if o.created_at.date() == today %}Bugun{% else %}{{ dayname(o.created_at.date()) }}{% endif %}, {{ o.created_at.strftime('%H:%M') }}</span>
       <button type="button" class="s-more" aria-label="Batafsil" aria-expanded="false" onclick="var a=this.closest('article');this.setAttribute('aria-expanded',a.classList.toggle('open'))">{{ icon('more', 22, 3) }}</button>

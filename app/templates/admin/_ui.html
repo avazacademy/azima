@@ -1,0 +1,29 @@
+{% from "partials/icons.html" import icon %}
+{% macro field(label, name, value='', type='text', ph='', wide=false, req=false, hint='', extra='') -%}
+<label class="f1 {{ 'wide' if wide }}">{{ label }}<input class="in" name="{{ name }}" type="{{ type }}" value="{{ value if value is not none }}" placeholder="{{ ph }}" {{ 'required' if req }} {{ extra }}>{% if hint %}<small>{{ hint }}</small>{% endif %}</label>
+{%- endmacro %}
+{% macro file(label, name, cur='', multiple=false) -%}
+<label class="a-file">{% if cur %}<img src="{{ cur }}" alt="">{% else %}{{ icon('image', 26, 1.6) }}{% endif %}<span><b>{{ label }}</b><br><small>JPG, PNG · 8 MB gacha</small></span><input type="file" name="{{ name }}" accept="image/*" {{ 'multiple' if multiple }} onchange="this.parentNode.querySelector('small').textContent=this.files.length?(this.files.length>1?this.files.length+' ta rasm':this.files[0].name):'JPG, PNG · 8 MB gacha'"></label>
+{%- endmacro %}
+{% macro owner_fields(old) -%}
+<div class="a-card"><h2>{{ icon('user', 20) }} Egasi</h2>
+  <div class="a-form">
+    {{ field('Telefon raqami', 'owner_phone', old.get('owner_phone', ''), 'tel', '+998 90 123 45 67', true, true, "Raqam tizimda bo'lsa, o'sha odam egasi bo'ladi. Bo'lmasa, quyidagilarni ham to'ldiring.") }}
+    {{ field('Ismi', 'owner_name', old.get('owner_name', ''), ph='Masalan: Dilnoza', wide=true) }}
+    {{ field('Login', 'login', old.get('login', ''), ph='dilnoza_salon', extra='autocapitalize=none autocomplete=off') }}
+    {{ field('Parol', 'password', '', ph='kamida 6 belgi', extra='autocomplete=new-password') }}
+  </div>
+  <p class="small muted mt12">Login va parolni egasiga o'zingiz berasiz. U shu bilan saytga kiradi.</p>
+</div>
+{%- endmacro %}
+{% macro service_fields(categories, x=none) -%}
+<div class="a-form">
+  {{ field('Xizmat nomi', 'name', x.name if x else '', ph="Masalan: Soch turmaklash", wide=true, req=true, extra='maxlength=120') }}
+  <label class="f1">Kategoriya<select class="in" name="category" required>{% if not x %}<option value="">Tanlang</option>{% elif x.category not in categories %}<option selected>{{ x.category }}</option>{% endif %}{% for c in categories %}<option {{ 'selected' if x and x.category == c }}>{{ c }}</option>{% endfor %}</select></label>
+  {{ field("Narxi (so'm)", 'price', x.price if x else '', 'number', '120000', req=true, extra='min=1000 step=1000 inputmode=numeric') }}
+  <label class="f1">Davomiyligi<select class="in" name="duration">{% set cur = x.duration if x else 60 %}{% for d in ([15,20,30,40,45,60,90,120,150,180,240] + ([cur] if cur not in [15,20,30,40,45,60,90,120,150,180,240] else []))|sort %}<option value="{{ d }}" {{ 'selected' if d == cur }}>{{ duration_text(d) }}</option>{% endfor %}</select></label>
+  {{ field("A'zo chegirmasi (%)", 'discount', x.member_discount if x else 10, 'number', extra='min=0 max=50') }}
+  <div class="wide">{{ file('Xizmat rasmi', 'photo', x.photo if x else '') }}</div>
+  <div class="wide a-checks">{% if x %}<label><input type="checkbox" name="active" value="1" {{ 'checked' if x.active }}> Faol</label>{% endif %}<label><input type="checkbox" name="free" value="1" {{ 'checked' if x and x.free_for_premium }}> Premium a'zoga oyiga 1 marta bepul</label></div>
+</div>
+{%- endmacro %}

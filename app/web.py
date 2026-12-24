@@ -5,7 +5,7 @@ from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 from .db import get_db
-from . import models as m, services as sv
+from . import models as m, services as sv, payments as pay
 from .config import settings
 
 TEMPLATES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "templates")
@@ -13,7 +13,7 @@ templates = Jinja2Templates(directory=TEMPLATES_DIR)
 templates.env.globals.update(
     money=sv.money, mln=sv.mln, dayname=sv.dayname, hm=sv.hm, duration_text=sv.duration_text,
     pretty_phone=sv.pretty_phone, WEEKDAYS=sv.WEEKDAYS, ROLE_NAMES=m.ROLE_NAMES, SITE=settings.SITE_NAME,
-    MONTHS=sv.MONTHS,
+    MONTHS=sv.MONTHS, card_methods=pay.card_methods, PAY_NAMES=pay.NAMES, test_pay=lambda: settings.PAYMENT_MODE == "test",
 )
 
 ROLE_HOME = {
@@ -45,16 +45,18 @@ NAV = {
         ("aksiya", "Aksiyalar", "/salon/aksiya", "tag"),
         ("sharhlar", "Sharhlar", "/salon/sharhlar", "star"),
         ("profil", "Salon profili", "/salon/profil", "building"),
-        ("tarif", "Tarif va to'lov", "/salon/tarif", "card"),
     ],
     m.SELLER: [
         ("buyurtmalar", "Buyurtmalar", "/sotuvchi", "bag"),
         ("mahsulotlar", "Mahsulotlar", "/sotuvchi/mahsulotlar", "box"),
+        ("mijozlar", "Mijozlar", "/sotuvchi/mijozlar", "users"),
         ("hisob", "Hisob", "/sotuvchi/hisob", "wallet"),
+        ("dokonim", "Do'kon profili", "/sotuvchi/profil", "building"),
     ],
     m.ADMIN: [
         ("panel", "Panel", "/admin", "chart"),
         ("salonlar", "Salonlar", "/admin/salonlar", "building"),
+        ("dokonlar", "Do'konlar", "/admin/dokonlar", "bag"),
         ("foydalanuvchilar", "Foydalanuvchilar", "/admin/foydalanuvchilar", "users"),
         ("tolovlar", "To'lovlar", "/admin/tolovlar", "card"),
         ("shikoyatlar", "Shikoyatlar", "/admin/shikoyatlar", "alert"),
@@ -67,8 +69,8 @@ NAV = {
 TABS = {
     m.CLIENT: ["bosh", "salonlar", "dokon", "yozilish", "profil"],
     m.SALON_OWNER: ["panel", "jadval", "mijozlar", "statistika", "menu"],
-    m.SELLER: ["buyurtmalar", "mahsulotlar", "hisob"],
-    m.ADMIN: ["panel", "salonlar", "foydalanuvchilar", "yozishmalar", "tolovlar"],
+    m.SELLER: ["buyurtmalar", "mahsulotlar", "mijozlar", "hisob", "dokonim"],
+    m.ADMIN: ["panel", "salonlar", "dokonlar", "foydalanuvchilar", "tolovlar"],
 }
 
 
@@ -135,6 +137,14 @@ def render(request: Request, name: str, db: Session, user: m.User | None = None,
         "user": user, "ui_role": ui_role, "switch": switch, "plan": plan, "is_premium": sv.has_premium(plan), "nav": nav, "tabs": tabs,
         "active": active, "flashes": flashes, "unread": unread, **ctx,
     })
+
+
+def sign_in(request: Request, u: m.User) -> str:
+    """Sessiyani ochadi va qayerga o'tishni qaytaradi (salon egasi bo'lib kelgan — ariza sahifasiga)."""
+    want = request.session.get("want")
+    request.session.clear()
+    request.session["uid"] = u.id
+    return "/app/salon-ochish" if want == "salon" and u.role == m.CLIENT else ROLE_HOME[u.role]
 
 
 def redirect(url: str):

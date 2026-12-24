@@ -6,6 +6,7 @@ from ..db import get_db
 from .. import models as m, services as sv, payments as pay, tg
 from ..config import settings
 from ..web import render, redirect, flash, require, current_user
+from .public import _username_problem
 
 router = APIRouter(prefix="/admin")
 A = require(m.ADMIN)
@@ -32,8 +33,6 @@ def panel(request: Request, db: Session = Depends(get_db)):
     premium = [s for s in paid if s.plan == "premium"]
     mrr = sum(sv.PLAN_PRICES.get(s.plan, sv.PLAN_PRICES["premium"]) for s in paid)  # eski "oddiy" obunalar ham a'zo narxida
     salons = db.scalars(select(m.Salon).where(m.Salon.status == "active")).all()
-    paid_salons = [s for s in salons if s.plan != "free" and s.plan_paid_until and s.plan_paid_until > datetime.now()]
-    mrr += sum(sv.SALON_PLANS[s.plan] for s in paid_salons)
     month_start = datetime.combine(date.today().replace(day=1), datetime.min.time())
     prev_start = (month_start - timedelta(days=1)).replace(day=1)
     this_m = db.scalar(select(func.coalesce(func.sum(m.Payment.amount), 0)).where(
@@ -55,9 +54,21 @@ def panel(request: Request, db: Session = Depends(get_db)):
             m.ChatMessage.id.in_(select(func.max(m.ChatMessage.id)).group_by(m.ChatMessage.client_id)),
             m.ChatMessage.from_client == True)),  # noqa
     )
-    return render(request, "admin/panel.html", db, user, "panel", paid=len(paid), trial=len(trial), goal=GOAL,
+    today = date.today()
+    shop_orders = db.scalars(select(m.Order).where(m.Order.created_at >= month_start, m.Order.status != "cancelled")).all()
+    days = [today - timedelta(days=i) for i in range(13, -1, -1)]
+    per_day = dict(db.execute(select(m.Booking.day, func.count(m.Booking.id)).where(
+        m.Booking.day >= days[0], m.Booking.day <= today, m.Booking.status.notin_(["cancelled", "rejected"]))
+        .group_by(m.Booking.day)).all())
+    ov = dict(shops=db.scalar(select(func.count(m.Shop.id)).where(m.Shop.status == "active")) or 0,
+              clients=db.scalar(select(func.count(m.User.id)).where(m.User.role == m.CLIENT)) or 0,
+              today=per_day.get(today, 0), orders=len(shop_orders), order_sum=sum(map(sv.order_sales, shop_orders)),
+              bars=[(d, per_day.get(d, 0)) for d in days], top=max([*per_day.values(), 1]),
+              refunds=db.scalar(select(func.count(m.Order.id)).where(m.Order.refund == "due")) or 0,
+              latest=db.scalars(select(m.Booking).order_by(m.Booking.id.desc()).limit(6)).all())
+    return render(request, "admin/panel.html", db, user, "panel", ov=ov, paid=len(paid), trial=len(trial), goal=GOAL,
                   pct=min(100, round(len(paid) * 100 / GOAL)), mrr=mrr, premium_share=round(len(premium) * 100 / max(1, len(paid))),
-                  premium=len(premium), salons=len(salons), paid_salons=len(paid_salons), churn=churn, todo=todo,
+                  premium=len(premium), salons=len(salons), churn=churn, todo=todo,
                   new_week=new_week, this_m=this_m, growth=round((this_m - prev_m) * 100 / prev_m) if prev_m else 0,
                   unread_msgs=db.scalar(select(func.count(m.AdminMessage.id)).where(
                       m.AdminMessage.from_user == True, m.AdminMessage.read == False)),  # noqa: E712
@@ -103,32 +114,401 @@ def broadcast(request: Request, text: str = Form(...), kimga: str = Form("all"),
 
 # ---------------- Salonlar ----------------
 @router.get("/salonlar")
-def salons(request: Request, tab: str = "pending", db: Session = Depends(get_db), user=Depends(A)):
-    status = {"pending": ["pending"], "active": ["active"], "blocked": ["blocked", "rejected"]}.get(tab, ["pending"])
-    rows = db.scalars(select(m.Salon).where(m.Salon.status.in_(status)).order_by(m.Salon.id.desc())).all()
-    counts = {k: db.scalar(select(func.count(m.Salon.id)).where(m.Salon.status.in_(v)))
-              for k, v in {"pending": ["pending"], "active": ["active"], "blocked": ["blocked", "rejected"]}.items()}
+def salons(request: Request, tab: str = "all", q: str = "", db: Session = Depends(get_db), user=Depends(A)):
+    groups = {"all": ["active", "pending", "blocked", "rejected"], "active": ["active"],
+              "pending": ["pending"], "blocked": ["blocked", "rejected"]}
+    tab = tab if tab in groups else "all"
+    query = select(m.Salon).where(m.Salon.status.in_(groups[tab]))
+    if q.strip():
+        like = f"%{q.strip()}%"
+        query = query.join(m.User, m.User.id == m.Salon.owner_id).where(or_(
+            m.Salon.name.ilike(like), m.Salon.address.ilike(like), m.User.first_name.ilike(like), m.User.phone.ilike(like)))
+    rows = db.scalars(query.order_by(m.Salon.id.desc())).all()
+    counts = {k: db.scalar(select(func.count(m.Salon.id)).where(m.Salon.status.in_(v))) for k, v in groups.items()}
     info = {}
     for s in rows:
         r = db.scalar(select(func.avg(m.Review.rating)).where(m.Review.salon_id == s.id))
         photos = db.scalar(select(func.count(m.SalonPhoto.id)).where(m.SalonPhoto.salon_id == s.id))
         no_price = sum(1 for x in s.services if not x.price)
         info[s.id] = dict(rating=round(r, 1) if r else 0, photos=photos, owner=db.get(m.User, s.owner_id),
-                          services=len(s.services), no_price=no_price)
+                          services=sum(not x.archived for x in s.services), no_price=no_price,
+                          bookings=db.scalar(select(func.count(m.Booking.id)).where(m.Booking.salon_id == s.id)) or 0)
     if tab == "active":
         rows.sort(key=lambda s: -info[s.id]["rating"])
-    return render(request, "admin/salons.html", db, user, "salonlar", rows=rows, tab=tab, counts=counts, info=info,
-                  names=sv.SALON_PLAN_NAMES)
+    return render(request, "admin/salons.html", db, user, "salonlar", rows=rows, tab=tab, counts=counts, info=info, q=q)
+
+
+HOURS = ("open_weekday", "open_saturday", "open_sunday")
+
+
+def _owner_for(db, f, taken) -> tuple:
+    """Formadagi telefon bo'yicha egani topadi yoki yangi hisob ochadi: (user, xato matni)."""
+    ph = sv.normalize_phone(f.get("owner_phone") or "")
+    if len(ph) != 13:
+        return None, "Egasining telefonini to'liq kiriting: +998 XX XXX XX XX"
+    u = db.scalar(select(m.User).where(m.User.phone == ph))
+    if u:
+        if u.role not in (m.CLIENT, m.SALON_OWNER, m.SELLER) or u.is_blocked:
+            return None, "Bu raqamdagi hisobni ega qilib bo'lmaydi"
+        return (None, taken(u)) if taken(u) else (u, "")
+    first, login, pw = (f.get("owner_name") or "").strip()[:60], (f.get("login") or "").strip().lower(), f.get("password") or ""
+    if not first:
+        return None, "Bu raqam ro'yxatda yo'q. Yangi egasi uchun ism, login va parol kiriting"
+    problem = _username_problem(db, login) or ("Parol kamida 6 belgi bo'lsin" if len(pw) < 6 else "")
+    if problem:
+        return None, problem
+    u = m.User(phone=ph, first_name=first, username=login, password_hash=sv.hash_password(pw), role=m.CLIENT,
+               referral_code=sv.gen_code(6))
+    db.add(u)
+    db.flush()
+    return u, ""
+
+
+async def _fill_salon(db, s: m.Salon, f) -> str:
+    name = (f.get("name") or "").strip()[:100]
+    if not name:
+        return "Salon nomini kiriting"
+    for k in HOURS:
+        v = (f.get(k) or "").strip().replace(" ", "")
+        if sv.hours_problem(v):
+            return "Ish vaqti 09:00-20:00 ko'rinishida bo'lsin (dam olish kuni — bo'sh)"
+        setattr(s, k, v)
+    s.name = name
+    for k, n in (("address", 200), ("landmark", 200), ("phone", 30), ("instagram", 60), ("telegram", 80), ("about", 3000)):
+        setattr(s, k, (f.get(k) or "").strip()[:n])
+    for k in ("women_only", "parking", "home_service", "auto_confirm", "card_payment", "wifi", "kids_area"):
+        setattr(s, k, bool(f.get(k)))
+    s.member_discount = sv.to_int(f.get("member_discount"), 0, 0, 50)
+    owner = db.get(m.User, s.owner_id)
+    if f.get("district") in sv.DISTRICT_REGION:  # mijozga salon egasining tumani bo'yicha ko'rinadi
+        owner.district, owner.region = f.get("district"), sv.DISTRICT_REGION[f.get("district")]
+        s.mahalla = owner.district
+    for k in ("logo", "cover"):
+        if getattr(f.get(k), "filename", ""):
+            setattr(s, k, await sv.save_upload(f.get(k)) or getattr(s, k))
+    for up in f.getlist("photos"):
+        path = await sv.save_upload(up) if getattr(up, "filename", "") else ""
+        if path:
+            db.add(m.SalonPhoto(salon_id=s.id, path=path))
+    return ""
+
+
+def _districts():
+    return list(sv.DISTRICT_REGION)
+
+
+@router.get("/salonlar/yangi")
+def salon_new(request: Request, db: Session = Depends(get_db), user=Depends(A)):
+    old = request.session.pop("salon_form", {})
+    return render(request, "admin/salon_form.html", db, user, "salonlar", s=None, old=old, districts=_districts())
+
+
+@router.post("/salonlar/yangi")
+async def salon_create(request: Request, db: Session = Depends(get_db), user=Depends(A)):
+    f = await request.form()
+
+    def taken(u):
+        if sv.owner_salon(db, u.id):
+            return "Bu odamning saloni allaqachon bor"
+        return "Bu odam do'kon egasi. Salon uchun boshqa raqam kiriting" if u.role == m.SELLER else ""
+    owner, problem = _owner_for(db, f, taken)
+    if owner:
+        s = sv.new_salon(db, owner, "active", name="-")
+        problem = await _fill_salon(db, s, f)
+    if problem:
+        db.rollback()
+        request.session["salon_form"] = {k: str(v)[:300] for k, v in f.items() if isinstance(v, str) and k != "password"}
+        flash(request, problem, "err")
+        return redirect("/admin/salonlar/yangi")
+    owner.role = m.SALON_OWNER
+    sv.notify(db, owner.id, f"«{s.name}» saloni tizimga qo'shildi. Mijozlar endi sizga onlayn yozila oladi.")
+    db.commit()
+    flash(request, "Salon qo'shildi. Endi xizmatlarini kiriting.", "ok")
+    return redirect(f"/admin/salonlar/{s.id}#xizmatlar")
+
+
+def _salon(db, sid) -> m.Salon | None:
+    s = db.get(m.Salon, sid)
+    return s if s and s.status != "deleted" else None
+
+
+@router.get("/salonlar/{sid}")
+def salon_edit(sid: int, request: Request, db: Session = Depends(get_db), user=Depends(A)):
+    s = _salon(db, sid)
+    if not s:
+        return redirect("/admin/salonlar")
+    groups = {}
+    for x in sorted((x for x in s.services if not x.archived), key=lambda x: (x.category, x.id)):
+        groups.setdefault(x.category, []).append(x)
+    done = db.execute(select(func.count(m.Booking.id), func.coalesce(func.sum(m.Booking.final_price), 0)).where(
+        m.Booking.salon_id == s.id, m.Booking.status == "done")).one()
+    rating = db.scalar(select(func.avg(m.Review.rating)).where(m.Review.salon_id == s.id))
+    return render(request, "admin/salon_form.html", db, user, "salonlar", s=s, old={}, groups=groups, districts=_districts(),
+                  owner=db.get(m.User, s.owner_id), categories=sv.CATEGORIES,
+                  photos=db.scalars(select(m.SalonPhoto).where(m.SalonPhoto.salon_id == s.id)).all(),
+                  stats=dict(n=done[0], sum=done[1], rating=round(rating, 1) if rating else "—"))
+
+
+@router.post("/salonlar/{sid}/tahrir")
+async def salon_save(sid: int, request: Request, db: Session = Depends(get_db), user=Depends(A)):
+    s = _salon(db, sid)
+    if not s:
+        return redirect("/admin/salonlar")
+    problem = await _fill_salon(db, s, await request.form())
+    if problem:
+        db.rollback()
+    else:
+        db.commit()
+    flash(request, problem or "Salon ma'lumotlari saqlandi", "err" if problem else "ok")
+    return redirect(f"/admin/salonlar/{sid}")
+
+
+@router.post("/salonlar/{sid}/ochirish")
+def salon_delete(sid: int, request: Request, db: Session = Depends(get_db), user=Depends(A)):
+    s = _salon(db, sid)
+    if s:
+        name = s.name
+        sv.delete_salon(db, s)
+        flash(request, f"«{name}» o'chirildi", "ok")
+    return redirect("/admin/salonlar")
+
+
+@router.post("/salonlar/{sid}/rasm/{pid}/ochir")
+def salon_photo_delete(sid: int, pid: int, db: Session = Depends(get_db), user=Depends(A)):
+    p = db.get(m.SalonPhoto, pid)
+    if p and p.salon_id == sid:
+        db.delete(p)
+        db.commit()
+    return redirect(f"/admin/salonlar/{sid}#rasmlar")
+
+
+@router.post("/salonlar/{sid}/xizmat")
+@router.post("/salonlar/{sid}/xizmat/{xid}")
+async def salon_service(sid: int, request: Request, xid: int = 0, db: Session = Depends(get_db), user=Depends(A)):
+    s, f = _salon(db, sid), await request.form()
+    x = db.get(m.Service, xid) if xid else m.Service(salon_id=sid, master_ids="", active=True)
+    if not s or not x or x.salon_id != sid or x.archived:
+        return redirect(f"/admin/salonlar/{sid}")
+    problem = sv.fill_service(x, f)
+    if problem:
+        db.rollback()
+    else:
+        if xid:
+            x.active = bool(f.get("active"))
+        if getattr(f.get("photo"), "filename", ""):
+            x.photo = await sv.save_upload(f.get("photo")) or x.photo
+        db.add(x)
+        db.commit()
+    flash(request, problem or ("Xizmat yangilandi" if xid else "Xizmat qo'shildi"), "err" if problem else "ok")
+    return redirect(f"/admin/salonlar/{sid}#xizmatlar")
+
+
+@router.post("/salonlar/{sid}/xizmat/{xid}/ochir")
+def salon_service_delete(sid: int, xid: int, request: Request, db: Session = Depends(get_db), user=Depends(A)):
+    x = db.get(m.Service, xid)
+    if x and x.salon_id == sid:
+        sv.delete_service(db, x)
+        flash(request, "Xizmat o'chirildi", "ok")
+    return redirect(f"/admin/salonlar/{sid}#xizmatlar")
+
+
+# ---------------- Do'konlar ----------------
+@router.get("/dokonlar")
+def shops(request: Request, tur: str = "", q: str = "", oy: str = "", db: Session = Depends(get_db), user=Depends(A)):
+    query = select(m.Shop).join(m.User, m.User.id == m.Shop.owner_id)
+    if tur:
+        query = query.where(m.Shop.kind == tur)
+    if q.strip():
+        like = f"%{q.strip()}%"
+        query = query.where(or_(m.Shop.name.ilike(like), m.User.first_name.ilike(like), m.User.phone.ilike(like)))
+    sv.charge_monthly(db)
+    per, rows = sv.month_period(oy), []
+    for sh in db.scalars(query.order_by(m.Shop.id.desc())):
+        rows.append(dict(sh=sh, mo=sv.shop_report(db, sh, per["start"], per["end"]), terms=sv.shop_terms(sh), products=db.scalar(select(func.count(m.Product.id)).where(
+            m.Product.seller_id == sh.owner_id, m.Product.status == "active")) or 0))
+    sums = {k: sum(r["mo"][k] for r in rows) for k in ("n", "gross", "cash", "card", "n_cash", "n_card", "commission", "monthly", "platform")}
+    sums["owe"] = sum(max(r["mo"]["balance"], 0) for r in rows)  # platforma do'konlarga beradi
+    sums["debt"] = sum(max(-r["mo"]["balance"], 0) for r in rows)  # do'konlar platformaga to'laydi
+    return render(request, "admin/shops.html", db, user, "dokonlar", rows=rows, per=per, sums=sums, tur=tur, q=q, kinds=sv.SHOP_KINDS,
+                  total=db.scalar(select(func.count(m.Shop.id))) or 0)
+
+
+@router.get("/dokonlar/yangi")
+def shop_new(request: Request, db: Session = Depends(get_db), user=Depends(A)):
+    return render(request, "admin/shop_form.html", db, user, "dokonlar", sh=None, old=request.session.pop("shop_form", {}),
+                  kinds=sv.SHOP_KINDS, commission=sv.SELLER_COMMISSION)
+
+
+@router.post("/dokonlar/yangi")
+async def shop_create(request: Request, db: Session = Depends(get_db), user=Depends(A)):
+    f = await request.form()
+
+    def taken(u):
+        if u.role == m.SELLER:
+            return "Bu odamning do'koni allaqachon bor"
+        return "Bu odam salon egasi. Do'kon uchun boshqa raqam kiriting" if u.role == m.SALON_OWNER else ""
+    owner, problem = None, sv.terms_problem(f) if (f.get("name") or "").strip() else "Do'kon nomini kiriting"
+    if not problem:
+        owner, problem = _owner_for(db, f, taken)
+    if problem:
+        db.rollback()
+        request.session["shop_form"] = {k: str(v)[:300] for k, v in f.items() if isinstance(v, str) and k != "password"}
+        flash(request, problem, "err")
+        return redirect("/admin/dokonlar/yangi")
+    owner.role = m.SELLER
+    sh = sv.ensure_shop(db, owner, f.get("name").strip()[:100])
+    await sv.fill_shop(sh, f)
+    sh.status, owner.shop_name = "active", sh.name
+    sv.set_terms(db, sh, f)
+    sv.notify(db, owner.id, f"«{sh.name}» do'koni ochildi. Shart: {sv.shop_terms(sh)}. Endi mahsulot qo'shishingiz mumkin.")
+    db.commit()
+    flash(request, "Do'kon qo'shildi. Endi mahsulotlarini kiriting.", "ok")
+    return redirect(f"/admin/dokonlar/{sh.id}#mahsulotlar")
+
+
+@router.get("/dokonlar/{hid}")
+def shop_edit(hid: int, request: Request, db: Session = Depends(get_db), user=Depends(A)):
+    sh = db.get(m.Shop, hid)
+    if not sh:
+        return redirect("/admin/dokonlar")
+    sv.charge_monthly(db, sh)
+    return render(request, "admin/shop_form.html", db, user, "dokonlar", sh=sh, old={}, kinds=sv.SHOP_KINDS,
+                  commission=sh.commission, owner=sh.owner, mo=sv.shop_report(db, sh),
+                  categories=sv.product_categories(db, sh.owner_id),
+                  products=db.scalars(select(m.Product).where(m.Product.seller_id == sh.owner_id, m.Product.status != "deleted")
+                                      .order_by(m.Product.id.desc())).all())
+
+
+@router.post("/dokonlar/{hid}/tahrir")
+async def shop_save(hid: int, request: Request, db: Session = Depends(get_db), user=Depends(A)):
+    sh, f = db.get(m.Shop, hid), await request.form()
+    if not sh:
+        return redirect("/admin/dokonlar")
+    if not (f.get("cash_on") or f.get("card_on")):
+        flash(request, "Kamida bitta to'lov usulini yoqing", "err")
+        return redirect(f"/admin/dokonlar/{hid}")
+    if sv.terms_problem(f):
+        flash(request, sv.terms_problem(f), "err")
+        return redirect(f"/admin/dokonlar/{hid}")
+    before = sv.shop_terms(sh)
+    await sv.fill_shop(sh, f)
+    sv.set_terms(db, sh, f)
+    if sv.shop_terms(sh) != before:
+        sv.notify(db, sh.owner_id, f"Do'kon sharti o'zgardi: {sv.shop_terms(sh)}")
+    sh.owner.shop_name = sh.name
+    db.commit()
+    flash(request, "Do'kon saqlandi", "ok")
+    return redirect(f"/admin/dokonlar/{hid}")
+
+
+@router.post("/dokonlar/{hid}/holat")
+def shop_block(hid: int, request: Request, db: Session = Depends(get_db), user=Depends(A)):
+    sh = db.get(m.Shop, hid)
+    if sh:
+        sv.charge_monthly(db, sh)
+        sh.status = "blocked" if sh.status == "active" else "active"
+        if sh.status == "active":
+            if sh.monthly_next:  # yopiq turgan vaqti uchun oylik yozilmaydi
+                sh.monthly_next = max(sh.monthly_next, date.today())
+            sh.owner.role = m.SELLER if sh.owner.role == m.CLIENT else sh.owner.role
+        db.commit()
+        flash(request, "Do'kon " + ("ochildi" if sh.status == "active" else "yopildi: mahsulotlari mijozlarga ko'rinmaydi"), "ok")
+    return redirect(f"/admin/dokonlar/{hid}")
+
+
+@router.get("/dokonlar/{hid}/hisob")
+def shop_account(hid: int, request: Request, oy: str = "", db: Session = Depends(get_db), user=Depends(A)):
+    sh = db.get(m.Shop, hid)
+    if not sh:
+        return redirect("/admin/dokonlar")
+    sv.charge_monthly(db, sh)
+    per = sv.month_period(oy)
+    return render(request, "admin/shop_account.html", db, user, "dokonlar", sh=sh, per=per, terms=sv.shop_terms(sh),
+                  mo=sv.shop_report(db, sh, per["start"], per["end"]))
+
+
+@router.post("/dokonlar/{hid}/hisob")
+def shop_entry_add(hid: int, request: Request, kind: str = Form(""), amount: str = Form(""), method: str = Form(""),
+                   note: str = Form(""), db: Session = Depends(get_db), user=Depends(A)):
+    sh, total = db.get(m.Shop, hid), sv.to_int(amount)
+    if not sh:
+        return redirect("/admin/dokonlar")
+    back = f"/admin/dokonlar/{hid}/hisob"
+    if kind not in ("payout", "income") or method not in ("naqd", "karta") or not 0 < total <= 1_000_000_000:
+        flash(request, "Summa va to'lov turini to'g'ri kiriting", "err")
+        return redirect(back)
+    note = note.strip()[:200]
+    if db.scalar(select(m.ShopEntry.id).where(  # tugma ikki marta bosilsa pul ikki marta yozilmasin
+            m.ShopEntry.shop_id == hid, m.ShopEntry.kind == kind, m.ShopEntry.amount == total, m.ShopEntry.method == method,
+            m.ShopEntry.note == note, m.ShopEntry.void == False, m.ShopEntry.created_at > datetime.now() - timedelta(seconds=15))):  # noqa: E712
+        return redirect(back)
+    db.add(m.ShopEntry(shop_id=hid, kind=kind, amount=total, method=method, note=note))
+    sv.notify(db, sh.owner_id, f"Platforma sizga {sv.money(total)} so'm berdi" if kind == "payout"
+              else f"{sv.money(total)} so'm to'lovingiz qabul qilindi")
+    db.commit()
+    flash(request, "Daftarga yozildi", "ok")
+    return redirect(back)
+
+
+@router.post("/dokonlar/{hid}/hisob/{eid}/bekor")
+def shop_entry_void(hid: int, eid: int, request: Request, db: Session = Depends(get_db), user=Depends(A)):
+    e = db.get(m.ShopEntry, eid)
+    if e and e.shop_id == hid and not e.void and not e.payment_id:  # onlayn tushgan pul bekor qilinmaydi
+        e.void = True
+        sv.notify(db, db.get(m.Shop, hid).owner_id, f"Hisobdagi yozuv bekor qilindi: {sv.money(e.amount)} so'm")
+        db.commit()
+        flash(request, "Yozuv bekor qilindi, qoldiq qayta hisoblandi", "ok")
+    return redirect(f"/admin/dokonlar/{hid}/hisob")
+
+
+@router.post("/dokonlar/{hid}/mahsulot")
+@router.post("/dokonlar/{hid}/mahsulot/{pid}")
+async def shop_product(hid: int, request: Request, pid: int = 0, db: Session = Depends(get_db), user=Depends(A)):
+    sh, f = db.get(m.Shop, hid), await request.form()
+    p = db.get(m.Product, pid) if pid else (m.Product(seller_id=sh.owner_id, status="active", skin_types="Hammasi") if sh else None)
+    if not sh or not p or p.seller_id != sh.owner_id:
+        return redirect("/admin/dokonlar")
+    name, price = (f.get("name") or "").strip()[:150], sv.to_int(f.get("price"))
+    if not name or price <= 0:
+        db.rollback()
+        flash(request, "Mahsulot nomi va narxini kiriting", "err")
+        return redirect(f"/admin/dokonlar/{hid}#mahsulotlar")
+    p.name, p.price, p.brand = name, price, (f.get("brand") or "").strip()[:60]
+    p.category = " ".join((f.get("category") or "").split())[:40] or sv.PRODUCT_CATEGORIES[0]
+    p.member_price = sv.to_int(f.get("member_price"), price, 0, price) or price
+    p.stock, p.description = sv.to_int(f.get("stock"), 0, 0, 100000), (f.get("description") or "").strip()[:3000]
+    if pid and p.status in ("active", "hidden"):
+        p.status = "active" if f.get("active") else "hidden"
+    if getattr(f.get("image"), "filename", ""):
+        path = await sv.save_upload(f.get("image"))
+        if path:
+            p.image = path
+            for im in db.scalars(select(m.ProductImage).where(m.ProductImage.product_id == p.id)).all() if pid else []:
+                db.delete(im)
+    db.add(p)
+    db.commit()
+    flash(request, "Mahsulot yangilandi" if pid else "Mahsulot qo'shildi", "ok")
+    return redirect(f"/admin/dokonlar/{hid}#mahsulotlar")
+
+
+@router.post("/dokonlar/{hid}/mahsulot/{pid}/ochir")
+def shop_product_delete(hid: int, pid: int, request: Request, db: Session = Depends(get_db), user=Depends(A)):
+    sh, p = db.get(m.Shop, hid), db.get(m.Product, pid)
+    if sh and p and p.seller_id == sh.owner_id:
+        p.status = "deleted"  # eski buyurtmalar tarixi uchun yozuv qoladi
+        db.commit()
+        flash(request, "Mahsulot o'chirildi", "ok")
+    return redirect(f"/admin/dokonlar/{hid}#mahsulotlar")
 
 
 @router.post("/salonlar/{sid}/{action}")
-def salon_action(sid: int, action: str, request: Request, note: str = Form(""), db: Session = Depends(get_db), user=Depends(A)):
-    s = db.get(m.Salon, sid)
+def salon_action(sid: int, action: str, request: Request, note: str = Form(""), back: str = Form(""), db: Session = Depends(get_db), user=Depends(A)):
+    s = _salon(db, sid)
     if not s:
         return redirect("/admin/salonlar")
     if action == "tasdiq":
-        s.status = "active"
-        sv.notify(db, s.owner_id, "Tabriklaymiz! Salonungiz tasdiqlandi va qizlarga ko'rinmoqda.")
+        s.status, s.reject_note = "active", ""
+        sv.notify(db, s.owner_id, "Tabriklaymiz! Saloningiz tasdiqlandi va mijozlarga ko'rinmoqda.")
     elif action == "rad":
         s.status, s.reject_note = "rejected", note.strip()
         sv.notify(db, s.owner_id, f"Salon arizasi rad etildi: {note.strip() or 'hujjatlar yetarli emas'}")
@@ -141,7 +521,7 @@ def salon_action(sid: int, action: str, request: Request, note: str = Form(""), 
         s.top_until = None if (s.top_until and s.top_until > datetime.now()) else datetime.now() + timedelta(days=7)
     db.commit()
     flash(request, "Saqlandi", "ok")
-    return redirect("/admin/salonlar?tab=" + {"active": "active", "pending": "pending"}.get(s.status, "blocked"))
+    return redirect(f"/admin/salonlar/{s.id}" if back else "/admin/salonlar")
 
 
 # ---------------- Foydalanuvchilar ----------------
@@ -208,16 +588,16 @@ def user_action(uid: int, action: str, request: Request, days: int = Form(7), ro
 def payments(request: Request, holat: str = "", db: Session = Depends(get_db), user=Depends(A)):
     month_start = datetime.combine(date.today().replace(day=1), datetime.min.time())
     paid = db.scalars(select(m.Payment).where(m.Payment.status == "paid", m.Payment.created_at >= month_start)).all()
-    src = {"Qizlar obunasi": 0, "Salon tariflari": 0, "Krem komissiyasi": 0, "Boshqa": 0}
+    src = {"Mijozlar obunasi": 0, "Do'kon komissiyasi": 0, "Do'konlar oylik to'lovi": 0, "Boshqa": 0}
     for p in paid:
         if p.purpose == "subscription":
-            src["Qizlar obunasi"] += p.amount
-        elif p.purpose == "salon_plan":
-            src["Salon tariflari"] += p.amount
+            src["Mijozlar obunasi"] += p.amount
         elif p.purpose == "question":
             src["Boshqa"] += p.amount
-    delivered = db.scalars(select(m.Order).where(m.Order.status == "delivered", m.Order.created_at >= month_start)).all()
-    src["Krem komissiyasi"] = sum(round((o.total - o.delivery_fee + o.bonus_used) * sv.SELLER_COMMISSION / 100) for o in delivered)
+    sv.charge_monthly(db)
+    src["Do'kon komissiyasi"] = db.scalar(select(func.sum(m.Order.fee)).where(m.Order.status == "delivered", m.Order.done_at >= month_start)) or 0
+    src["Do'konlar oylik to'lovi"] = db.scalar(select(func.sum(m.ShopEntry.amount)).where(
+        m.ShopEntry.kind == "monthly", m.ShopEntry.void == False, m.ShopEntry.created_at >= month_start)) or 0  # noqa: E712
     total = sum(src.values())
     providers = {}
     for p in paid:
@@ -230,6 +610,7 @@ def payments(request: Request, holat: str = "", db: Session = Depends(get_db), u
     failed = db.scalar(select(func.count(m.Payment.id)).where(m.Payment.status == "failed"))
     return render(request, "admin/payments.html", db, user, "tolovlar", src=src, total=total,
                   providers={k: round(v * 100 / n) for k, v in providers.items()}, rows=rows, failed=failed,
+                  refunds=db.scalars(select(m.Order).where(m.Order.refund == "due")).all(), ready=pay.configured(),
                   holat=holat, month=sv.MONTHS[date.today().month - 1].capitalize())
 
 
@@ -249,6 +630,17 @@ def retry_failed(request: Request, db: Session = Depends(get_db), user=Depends(A
             sv.notify(db, p.user_id, "To'lov o'tmadi. Kartangizni tekshirib, qayta to'lang.")
     db.commit()
     flash(request, f"Qayta urinish: {ok} ta muvaffaqiyatli, {len(rows) - ok} ta xato", "info")
+    return redirect("/admin/tolovlar")
+
+
+@router.post("/tolovlar/qaytarildi/{oid}")
+def refund_done(oid: int, request: Request, db: Session = Depends(get_db), user=Depends(A)):
+    o = db.get(m.Order, oid)
+    if o and o.refund == "due":
+        o.refund = "done"
+        sv.notify(db, o.client_id, f"Buyurtma #{o.id} uchun {sv.money(o.total)} so'm qaytarildi")
+        db.commit()
+        flash(request, "Qaytarilgan deb belgilandi", "ok")
     return redirect("/admin/tolovlar")
 
 

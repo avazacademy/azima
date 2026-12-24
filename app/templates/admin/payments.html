@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}To'lovlar{% endblock %}
 {% block content %}
-{% set COL = ['#8A2E5C', '#C9A0B4', '#1F1A1D', '#D9A441'] %}
+{% set COL = ['#8A2E5C', '#D9A441', '#2D8F5E', '#2a5db0'] %}
 <div class="page-h"><h1>To'lovlar</h1><span class="small b muted">{{ month }}</span></div>
 <div class="grid gside">
   <div class="stack">
@@ -15,15 +15,17 @@
       <div class="seg"><a href="?" class="{{ 'on' if not holat }}">Hammasi</a><a href="?holat=failed" class="{{ 'on' if holat == 'failed' }}">Xato</a><a href="?holat=paid" class="{{ 'on' if holat == 'paid' }}">OK</a></div></div>
       <div class="list">
       {% for p in rows %}
-      <div class="li"><div class="grow"><b>{{ p.user.full_name }}</b><div class="xs muted">{{ p.description }} · {{ p.provider|capitalize }} · {{ p.created_at.strftime('%d.%m %H:%M') }}{% if p.error %} · <span class="err">{{ p.error }}</span>{% endif %}</div></div>
-        <b>{{ money(p.amount) }}</b><span class="chip {{ 'c-ok' if p.status == 'paid' else ('c-err' if p.status == 'failed' else 'c-warn') }}">{{ {'paid':'OK','failed':'Xato','pending':'Kutilmoqda'}[p.status] }}</span></div>
+      <div class="li"><div class="grow"><b>{{ p.user.full_name }}</b><div class="xs muted">{{ p.description }} · {{ PAY_NAMES.get(p.provider, p.provider) }} · {{ p.created_at.strftime('%d.%m %H:%M') }}{% if p.error %} · <span class="err">{{ p.error }}</span>{% endif %}</div></div>
+        <b>{{ money(p.amount) }}</b><span class="chip {{ 'c-ok' if p.status == 'paid' else ('c-err' if p.status == 'failed' else 'c-warn') }}">{{ {'paid':'OK','failed':'Xato','refunded':'Qaytarilgan'}.get(p.status, 'Kutilmoqda') }}</span></div>
       {% else %}<div class="empty small">To'lov yo'q</div>{% endfor %}
       </div></div>
   </div>
   <div class="stack">
-    <div class="grid g3" style="gap:8px">{% for k in ['click','payme','uzum'] %}<div class="card pad"><div class="xs muted">{{ k|capitalize }}</div><b>{{ providers.get(k, 0) }}%</b></div>{% endfor %}</div>
-    <form method="post" action="/admin/tolovlar/qayta"><button class="btn bs lg full" {{ 'disabled' if not failed }}>Muvaffaqiyatsizlarga qayta urinish ({{ failed }})</button></form>
-    <div class="banner bn-warn small">To'lovlar sinov rejimida. Click/Payme kalitlarini <code>.env</code> fayliga yozib, <code>PAYMENT_MODE=live</code> qiling.</div>
+    <div class="grid g3" style="gap:8px">{% for k in ['click','payme','naqd'] %}<div class="card pad"><div class="xs muted">{{ k|capitalize }}</div><b>{{ providers.get(k, 0) }}%</b></div>{% endfor %}</div>
+    <section class="a-card"><h2>{{ icon('card', 20) }} To'lov tizimlari</h2>{% for k in ['click','payme'] %}<div class="a-line"><b class="grow">{{ PAY_NAMES[k] }}</b><span class="chip {{ 'c-ok' if k in ready else 'c-gray' }}">{{ 'Kalitlar kiritilgan' if k in ready else 'Ulanmagan' }}</span></div>{% endfor %}<div class="a-line"><b class="grow">Rejim</b><span class="chip {{ 'c-warn' if test_pay() else 'c-ok' }}">{{ 'Sinov' if test_pay() else 'Haqiqiy' }}</span></div></section>
+    {% if refunds %}<section class="a-card"><h2>{{ icon('alert', 20) }} Pul qaytarish kerak</h2>{% for o in refunds %}<div class="a-line"><span class="grow"><b>#{{ o.id }} · {{ money(o.total) }} so'm</b><small>{{ o.client.full_name }} · {{ pretty_phone(o.client.phone) }} · {{ PAY_NAMES.get(o.method, o.method) }}</small></span><form method="post" action="/admin/tolovlar/qaytarildi/{{ o.id }}"><button class="btn bg sm">Qaytarildi</button></form></div>{% endfor %}<p class="small muted">Pulni Click yoki Payme kabinetidan qaytaring, keyin shu yerda belgilang.</p></section>{% endif %}
+    {% if test_pay() %}<form method="post" action="/admin/tolovlar/qayta"><button class="btn bs lg full" {{ 'disabled' if not failed }}>Muvaffaqiyatsizlarga qayta urinish ({{ failed }})</button></form>
+    <div class="banner bn-warn small">To'lovlar sinov rejimida. Click/Payme kalitlarini <code>.env</code> fayliga yozib, <code>PAYMENT_MODE=live</code> qiling.</div>{% endif %}
   </div>
 </div>
 {% endblock %}

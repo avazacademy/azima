@@ -1,5 +1,7 @@
 /* Mijoz sahifalari: umumiy bloklar */
 .cl .content a{text-decoration:none;color:inherit}
+.cl .content :is(a.bp,a.slot.on,a.daybtn.on,a.f.on,a.dw.on),.cl.sl .content :is(a.bp,a.slot.on,a.daybtn.on,a.f.on,a.dw.on){color:#fff}
+.cl .content a.daybtn.on *{color:inherit}
 :where(.cl .content) small{display:block;font-size:13px;color:#6d5a60}
 .cl .muted{color:#6d5a60}
 .cl .center-txt{text-align:center;padding:22px}
@@ -178,7 +180,7 @@
 .cl .plus{color:#2D8F5E}
 
 /* Obuna */
-.cl .narrow{max-width:900px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+.cl .narrow{max-width:none;margin:0 auto;display:flex;flex-direction:column;gap:16px}
 .cl .narrow form{margin:0}
 .cl .pink-note{flex-wrap:wrap}
 .cl .pay-methods label{position:relative;display:flex;cursor:pointer}
@@ -408,3 +410,5 @@
   .cl .pd-badges{gap:6px}
   .cl .pd-badge{font-size:12px;padding:7px 10px}
 }
+
+@media(min-width:900px){.cl .sub-feats{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px 24px}}

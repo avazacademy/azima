@@ -11,7 +11,7 @@
 .cl .s-stat{display:flex;gap:16px;align-items:flex-start;padding:20px;border-radius:20px;box-shadow:0 8px 20px rgba(109,18,49,.07);border:1px solid #f5e3e2}
 .cl .s-stat>span{width:56px;height:56px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex-shrink:0}
 .cl .s-stat small{font-size:14.5px;font-weight:600;color:#3f0a1d}
-.cl .s-stat b{display:block;font-size:30px;line-height:1.3;color:#3f0a1d}
+.cl .s-stat b{display:block;font-size:clamp(22px,1.9vw,28px);line-height:1.3;color:#3f0a1d;white-space:nowrap}
 .cl .s-stat b i{font-style:normal;font-size:18px}
 .cl .s-stat b.neg{color:#a3202f}.cl .s-stat b.pos{color:#2D8F5E}
 .cl .s-stat em{display:inline-block;margin-top:4px;font-style:normal;font-size:13px;font-weight:600;padding:2px 10px;border-radius:99px;background:#E4F3EB;color:#1B6B3A}
@@ -156,3 +156,17 @@
 
 .cl .s-thumbs{display:flex;gap:8px;flex-wrap:wrap;padding:0 2px;margin-top:-4px}
 .cl .s-thumbs img{width:64px;height:64px;border-radius:12px;object-fit:cover;border:2px solid #f0d9d8}
+
+/* Hisob */
+.cl .s-low.good{background:#E4F3EB;color:#1B6B3A}
+.cl .s-two{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(0,1fr);gap:20px;align-items:start}
+.cl .s-row.acc .s-who small{display:block;color:#7a3a4e;font-size:13px}
+.cl .s-led{margin-bottom:20px}
+.cl .s-led h2{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:19px;margin:12px 0 4px;color:#4f0c24}
+.cl .content .s-led h2 a{font-size:14px;text-decoration:underline}
+.cl .s-line{display:flex;gap:12px;align-items:center;padding:11px 0;border-top:1px solid #f6e8e7;font-size:14.5px;color:#3f0a1d}
+.cl .s-line .grow{min-width:0;overflow-wrap:anywhere}.cl .s-line b{text-align:right}
+.cl .s-line small{display:block;color:#7a3a4e;font-size:12.5px}
+.cl .s-line.void{text-decoration:line-through;opacity:.6}
+.cl .s-debt{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:18px}
+@media(max-width:1250px){.cl .s-two{grid-template-columns:minmax(0,1fr)}.cl .s-two>div{order:-1}}

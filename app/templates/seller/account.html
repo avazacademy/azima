@@ -1,26 +1,36 @@
 {% extends "base.html" %}
+{% from "partials/shop_ledger.html" import KIND, HOW, money_lines, period_nav with context %}
 {% block title %}Hisob{% endblock %}
 {% block content %}
-{% set ST = {'new': ('ok','Yangi'), 'accepted': ('warn','Qabul qilindi'), 'shipping': ('warn',"Yo'lda"), 'delivered': ('done','Yetkazildi'), 'cancelled': ('err','Bekor')} %}
-<div class="s-head">{{ icon('wallet', 38, 1.6) }}<div><h1>Hisob</h1><p>Sotuvchi hisobingiz va shu oydagi moliyaviy ko'rsatkichlar</p></div></div>
+<div class="s-head">{{ icon('wallet', 38, 1.6) }}<div class="grow"><h1>Hisob</h1><p>Shart: <b>{{ terms }}</b>{% if shop.billing == 'monthly' and shop.monthly_next %}, keyingi to'lov {{ shop.monthly_next.strftime('%d.%m.%Y') }}{% endif %}</p></div></div>
+{{ period_nav(per) }}
 <div class="s-stats four">
-  <div class="s-stat rose"><span>{{ icon('wallet', 26) }}</span><div><small>Yetkazilganlar</small><b>{{ n }}</b></div></div>
-  <div class="s-stat gold"><span>{{ icon('coins', 26) }}</span><div><small>Savdo</small><b>{{ mln(gross) }}</b></div></div>
-  <div class="s-stat pink"><span>{{ icon('percent', 26, 2) }}</span><div><small>Komissiya ({{ pct }}%)</small><b class="neg">−{{ mln(commission) }}</b></div></div>
-  <div class="s-stat green"><span>{{ icon('check', 26, 2) }}</span><div><small>Sizga tushadi</small><b class="pos">{{ mln(net) }}</b></div></div>
+  <div class="s-stat rose"><span>{{ icon('wallet', 26) }}</span><div><small>Savdo ({{ mo.n }} ta)</small><b>{{ mln(mo.gross) }}</b></div></div>
+  <div class="s-stat green"><span>{{ icon('coins', 26) }}</span><div><small>Naqd ({{ mo.n_cash }} ta)</small><b>{{ mln(mo.cash) }}</b></div></div>
+  <div class="s-stat gold"><span>{{ icon('card', 26) }}</span><div><small>Karta ({{ mo.n_card }} ta)</small><b>{{ mln(mo.card) }}</b></div></div>
+  <div class="s-stat pink"><span>{{ icon('percent', 26, 2) }}</span><div><small>{{ "Oylik to'lov" if shop.billing == 'monthly' and not mo.commission else ('Komissiya' if not mo.monthly else 'Komissiya va oylik') }}</small><b class="{{ 'neg' if mo.platform }}">{{ '−' if mo.platform }}{{ mln(mo.platform) }}</b></div></div>
 </div>
+<div class="s-low {{ 'good' if mo.balance >= 0 }}">{{ icon('wallet', 20) }}<span class="grow"><b>{% if mo.balance > 0 %}Platforma sizga beradi: {{ money(mo.balance) }} so'm.{% elif mo.balance < 0 %}Siz platformaga to'laysiz: {{ money(-mo.balance) }} so'm.{% else %}Hisob teng, qarz yo'q.{% endif %}</b> Barcha vaqt bo'yicha. Karta puli platformaga, naqd pul sizga tushadi.</span></div>
+{% if mo.balance < 0 and card_methods() %}<form method="post" action="/sotuvchi/hisob/tolash" class="s-debt">{% for k in card_methods() %}<button class="wine-btn" name="method" value="{{ k }}">{{ icon('card', 18) }} {{ PAY_NAMES[k] }} orqali to'lash</button>{% endfor %}</form>{% endif %}
+<div class="s-two">
 <section class="s-table">
-  <div class="s-row acc s-th"><span>#</span><span>Mijoz</span><span>Sana</span><span>Summa</span><span>Holat</span></div>
-  {% for o in rows %}
+  <div class="s-row acc s-th"><span>#</span><span>Mijoz va mahsulot</span><span>To'lov</span><span>Summa</span><span>Komissiya</span></div>
+  {% for o in mo.orders[:300] %}
   <div class="s-row acc">
     <span><em class="s-id">#{{ o.id }}</em></span>
-    <span class="s-who"><i class="av">{{ o.client.initials }}</i><span><b>{{ o.client.full_name }}</b></span></span>
-    <span class="s-date">{{ o.created_at.strftime('%d.%m.%Y') }}</span>
+    <span class="s-who"><span><b>{{ o.client.full_name }}</b><small>{% for it in o.items %}{{ it.product.name }} × {{ it.qty }}{{ ', ' if not loop.last }}{% endfor %}</small></span></span>
+    <span class="s-date"><em class="s-st {{ 'ok' if o.method == 'naqd' else 'warn' }}">{{ 'Naqd' if o.method == 'naqd' else PAY_NAMES.get(o.method, o.method) }}</em> {{ o.done_at.strftime('%d.%m.%Y') }}</span>
     <span class="s-sum"><b>{{ money(o.total) }} so'm</b></span>
-    <span><em class="s-st {{ ST[o.status][0] }}">{{ ST[o.status][1] }}</em></span>
+    <span class="s-date">{{ '−' ~ money(o.fee) if o.fee else '0' }}</span>
   </div>
   {% else %}
-  <div class="s-empty"><img src="/static/img/seller/wallet.jpg" alt=""><h3>Hali ma'lumot yo'q</h3><p>Bu yerda hisob bo'yicha buyurtmalar ko'rsatiladi.</p></div>
+  <div class="s-empty"><img src="/static/img/seller/wallet.jpg" alt=""><h3>Bu davrda savdo yo'q</h3><p>Yetkazilgan buyurtmalar shu yerda ko'rinadi.</p></div>
   {% endfor %}
+  {% if mo.n > 300 %}<p class="small muted" style="padding:0 22px">Oxirgi 300 tasi ko'rsatildi. Yuqoridagi summalar hammasini hisoblaydi.</p>{% endif %}
 </section>
+<div>
+  <section class="s-table pad s-led"><h2>{{ per.label }}</h2>{{ money_lines(mo, 's-line') }}</section>
+  <section class="s-table pad s-led"><h2>To'lovlar daftari</h2>
+    {% for e in mo.entries %}<div class="s-line {{ 'void' if e.void }}"><span class="grow">{{ KIND[e.kind] }}<small>{{ e.created_at.strftime('%d.%m.%Y') }}{% if e.method %} · {{ HOW.get(e.method, e.method) }}{% endif %}{% if e.note %} · {{ e.note }}{% endif %}{% if e.void %} · bekor qilingan{% endif %}</small></span><b>{{ money(e.amount) }} so'm</b></div>{% else %}<p class="muted">Bu davrda yozuv yo'q.</p>{% endfor %}</section>
+</div></div>
 {% endblock %}

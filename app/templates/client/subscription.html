@@ -35,9 +35,9 @@
     </div>
 
     <h2>To'lov usuli</h2>
-    <div class="pay-methods">{% for k, t in [('click','Click'),('payme','Payme'),('uzum','Uzum')] %}<label><input type="radio" name="method" value="{{ k }}" {{ 'checked' if loop.first }}><span><i class="{{ k }}">{{ t[0] }}</i> {{ t }}</span></label>{% endfor %}</div>
-    <p class="secure">{{ icon('lock', 16) }} Har 3 oyda avtomatik yechiladi. Istalgan vaqtda shu sahifada o'chirasiz.</p>
-    <button class="wine-btn full big">{{ icon('card', 22) }} Obuna bo'lish · 45 000 so'm</button>
+    <div class="pay-methods">{% for k in card_methods() %}{% set t = PAY_NAMES[k] %}<label><input type="radio" name="method" value="{{ k }}" {{ 'checked' if loop.first }}><span><i class="{{ k }}">{{ t[0] }}</i> {{ t }}</span></label>{% else %}<p class="muted">Karta orqali to'lov tez orada ulanadi. Hozircha salonlarga obunasiz ham yozilishingiz mumkin.</p>{% endfor %}</div>
+    <p class="secure">{{ icon('lock', 16) }} To'lov Click yoki Payme sahifasida xavfsiz amalga oshadi.</p>
+    <button class="wine-btn full big" {{ "disabled" if not card_methods() }}>{{ icon('card', 22) }} Obuna bo'lish · 45 000 so'm</button>
   </form>
 </div>
 {% endblock %}

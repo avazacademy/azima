@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% from "admin/_ui.html" import field, file, owner_fields %}
+{% from "partials/shop_ledger.html" import money_lines with context %}
+{% block title %}{{ sh.name if sh else "Do'kon qo'shish" }}{% endblock %}
+{% block topleft %}<a href="/admin/dokonlar" class="back" aria-label="Orqaga">{{ icon('back', 20, 2) }}</a><div class="grow b">Do'konlar</div>{% endblock %}
+{% block content %}
+{% macro v(k) %}{{ (sh[k] if sh else old.get(k, '')) or '' }}{% endmacro %}
+{% macro product_fields(p=none) %}<div class="a-form">
+  {{ field('Mahsulot nomi', 'name', p.name if p else '', ph='Masalan: Atir suvi, 50 ml', wide=true, req=true, extra='maxlength=150') }}
+  {{ field('Brend', 'brand', p.brand if p else '') }}
+  {{ field('Kategoriya', 'category', p.category if p else '', ph='Tanlang yoki yozing', req=true, extra='list=cats maxlength=40') }}
+  {{ field("Narxi (so'm)", 'price', p.price if p else '', 'number', req=true, extra='min=1') }}
+  {{ field("A'zo narxi (so'm)", 'member_price', p.member_price if p else '', 'number', ph="bo'sh — oddiy narx", extra='min=1') }}
+  {{ field('Omborda (dona)', 'stock', p.stock if p else 1, 'number', extra='min=0') }}
+  {{ file('Rasm', 'image', p.image if p else '') }}
+  <label class="f1 wide">Tavsif<textarea class="in" name="description" rows="2">{{ p.description if p }}</textarea></label>
+  {% if p and p.status in ('active','hidden') %}<div class="wide a-checks"><label><input type="checkbox" name="active" value="1" {{ 'checked' if p.status == 'active' }}> Sotuvda ko'rinadi</label></div>{% endif %}</div>{% endmacro %}
+<div class="a-hero"><div class="row"><span class="a-logo">{% if sh and sh.logo %}<img src="{{ sh.logo }}" alt="">{% else %}{{ icon('bag', 24) }}{% endif %}</span><div><h1>{{ sh.name if sh else "Yangi do'kon" }}</h1><p>{% if sh %}<span class="chip {{ 'c-ok' if sh.status == 'active' else 'c-err' }}">{{ 'Faol' if sh.status == 'active' else 'Yopilgan' }}</span> Egasi: {{ owner.full_name }}, {{ pretty_phone(owner.phone) }}{% else %}Egasi va do'kon ma'lumotlarini kiriting{% endif %}</p></div></div></div>
+<div class="a-two"><div class="a-col">
+  <form method="post" enctype="multipart/form-data" class="a-col" action="{{ '/admin/dokonlar/' ~ sh.id ~ '/tahrir' if sh else '/admin/dokonlar/yangi' }}">
+    {% if not sh %}{{ owner_fields(old) }}{% endif %}
+    <section class="a-card"><h2>{{ icon('bag', 20) }} Do'kon ma'lumotlari</h2><div class="a-form">
+      {{ field("Do'kon nomi", 'name', v('name'), ph='Masalan: Atir Olami', wide=true, req=true, extra='maxlength=100') }}
+      <label class="f1">Turi<select class="in" name="kind">{% for k in kinds %}<option {{ 'selected' if k == (sh.kind if sh else old.get('kind')) }}>{{ k }}</option>{% endfor %}</select></label>
+      {{ field('Telefon', 'phone', v('phone'), 'tel') }}
+      {{ field('Manzil', 'address', v('address'), wide=true) }}
+      <label class="f1 wide">Do'kon haqida<textarea class="in" name="about" rows="2">{{ v('about') }}</textarea></label>
+      {{ file('Logo', 'logo', sh.logo if sh else '') }}
+      <div class="wide a-checks"><label><input type="checkbox" name="cash_on" value="1" {{ 'checked' if not sh or sh.cash_on }}> Naqd qabul qiladi</label><label><input type="checkbox" name="card_on" value="1" {{ 'checked' if not sh or sh.card_on }}> Karta (Click/Payme)</label></div>
+    </div></section>
+    {% set bill = sh.billing if sh else old.get('billing', 'commission') %}
+    <section class="a-card" id="shart"><h2>{{ icon('percent', 20) }} Ishlash sharti</h2><div class="a-form a-terms">
+      <div class="wide a-checks"><label><input type="radio" name="billing" value="commission" {{ 'checked' if bill != 'monthly' }}> Har sotuvdan komissiya</label><label><input type="radio" name="billing" value="monthly" {{ 'checked' if bill == 'monthly' }}> Oylik to'lov</label></div>
+      <div class="wide t-com">{{ field('Komissiya (%)', 'commission', v('commission') if not sh and old else commission, 'number', extra='min=0 max=50', hint="Yetkazilgan har bir buyurtmadan ushlanadi. Foiz o'zgarsa, eski savdolar hisobi o'zgarmaydi.") }}</div>
+      <div class="wide t-mon">{{ field("Oylik to'lov (so'm)", 'monthly_fee', v('monthly_fee'), 'number', ph='Masalan: 300000', extra='min=0 inputmode=numeric', hint=("Keyingi to'lov: " ~ sh.monthly_next.strftime('%d.%m.%Y') ~ ". Yangi summa shu kundan ishlaydi.") if sh and sh.billing == 'monthly' and sh.monthly_next else "Birinchi to'lov saqlagan kuningiz yoziladi, keyin har oy avtomatik.") }}</div>
+    </div></section>
+    <div class="a-sticky"><button class="btn bp lg">{{ icon('check', 18, 2.4) }} {{ 'Saqlash' if sh else "Do'konni qo'shish" }}</button></div>
+  </form>
+  {% if sh %}<datalist id="cats">{% for c in categories %}<option value="{{ c }}">{% endfor %}</datalist>
+  <section class="a-card" id="mahsulotlar"><h2>{{ icon('box', 20) }} Mahsulotlar <span class="r small muted">{{ products|length }} ta</span></h2>
+    <details class="a-svc" {{ 'open' if not products }}><summary><span class="pic">{{ icon('plus', 20, 2.4) }}</span><b class="grow">Yangi mahsulot qo'shish</b></summary><form class="body" method="post" enctype="multipart/form-data" action="/admin/dokonlar/{{ sh.id }}/mahsulot">{{ product_fields() }}<button class="btn bp mt12">Qo'shish</button></form></details>
+    {% for p in products %}<details class="a-svc {{ 'off' if p.status != 'active' }}"><summary><span class="pic">{% if p.image %}<img src="{{ p.image }}" alt="">{% else %}{{ icon('box', 20) }}{% endif %}</span><span class="grow"><b>{{ p.name }}</b><small>{{ p.category }} · {{ p.stock }} dona{{ {'pending':' · tekshiruvda','hidden':' · yashirilgan','rejected':' · rad etilgan'}.get(p.status, '') }}</small></span><b>{{ money(p.price) }} so'm</b>{{ icon('edit', 17) }}</summary>
+      <form class="body" method="post" enctype="multipart/form-data" action="/admin/dokonlar/{{ sh.id }}/mahsulot/{{ p.id }}">{{ product_fields(p) }}<div class="row mt12"><button class="btn bp">Saqlash</button><button class="btn bg err" formnovalidate formaction="/admin/dokonlar/{{ sh.id }}/mahsulot/{{ p.id }}/ochir" onclick="return confirm('Mahsulot o\'chirilsinmi?')">O'chirish</button></div></form></details>{% endfor %}</section>{% endif %}
+</div><div class="a-col">
+  {% if sh %}<section class="a-card"><h2>{{ icon('wallet', 20) }} Hisob-kitob</h2>
+    {{ money_lines(mo, 'a-line') }}
+    <div class="a-pay {{ 'due' if mo.balance < 0 else 'done' }} mt12"><span>{{ "Do'kon platformaga to'lashi kerak" if mo.balance < 0 else ("Do'konga berish kerak" if mo.balance else "Hisob teng, qarz yo'q") }}</span><b class="sum">{{ money(mo.balance|abs) }} so'm</b><small>Barcha vaqt bo'yicha.</small></div>
+    <a class="btn bs full mt12" href="/admin/dokonlar/{{ sh.id }}/hisob">Batafsil hisob va to'lov yozish</a></section>
+  <section class="a-card stack s10"><h2 style="margin:0">{{ icon('shield', 20) }} Holat</h2><form method="post" action="/admin/dokonlar/{{ sh.id }}/holat"><button class="btn {{ 'bg' if sh.status == 'active' else 'bok' }} full">{{ "Do'konni yopish" if sh.status == 'active' else "Do'konni ochish" }}</button></form><a class="btn bg full" href="/admin/yozishmalar?u={{ sh.owner_id }}">Egasiga yozish</a></section>
+  {% else %}<section class="a-card"><h2>{{ icon('list', 20) }} Qanday ishlaydi</h2><div class="stack s10 small"><div><b>1.</b> Do'kon egasiga login va parol berasiz.</div><div><b>2.</b> Mahsulotni siz ham, do'kon egasi ham qo'sha oladi.</div><div><b>3.</b> Karta puli platformaga, naqd pul do'konga tushadi. Hisob-kitob avtomatik ko'rinadi.</div></div></section>{% endif %}
+</div></div>
+{% endblock %}

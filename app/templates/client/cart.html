@@ -11,7 +11,7 @@
       {% for l in lines %}
       <div class="li">
         <div class="ph" style="width:64px;height:64px;border-radius:12px;background:#F7EEF2">{% if l.p.image %}<img src="{{ l.p.image }}" alt="">{% else %}Rasm{% endif %}</div>
-        <div class="grow"><div class="b small">{{ l.p.name }}</div><div class="xs muted">{{ l.p.brand }}</div><div class="xb mt4">{{ money(l.total) }} so'm</div></div>
+        <div class="grow"><div class="b small">{{ l.p.name }}</div><div class="xs muted">{{ l.p.brand }}{{ " · " if l.p.brand }}{{ l.p.seller.shop.name }}</div><div class="xb mt4">{{ money(l.total) }} so'm</div></div>
         <select class="in" style="width:80px" aria-label="Soni" form="q{{ l.p.id }}" name="qty" onchange="document.getElementById('q{{ l.p.id }}').submit()">{% for i in range(0, 11) %}<option value="{{i}}" {{ 'selected' if i == l.qty }}>{{ i if i else 'O\'chir' }}</option>{% endfor %}</select>
       </div>
       {% endfor %}
@@ -29,7 +29,7 @@
     <div class="stack s10">
       <h3>To'lov usuli</h3>
       <div class="grid g3" style="gap:8px">
-        {% for k, t in [('click','Click'),('payme','Payme'),('naqd','Naqd')] %}<label><input class="plan-in" type="radio" name="method" value="{{k}}" {{ 'checked' if loop.first }}><span class="plan center b" style="padding:14px">{{ t }}</span></label>{% endfor %}
+        {% for k in methods %}{% set t = PAY_NAMES[k] %}<label><input class="plan-in" type="radio" name="method" value="{{k}}" {{ 'checked' if loop.first }}><span class="plan center b" style="padding:14px">{{ t }}</span></label>{% else %}<p class="small err">Savatdagi do'konlarning umumiy to'lov usuli yo'q. Mahsulotlarni alohida buyurtma qiling.</p>{% endfor %}
       </div>
     </div>
   </div>
@@ -42,10 +42,10 @@
       {% if bonus %}<div class="row between"><span class="muted">Bonus</span><span class="ok">−{{ money(bonus) }}</span></div>{% endif %}
       <div class="row between"><span class="muted">Yetkazish</span><span>{{ money(fee) }}</span></div>
       <div class="row between" style="border-top:1px dashed var(--line2);padding-top:10px;font-size:17px"><b>Jami</b><b>{{ money(total) }} so'm</b></div>
-      <button class="btn bp lg full hide-m">To'lash · {{ money(total) }} so'm</button>
+      <button class="btn bp lg full hide-m">Buyurtma berish · {{ money(total) }} so'm</button>
     </div>
   </div>
-  <div class="sticky-cta hide-d"><button class="btn bp lg full">To'lash · {{ money(total) }} so'm</button></div>
+  <div class="sticky-cta hide-d"><button class="btn bp lg full">Buyurtma berish · {{ money(total) }} so'm</button></div>
 </form>
 {% for l in lines %}<form id="q{{ l.p.id }}" method="post" action="/app/savat/ozgartir/{{ l.p.id }}"></form>{% endfor %}
 {% endif %}

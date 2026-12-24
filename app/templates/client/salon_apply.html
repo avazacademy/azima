@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Saloningizni qo'shing{% endblock %}
+{% block topleft %}<div class="grow"></div>{% endblock %}
+{% block content %}
+<div class="prof-head"><span class="big-av">{{ icon('building', 34, 1.6) }}</span><div class="grow"><h1>Saloningizni qo'shing</h1><p>Qo'shilish va ishlatish salon egalari uchun bepul</p></div></div>
+<div class="cols">
+  <div class="col-main">
+    <form method="post" class="panel edit">
+      <label class="wide">Salon nomi<input name="name" class="in" required maxlength="100" placeholder="Masalan: Lola Beauty"></label>
+      <label>Tuman<select name="district" class="in">{% for d in districts %}<option {{ 'selected' if d == district }}>{{ d }}</option>{% endfor %}</select></label>
+      <label>Manzil<input name="address" class="in" required maxlength="200" placeholder="Ko'cha, uy, mo'ljal"></label>
+      <div class="wide row"><button class="wine-btn">Ariza yuborish</button><a href="/app/profil" class="soft-btn">Bekor</a></div>
+    </form>
+  </div>
+  <aside class="col-side"><section class="panel"><h2>Keyin nima bo'ladi</h2>
+    {% for i, t in [('list','Xizmat, narx va ish vaqtingizni kiritasiz'),('shield','Admin arizani tekshirib tasdiqlaydi'),('calendar',"Mijozlar bo'sh vaqtingizga onlayn yoziladi")] %}<div class="line">{{ icon(i, 22) }}<span class="grow">{{ t }}</span></div>{% endfor %}
+  </section></aside>
+</div>
+{% endblock %}

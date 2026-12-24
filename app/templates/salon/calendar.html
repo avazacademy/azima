@@ -9,7 +9,7 @@
   <form method="post" action="/salon/jadval/qolda" class="o-form three">
     <label>Mijoz ismi<input name="name" required></label>
     <label>Telefon<input name="phone" placeholder="+998"></label>
-    <label>Xizmat<select name="service_id">{% for x in services %}<option value="{{ x.id }}">{{ x.name }}</option>{% endfor %}</select></label>
+    <label>Xizmat<select name="service_id">{% for x in services %}<option value="{{ x.id }}">{{ x.name }}</option>{% else %}<option value="0">Avval xizmat qo'shing</option>{% endfor %}</select></label>
     <label>Sana<input type="date" name="d" value="{{ day.isoformat() }}"></label>
     <label>Vaqt<input type="time" name="t" step="900" value="10:00"></label>
     <button class="wine-btn">Saqlash</button>
@@ -20,8 +20,11 @@
   {% for d in week %}<a href="?d={{ d.isoformat() }}" class="o-day {{ 'on' if d == day }}"><span>{{ WEEKDAYS[d.weekday()] }}</span><b>{{ d.day }}{% if d == day %}{% set dn = dayname(d) %}<small class="o-mon">{{ dn[dn.find('-'):] if '-' in dn else '' }}</small>{% endif %}</b></a>{% endfor %}
   <a href="?d={{ nextw }}" class="o-arrow" aria-label="Keyingi hafta">{{ icon('next', 20, 2) }}</a>
 </div>
+<script>(function(){var w=document.querySelector('.o-week'),d=w.querySelector('.on');if(d)w.scrollLeft=d.offsetLeft-w.offsetLeft-(w.clientWidth-d.offsetWidth)/2})()</script>
 <div class="o-legend">
   <span><i class="nf"></i>{{ SITE }} orqali</span><span><i class="mn"></i>Qo'lda / telefon</span><span><i class="pr"></i>Aksiya</span>
+  {% if can_close and (closed or not cols[0].off) %}<form method="post" action="/salon/jadval/dam" style="margin-left:auto">
+    <input type="hidden" name="d" value="{{ day.isoformat() }}"><button class="soft-btn pill">{{ 'Kunni ochish' if closed else 'Shu kunni yopish' }}</button></form>{% endif %}
 </div>
 <div class="o-cal">
   <div class="o-cal-in" style="--n:{{ cols|length }}">

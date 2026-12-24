@@ -1,0 +1,338 @@
+"""Bo'sh bazada: salonlar (bepul), do'konlar, Click va Payme.  python -m tests.test_manage_pay"""
+import base64, hashlib, os, sys, tempfile
+from datetime import date, datetime, timedelta
+
+os.environ.update(SECRET_KEY="test", ADMIN_PASSWORD="test-admin", SMS_MODE="test", TEST_SMS_CODE="1111", PAYMENT_MODE="live",
+                  TELEGRAM_BOT_TOKEN="", DEMO_LOGINS="0", CLICK_SERVICE_ID="77", CLICK_MERCHANT_ID="88",
+                  CLICK_SECRET_KEY="ck", PAYME_MERCHANT_ID="pm", PAYME_KEY="pk",
+                  DATABASE_URL="sqlite:///" + os.path.join(tempfile.mkdtemp(), "t.db"))
+import logging  # noqa: E402
+logging.disable(logging.WARNING)
+from fastapi.testclient import TestClient  # noqa: E402
+from sqlalchemy import func, select  # noqa: E402
+from app.main import app  # noqa: E402
+from app.db import SessionLocal  # noqa: E402
+from app.config import settings  # noqa: E402
+from app import models as m, services as sv, payments as pay  # noqa: E402
+
+passed = failed = 0
+
+
+def ok(cond, name):
+    global passed, failed
+    passed, failed = passed + bool(cond), failed + (not cond)
+    print("  ✓" if cond else "  ✗", name)
+
+
+def get(model, *where):
+    with SessionLocal() as s:
+        return s.scalar(select(model).where(*where).order_by(model.id.desc()))
+
+
+def post(c, url, **data):
+    return c.post(url, data=data, follow_redirects=False).headers.get("location", "")
+
+
+def login(name, pw="parol123"):
+    c = TestClient(app)
+    post(c, "/kirish", login=name, password=pw)
+    return c
+
+
+def click(pid, amount, action, trans="555", prepare="", error="0", key="ck"):
+    t = "2026-12-24 10:00:00"
+    sign = hashlib.md5(f"{trans}77{key}{pid}{prepare}{amount}{action}{t}".encode()).hexdigest()
+    return TestClient(app).post("/tolov/click/" + ("prepare" if action == 0 else "complete"), data=dict(
+        click_trans_id=trans, service_id="77", merchant_trans_id=pid, merchant_prepare_id=prepare, amount=amount,
+        action=action, error=error, sign_time=t, sign_string=sign)).json()
+
+
+def payme(method, key="pk", **params):
+    return TestClient(app).post("/tolov/payme", json={"id": 1, "method": method, "params": params}, headers={
+        "Authorization": "Basic " + base64.b64encode(f"Paycom:{key}".encode()).decode()}).json()
+
+
+print("1. Admin salon qo'shadi")
+admin = TestClient(app)
+post(admin, "/admin/kirish", username="admin", password="test-admin")
+new = dict(owner_phone="+998901234567", owner_name="Dilnoza", login="dilnoza", password="parol123", name="Lola", district="Denov",
+           open_weekday="09:00-20:00", open_saturday="09:00-20:00", open_sunday="09:00-20:00", auto_confirm="1")
+ok(post(admin, "/admin/salonlar/yangi", **{**new, "open_weekday": "ertalab"}).endswith("/yangi")
+   and not get(m.User, m.User.username == "dilnoza"), "xato ish vaqti rad etiladi, yarim hisob qolmaydi")
+loc = post(admin, "/admin/salonlar/yangi", **new)
+sal = get(m.Salon)
+ok(sal and sal.status == "active" and f"/admin/salonlar/{sal.id}" in loc, "salon qo'shildi va to'lovsiz darhol faol")
+ok(post(admin, "/admin/salonlar/yangi", **{**new, "name": "Ikkinchi"}).endswith("/yangi"), "bir egaga ikkinchi salon ochilmaydi")
+post(admin, f"/admin/salonlar/{sal.id}/xizmat", name="Soch kesish", category="Soch", price="80 000", duration="60", discount="10")
+x = get(m.Service)
+ok(x and x.price == 80000 and x.active, "xizmat qo'shildi")
+post(admin, f"/admin/salonlar/{sal.id}/xizmat/{x.id}", name="Soch kesish VIP", category="Soch", price="90000", duration="60",
+     discount="0", active="1")
+ok(get(m.Service).name == "Soch kesish VIP" and get(m.Service).price == 90000, "xizmat tahrirlandi")
+post(admin, f"/admin/salonlar/{sal.id}/xizmat", name="Vaqtincha", category="Soch", price="1000")
+post(admin, f"/admin/salonlar/{sal.id}/xizmat/{get(m.Service).id}/ochir")
+ok(get(m.Service).id == x.id, "xizmat o'chirildi")
+
+cl = TestClient(app)
+post(cl, "/royxat/1", first_name="Madina", phone="+998907654321", agree="1", region="Surxondaryo viloyati", district="Denov")
+post(cl, "/royxat/2", username="madina", password="parol123", password2="parol123")
+post(cl, "/royxat/3", code="1111")
+day = (date.today() + timedelta(days=2)).isoformat()
+ok("Lola" in cl.get("/app/salonlar").text, "salon mijozga ko'rinadi")
+owner = login("dilnoza")
+ok("so'm/oy" not in owner.get("/salon/menu").text and owner.get("/salon/tarif").status_code == 404, "salonchidan pul so'ralmaydi")
+ok(post(cl, f"/app/yozilish/{x.id}", d=day, t="10:00").startswith("/app/tasdiq/"), "mijoz joy band qildi")
+ok(cl.get(f"/app/yozilish/{x.id}?d=xato").status_code == 200, "noto'g'ri sana 500 bermaydi")
+loc = post(cl, "/app/obuna", method="click")
+p = get(m.Payment)
+ok(loc.startswith("https://my.click.uz/") and f"transaction_param={p.id}" in loc and "amount=45000" in loc, "Click havolasi to'g'ri")
+
+print("2. Click")
+ok(click(p.id, "45000", 0, key="xato")["error"] == -1, "soxta imzo rad etiladi")
+ok(click(p.id, "1000", 0)["error"] == -2, "noto'g'ri summa rad etiladi")
+ok(click(99999, "45000", 0)["error"] == -5, "yo'q to'lov rad etiladi")
+ok(click(p.id, "45000", 1, trans="1", prepare=str(p.id))["error"] == -6, "prepare'siz complete rad etiladi")
+r = click(p.id, "45000.00", 0)
+ok(r["error"] == 0 and r["merchant_prepare_id"] == p.id, "prepare o'tdi")
+ok(get(m.Payment).status == "processing", "prepare'dan keyin hali to'lanmagan")
+ok(click(p.id, "45000.00", 1, prepare=str(p.id))["error"] == 0 and get(m.Subscription).plan == "premium", "complete: obuna faollashdi")
+ok(click(p.id, "45000.00", 1, prepare=str(p.id))["error"] == -4, "takroriy complete: allaqachon to'langan")
+post(cl, "/app/obuna", method="click")
+p = get(m.Payment)
+click(p.id, "45000", 0, trans="9")
+ok(click(p.id, "45000", 1, trans="9", prepare=str(p.id), error="-5017")["error"] == -9 and get(m.Payment).status == "failed",
+   "Click xatosi: to'lov o'tmadi")
+
+print("3. Do'konlar")
+shop = dict(owner_phone="+998935551122", owner_name="Aziz", login="aziz", password="parol123", name="Atir Olami",
+            kind="Parfyumeriya", commission="15", cash_on="1", card_on="1")
+post(admin, "/admin/dokonlar/yangi", **shop)
+sh = get(m.Shop)
+ok(sh and sh.kind == "Parfyumeriya" and sh.commission == 15, "parfyumeriya do'koni qo'shildi")
+post(admin, f"/admin/dokonlar/{sh.id}/mahsulot", name="Atir 50 ml", category="Parfyumeriya", price="200000", member_price="180000", stock="10")
+pr = get(m.Product)
+ok(pr and pr.status == "active" and pr.stock == 10, "admin mahsulot qo'shdi")
+ok("Atir 50 ml" in cl.get("/app/dokon?tur=Parfyumeriya").text and "Atir Olami" in cl.get(f"/app/dokon?d={sh.id}").text,
+   "mijoz do'konni va mahsulotni ko'radi")
+seller = login("aziz")
+
+
+def order(method):
+    post(cl, f"/app/savat/qosh/{pr.id}", qty=1)
+    return post(cl, "/app/savat/buyurtma", delivery="pickup", salon_id=sal.id, method=method)
+
+
+order("naqd")
+o = get(m.Order)
+ok(o.method == "naqd" and not o.paid, "naqd buyurtma yetkazilguncha to'lanmagan")
+for a in ("qabul", "yolga", "yetkazildi"):
+    post(seller, f"/sotuvchi/buyurtma/{o.id}/{a}")
+ok(get(m.Order).paid and get(m.Order).status == "delivered", "naqd: yetkazilgach to'langan")
+
+print("4. Payme")
+loc = order("payme")
+p, o = get(m.Payment), get(m.Order)
+raw = base64.b64decode(loc.rsplit("/", 1)[1]).decode()
+ok(f"ac.payment_id={p.id}" in raw and f"a={o.total * 100}" in raw, "Payme havolasi to'g'ri")
+post(seller, f"/sotuvchi/buyurtma/{o.id}/qabul")
+ok(get(m.Order).status == "new", "to'lanmagan karta buyurtmasini do'kon qabul qila olmaydi")
+acc, amt = {"payment_id": str(p.id)}, o.total * 100
+ok(payme("CheckPerformTransaction", key="xato", amount=amt, account=acc)["error"]["code"] == -32504, "noto'g'ri kalit rad etiladi")
+ok(payme("CheckPerformTransaction", amount=1, account=acc)["error"]["code"] == -31001, "noto'g'ri summa")
+ok(payme("CheckPerformTransaction", amount=amt, account={"payment_id": "9999"})["error"]["code"] == -31050, "yo'q to'lov")
+ok(payme("CheckPerformTransaction", amount=amt, account=acc)["result"]["allow"], "tekshiruv o'tdi")
+t1 = payme("CreateTransaction", id="tx1", time=1000, amount=amt, account=acc)["result"]
+ok(t1["state"] == 1 and payme("CreateTransaction", id="tx1", time=1000, amount=amt, account=acc)["result"] == t1, "yaratish takrorlansa ham bir xil")
+ok(payme("CreateTransaction", id="tx2", time=1000, amount=amt, account=acc)["error"]["code"] == -31052, "ikkinchi tranzaksiya ochilmaydi")
+r1 = payme("PerformTransaction", id="tx1")["result"]
+ok(r1["state"] == 2 and get(m.Order).paid and payme("PerformTransaction", id="tx1")["result"] == r1, "bajarildi, buyurtma to'landi")
+ok(payme("CheckTransaction", id="tx1")["result"]["state"] == 2 and payme("CheckTransaction", id="yoq")["error"]["code"] == -31003, "holat so'rovi")
+ok(len(payme("GetStatement", **{"from": 0, "to": 5000})["result"]["transactions"]) == 1, "hisobot")
+ok(payme("CancelTransaction", id="tx1", reason=5)["result"]["state"] == -2 and get(m.Order).status == "cancelled", "yetkazilmagan buyurtma puli qaytadi")
+order("payme")
+p, o = get(m.Payment), get(m.Order)
+acc = {"payment_id": str(p.id)}
+payme("CreateTransaction", id="tx3", time=9000, amount=amt, account=acc)
+payme("PerformTransaction", id="tx3")
+for a in ("qabul", "yolga", "yetkazildi"):
+    post(seller, f"/sotuvchi/buyurtma/{o.id}/{a}")
+ok(payme("CancelTransaction", id="tx3", reason=5)["error"]["code"] == -31007, "yetkazilganini qaytarib bo'lmaydi")
+with SessionLocal() as s:
+    mo = sv.shop_report(s, s.get(m.Shop, sh.id))
+ok(mo["n_cash"] == 1 and mo["n_card"] == 1 and mo["gross"] == 360000 and mo["commission"] == 54000 and mo["balance"] == 126000,
+   "hisob-kitob: karta, naqd, komissiya")
+
+print("4a. Do'kon hisobi: komissiya, oylik, daftar")
+
+
+def rep(oy="hammasi"):
+    with SessionLocal() as s:
+        per = sv.month_period(oy)
+        return sv.shop_report(s, s.get(m.Shop, sh.id), per["start"], per["end"])
+
+
+ok(rep("")["gross"] == 360000 and rep("2026-01")["gross"] == 0 and rep("xato")["n"] == 2, "savdo oy bo'yicha ajraladi")
+base = dict(name="Atir Olami", kind="Parfyumeriya", cash_on="1", card_on="1")
+H, T = f"/admin/dokonlar/{sh.id}/hisob", f"/admin/dokonlar/{sh.id}/tahrir"
+post(admin, T, **base, billing="commission", commission="40")
+ok(get(m.Shop).commission == 40 and rep()["commission"] == 54000, "foiz o'zgarsa eski savdo komissiyasi o'zgarmaydi")
+for d in (dict(kind="payout", amount="0", method="naqd"), dict(kind="x", amount="5", method="naqd"), dict(kind="payout", amount="-5", method="karta"),
+          dict(kind="payout", amount="5", method="x")):
+    post(admin, H, **d)
+ok(get(m.ShopEntry) is None, "xato yozuv daftarga tushmaydi")
+for _ in range(2):
+    post(admin, H, kind="payout", amount="100000", method="karta", note="dekabr")
+ok(rep()["payout"] == 100000 and rep()["balance"] == 26000, "do'konga berilgan pul bir marta yoziladi")
+post(admin, H, kind="payout", amount="26000", method="naqd")
+ok(rep()["balance"] == 0 and "Hisob teng" in seller.get("/sotuvchi/hisob").text, "to'liq berilgach qarz qolmaydi")
+post(admin, f"{H}/{get(m.ShopEntry).id}/bekor")
+ok(rep()["balance"] == 26000 and get(m.ShopEntry).void, "bekor qilingan yozuv qoldiqqa kirmaydi, tarixda qoladi")
+post(seller, H, kind="payout", amount="999", method="naqd")
+ok(rep()["balance"] == 26000, "do'kon egasi daftarga yoza olmaydi")
+post(admin, T, **base, billing="monthly", monthly_fee="")
+ok(get(m.Shop).billing == "commission", "oylik summasiz saqlanmaydi")
+post(admin, T, **base, billing="monthly", monthly_fee="300 000")
+ok(rep()["monthly"] == 300000 and rep()["balance"] == -274000 and get(m.Shop).monthly_next == sv.next_month(date.today()),
+   "oylikka o'tganda birinchi to'lov yoziladi")
+admin.get(H), seller.get("/sotuvchi/hisob")
+post(admin, T, **base, billing="commission", commission="15")
+post(admin, T, **base, billing="monthly", monthly_fee="300000")
+ok(rep()["monthly"] == 300000, "bir oy ikki marta yozilmaydi")
+order("naqd")
+for a in ("qabul", "yolga", "yetkazildi"):
+    post(seller, f"/sotuvchi/buyurtma/{get(m.Order).id}/{a}")
+ok(get(m.Order).fee == 0 and rep()["commission"] == 54000 and rep()["n_cash"] == 2, "oylik do'kondan komissiya olinmaydi")
+ok("274 000" in seller.get("/sotuvchi/hisob").text and "300 000" in seller.get("/sotuvchi/profil").text and "274 000" in admin.get("/admin/dokonlar").text,
+   "qarz do'kon egasi va adminga ko'rinadi")
+post(seller, "/sotuvchi/hisob/tolash", method="click")
+p = get(m.Payment)
+ok(p.purpose == "shop_fee" and p.amount == 274000, "qarz uchun to'lov ochiladi")
+click(p.id, "274000", 0, trans="901")
+click(p.id, "274000", 1, trans="901", prepare=str(p.id))
+click(p.id, "274000", 1, trans="901", prepare=str(p.id))
+ok(rep()["income"] == 274000 and rep()["balance"] == 0, "onlayn to'lov daftarga bir marta tushadi")
+post(admin, f"{H}/{get(m.ShopEntry).id}/bekor")
+ok(not get(m.ShopEntry).void, "onlayn to'lov yozuvi bekor qilinmaydi")
+ok(post(seller, "/sotuvchi/hisob/tolash", method="click") == "/sotuvchi/hisob", "qarz bo'lmasa to'lov ochilmaydi")
+nxt = get(m.Shop).monthly_next
+with SessionLocal() as s:
+    ok(sv.charge_monthly(s, today=nxt - timedelta(days=1)) == 0 and sv.charge_monthly(s, today=sv.next_month(nxt)) == 2
+       and sv.charge_monthly(s, today=sv.next_month(nxt)) == 0, "har oy bir marta yoziladi")
+    s.get(m.Shop, sh.id).status = "blocked"
+    s.commit()
+    ok(sv.charge_monthly(s, today=date(2030, 1, 1)) == 0, "yopilgan do'konga oylik yozilmaydi")
+    s.get(m.Shop, sh.id).status = "active"
+    s.get(m.Order, get(m.Order).id).fee = None
+    s.commit()
+    sv.fill_old_fees(s)
+ok(get(m.Order).fee is not None, "eski buyurtma komissiyasi to'ldiriladi")
+ok(sv.next_month(date(2026, 12, 24)) == date(2027, 1, 24) and sv.next_month(date(2026, 1, 31)) == date(2026, 3, 1)
+   and sv.next_month(date(2026, 11, 30)) == date(2027, 1, 1) and sv.next_month(date(2026, 12, 31)) == date(2027, 2, 1), "oy hisobi")
+for u in (H, H + "?oy=hammasi", H + "?oy=2026-11", H + "?oy=9999-99", "/admin/dokonlar?oy=hammasi", "/admin/tolovlar"):
+    ok(admin.get(u).status_code == 200, u)
+ok(seller.get("/sotuvchi/hisob?oy=hammasi").status_code == 200 and seller.get(H, follow_redirects=False).status_code == 303, "begona hisob yopiq")
+post(admin, T, **base, billing="commission", commission="15")
+
+print("5. To'lanmagan buyurtma, usullar, o'chirish")
+order("click")
+o = get(m.Order)
+stock = get(m.Product).stock
+with SessionLocal() as s:
+    s.get(m.Order, o.id).created_at = datetime.now() - timedelta(hours=2)
+    s.commit()
+    pay.expire_orders(s)
+ok(get(m.Order).status == "cancelled" and get(m.Product).stock == stock + 1, "1 soatda to'lanmagan buyurtma bekor, ombor qaytdi")
+ok(click(get(m.Payment).id, str(o.total), 0, trans="77")["error"] == -9, "bekor buyurtmaga pul qabul qilinmaydi")
+post(seller, "/sotuvchi/profil", name="Atir Olami", kind="Parfyumeriya", cash_on="1")
+n = get(m.Order).id
+order("click")
+ok(get(m.Order).id == n, "do'kon kartani o'chirsa, karta bilan buyurtma berilmaydi")
+for u in ("/sotuvchi", "/sotuvchi/mahsulotlar", "/sotuvchi/mijozlar", "/sotuvchi/hisob", "/sotuvchi/profil"):
+    ok(seller.get(u).status_code == 200, u)
+for u in ("/salon", "/salon/xizmatlar", "/salon/jadval", "/salon/menu", "/salon/statistika", "/salon/profil", "/salon/aksiya", "/salon/sharhlar", "/salon/mijozlar"):
+    ok(owner.get(u).status_code == 200, u)
+for u in ("/admin", "/admin/salonlar", "/admin/salonlar/yangi", f"/admin/salonlar/{sal.id}", "/admin/dokonlar", "/admin/dokonlar/yangi",
+          f"/admin/dokonlar/{sh.id}", "/admin/tolovlar", "/admin/foydalanuvchilar", "/admin/mahsulotlar", "/admin/shikoyatlar"):
+    ok(admin.get(u).status_code == 200, u)
+for u in ("/app", "/app/savat", "/app/obuna", "/app/toy", "/app/yozilishlarim", "/app/profil", "/app/bonus", f"/app/salon/{sal.id}", f"/app/mahsulot/{pr.id}"):
+    ok(cl.get(u).status_code == 200, u)
+ok(cl.get("/admin/salonlar", follow_redirects=False).status_code == 303, "mijoz admin bo'limiga kira olmaydi")
+ok(post(seller, f"/admin/salonlar/{sal.id}/ochirish") and get(m.Salon).status == "active", "begona salonni o'chira olmaydi")
+post(admin, f"/admin/dokonlar/{sh.id}/holat")
+ok("Atir 50 ml" not in cl.get("/app/dokon").text, "yopilgan do'kon mahsuloti ko'rinmaydi")
+post(admin, f"/admin/salonlar/{sal.id}/ochirish")
+ok(get(m.Salon).status == "deleted" and get(m.Booking).status == "cancelled", "salon o'chirildi, kelgusi yozilish bekor")
+ok(login("dilnoza").get("/app").status_code == 200, "sobiq egasi mijoz bo'lib qoladi")
+post(admin, "/admin/salonlar/yangi", **{**new, "name": "Yangi"})
+s2 = get(m.Salon)
+ok(s2.name == "Yangi" and s2.status == "active", "o'chirilgan salon egasiga yangisi ochiladi")
+post(admin, f"/admin/salonlar/{s2.id}/ochirish")
+ok(get(m.Salon).id == sal.id, "tarixi yo'q salon butunlay o'chadi")
+
+print("6. Salon egasi o'zi ariza beradi")
+ap = TestClient(app)
+ap.get("/kirish?rol=salon")
+post(ap, "/royxat/1", first_name="Nargiza", phone="+998901112233", agree="1", region="Surxondaryo viloyati", district="Denov")
+post(ap, "/royxat/2", username="nargiza", password="parol123", password2="parol123")
+ok(post(ap, "/royxat/3", code="1111") == "/app/salon-ochish", "ro'yxatdan o'tgach ariza sahifasi ochiladi")
+ok(ap.get("/app/salon-ochish").status_code == 200, "/app/salon-ochish")
+ok(post(ap, "/app/salon-ochish", name="", district="Denov", address="x") == "/app/salon-ochish", "nomsiz ariza qabul qilinmaydi")
+ok(post(ap, "/app/salon-ochish", name="Nargiza Beauty", district="Denov", address="Markaz 5") == "/salon", "ariza yuborildi")
+s3 = get(m.Salon)
+ok(s3.status == "pending" and "Nargiza Beauty" not in cl.get("/app/salonlar").text, "tasdiqlanmaguncha mijozga ko'rinmaydi")
+ok("Nargiza Beauty" in admin.get("/admin/salonlar?tab=pending").text, "admin arizani ko'radi")
+ok(post(seller, "/app/salon-ochish", name="A", district="Denov", address="B") == "/app/salon-ochish", "do'kon egasi salon ocholmaydi")
+post(ap, "/salon/xizmatlar", name="Manikyur", category="Manikyur", price="60000", duration="60")
+x3 = get(m.Service)
+ok(x3.salon_id == s3.id and post(cl, f"/app/yozilish/{x3.id}", d=day, t="11:00") == "/app/salonlar", "tasdiqlanmagan salonga yozilib bo'lmaydi")
+n = get(m.Promotion)
+post(ap, "/salon/aksiya", tur="holiday", title="Reklama", pct="20")
+post(ap, "/salon/mijozlar/sogindik", pct="20")
+ok(get(m.Promotion) == n, "tasdiqlanmagan salon hammaga xabar yubora olmaydi")
+post(admin, f"/admin/salonlar/{s3.id}/rad", note="Manzil noaniq")
+ok("Qayta yuborish" in ap.get("/salon").text and post(ap, "/salon/qayta") and get(m.Salon).status == "pending", "rad etilgach qayta yuboriladi")
+post(admin, f"/admin/salonlar/{s3.id}/tasdiq")
+ok(get(m.Salon).status == "active" and "Nargiza Beauty" in cl.get("/app/salonlar").text, "tasdiqlangach ko'rinadi")
+
+print("7. Salon paneli")
+wd = date.today() + timedelta(days=1)
+while wd.weekday() > 4:
+    wd += timedelta(days=1)
+wd = wd.isoformat()
+post(ap, "/salon/jadval/dam", d=wd)
+ok("Kunni ochish" in ap.get(f"/salon/jadval?d={wd}").text and "/tasdiq/" not in post(cl, f"/app/yozilish/{x3.id}", d=wd, t="11:00"), "yopilgan kunga yozilib bo'lmaydi")
+post(ap, "/salon/jadval/dam", d=wd)
+ok("/tasdiq/" in post(cl, f"/app/yozilish/{x3.id}", d=wd, t="11:00"), "kun qayta ochildi, mijoz yozildi")
+b = get(m.Booking)
+ok(b.status == "pending" and post(ap, f"/salon/yozilish/{b.id}/qabul") and get(m.Booking).status == "confirmed", "salon qabul qildi")
+post(ap, "/salon/profil", name="Nargiza Beauty", open_weekday="25:00-99:00")
+ok(get(m.Salon).open_weekday == "09:00-20:00", "xato ish vaqti saqlanmaydi")
+post(ap, "/salon/profil", name="", open_weekday="10:00-19:00", member_discount="abc", cancel_hours="-5")
+s3 = get(m.Salon)
+ok(s3.name == "Nargiza Beauty" and s3.open_weekday == "10:00-19:00" and s3.cancel_hours == 1, "profil: bo'sh nom va xato son 500 bermaydi")
+for u, d in (("/salon/jadval/qolda", dict(name="A", service_id=x3.id, d="xato", t="10:00")),
+             ("/salon/jadval/qolda", dict(name="A", service_id=x3.id, d=wd, t="xato")), ("/salon/jadval/dam", dict(d="xato")),
+             ("/salon/aksiya", dict(tur="free_slot", d="xato", start="10:00", end="12:00")), ("/salon/aksiya", dict(tur="holiday", d="xato"))):
+    ok(ap.post(u, data=d, follow_redirects=False).status_code == 303, f"{u}: xato ma'lumot 500 bermaydi")
+k = get(m.Promotion).id
+for _ in range(4):
+    post(ap, "/salon/aksiya", tur="holiday", title="A", pct="20")
+ok(get(m.Promotion).id == 3 and k == 1, "kuniga 3 tadan ko'p aksiya ketmaydi")
+for u in ("/salon", "/salon/aksiya", "/salon/profil", "/salon/mijozlar"):
+    ok(ap.get(u).status_code == 200, u)
+with SessionLocal() as s:
+    s.get(m.Salon, s3.id).status = "unpaid"
+    s.commit()
+    sv.ensure_free_salons(s)
+ok(get(m.Salon).status == "active", "eski to'lov kutayotgan salon ochiladi")
+
+print("8. Kalitlar yo'q bo'lsa")
+settings.CLICK_SECRET_KEY = settings.PAYME_KEY = ""
+ok(pay.card_methods() == [], "karta usullari ko'rinmaydi")
+ok(cl.get("/app/obuna").status_code == 200 and post(cl, "/app/obuna", method="click") == "/app/obuna", "obuna tekin ochilmaydi")
+ok(click(1, "1", 0)["error"] == -8 and "error" in payme("CheckTransaction", key="", id="tx1"), "sozlanmagan callback yopiq")
+with SessionLocal() as s:
+    ok(s.scalar(select(func.count(m.User.id)).where(m.User.username.in_(["mijoz", "salonchi", "dokonchi"]))) == 0, "demo hisoblar ochilmaydi")
+
+print(f"\nNatija: {passed} o'tdi, {failed} xato")
+sys.exit(1 if failed else 0)

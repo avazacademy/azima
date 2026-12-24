@@ -1,81 +1,91 @@
-# Nafis — Denov go'zallik salonlari platformasi (sayt)
+# Azima — go'zallik salonlariga onlayn yozilish platformasi
 
-Qizlar salonlarga onlayn yoziladi, kremlarni a'zo narxida oladi. Salonlar, ustalar, krem sotuvchilar va admin uchun alohida panellar bor. Dizayn Telegram Web App maketidan olingan: kompyuterda chap menyu, telefonda pastki menyu.
+Mijoz salonni topib, bo'sh vaqtga onlayn yoziladi va kosmetika/parfyumeriya do'konlaridan xarid qiladi. Salon egasi, sotuvchi va admin uchun alohida panellar bor. FastAPI, SQLAlchemy, Jinja2 va SQLite'da yozilgan.
 
 ## Ishga tushirish
 
-Kerak: **Python 3.10+**
+Python 3.10+ kerak.
 
-**Windows:** `run.bat` faylini ikki marta bosing.
-**Linux / macOS:** `bash run.sh`
+- **Windows:** `run.bat`
+- **Linux / macOS:** `bash run.sh`
 
-Qo'lda ishga tushirish:
+Qo'lda:
 ```bash
 python -m venv .venv
-.venv\Scripts\activate        # Windows
-source .venv/bin/activate     # Linux/macOS
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
+cp .env.example .env             # qiymatlarni to'ldiring
 uvicorn app.main:app --reload
 ```
-Brauzerda oching: **http://127.0.0.1:8000**
+Sayt: http://127.0.0.1:8000, admin: http://127.0.0.1:8000/admin
 
-Birinchi ishga tushishda `nafis.db` bazasi yaratiladi va demo ma'lumotlar yoziladi.
-Demo ma'lumotlarni qaytadan yozish (baza tozalanadi): `python -m app.seed`
+Birinchi ishga tushishda bo'sh baza (`salon.db`) va admin hisobi yaratiladi. Admin paroli `.env` dagi `ADMIN_PASSWORD`; bo'sh bo'lsa, tasodifiy parol logga yoziladi.
 
-## Demo hisoblar (sinov rejimi)
+Sinash uchun namunaviy ma'lumot: `python -m app.seed`. **Bu buyruq bazani tozalaydi, uni haqiqiy serverda ishlatmang.** Tayyor loginlar uchun `DEMO_LOGINS=1` qiling.
 
-Kirishda SMS kod: **1111**
+## Kim nima qiladi
 
-| Rol | Telefon |
+**Admin**
+- Salon arizalarini tasdiqlaydi, salon qo'shadi, tahrirlaydi, bloklaydi, o'chiradi; xizmatlari, narxlari va rasmlarini boshqaradi.
+- Do'kon ochadi (kosmetika, parfyumeriya va boshqalar), ishlash shartini (komissiya yoki oylik) va to'lov turlarini belgilaydi; hisobini yuritadi.
+- To'lovlar, qaytariladigan pullar, shikoyatlar, foydalanuvchilar va ommaviy xabarlar.
+
+**Salon egasi:** jadval (kunni yopish bilan), so'rovlar, xizmatlar, mijozlar, aksiyalar, sharhlar, statistika.
+
+**Sotuvchi:** buyurtmalar, mahsulotlar, mijozlar, do'kon profili; hisobda savdo, naqd, karta, komissiya yoki oylik, qarz va to'lovlar daftari.
+
+**Mijoz:** salonga yozilish, do'kon va savat, obuna, bonuslar, teri testi, kosmetolog, to'y paketi.
+
+## Salonlar uchun bepul
+
+Salon egasi qo'shilish uchun ham, ishlatish uchun ham pul to'lamaydi. U `/app/salon-ochish` sahifasida ariza beradi, admin tasdiqlagach salon mijozlarga ko'rinadi. Admin salonni o'zi ham qo'sha oladi, bunda u darhol faol bo'ladi.
+
+## Do'konlar bilan hisob-kitob
+
+Admin har bir do'konga ikki shartdan birini tanlaydi:
+
+- **Komissiya:** yetkazilgan har bir buyurtmadan foiz. Foiz yetkazilgan paytda buyurtmaga yoziladi, keyin o'zgarsa eski savdo o'zgarmaydi.
+- **Oylik:** belgilangan summa tanlangan kuni va keyin har oy avtomatik yoziladi. Yopilgan do'konga yozilmaydi.
+
+Karta puli platformaga, naqd pul do'konga tushadi. Qoldiq = karta tushumi + bonus bilan yopilgan qism − komissiya − oylik − do'konga berilgan pul + do'kondan olingan pul. Berilgan va olingan pulni admin `/admin/dokonlar/ID/hisob` sahifasida yozadi; xato yozuv o'chirilmaydi, bekor qilinadi. Do'kon egasi shu hisobni `/sotuvchi/hisob` da ko'radi va provayder ulangan bo'lsa qarzini Click/Payme orqali to'laydi.
+
+## Karta to'lovi (Click / Payme)
+
+1. `.env` da `PAYMENT_MODE=live` qiling va provayder bergan kalitlarni yozing.
+2. Provayder kabinetida manzillarni kiriting:
+
+| Provayder | Manzil |
 |---|---|
-| Mijoz (Premium) | +998 90 123 45 67 |
-| Salon egasi (Lola Beauty) | +998 91 111 22 33 |
-| Usta (Madina) | +998 91 222 33 44 |
-| Krem sotuvchi | +998 93 555 11 22 |
-| Admin | +998 90 000 00 00 |
+| Click Prepare | `https://SAYT/tolov/click/prepare` |
+| Click Complete | `https://SAYT/tolov/click/complete` |
+| Payme | `https://SAYT/tolov/payme` (hisob maydoni: `payment_id`) |
 
-Yangi raqam kiritsangiz, ro'yxatdan o'tish ochiladi: mijoz, salon egasi yoki sotuvchi bo'lib ro'yxatdan o'tish mumkin. Ustani salon egasi "Ustalar" bo'limidan telefon raqami bilan qo'shadi.
+3. Ishga tushirishdan oldin provayderning sinov muhitida tekshiring.
 
-## Imkoniyatlar
+Kaliti to'liq bo'lmagan provayder mijozga ko'rsatilmaydi va faqat naqd qoladi. `PAYMENT_MODE=test` da soxta to'lov sahifasi ochiladi, uni haqiqiy saytda ishlatmang.
 
-**Qiz (mijoz):** salonlar ro'yxati va filtrlar, salon sahifasi (xizmatlar, ustalar, portfolio, sharhlar), usta/kun/bo'sh vaqtni tanlab yozilish, a'zo chegirmasi, aksiya va bonus hisobi, Premium uchun oylik bepul xizmat, yozilishni bekor qilish va ko'chirish, sharh (+500 bonus), shikoyat, kremlar do'koni, savat, yetkazish yoki salondan olish, teri turi testi (6 savol), kosmetolog chati (rasm bilan), to'y paketi (guruh chegirmasi, 20% oldindan to'lov), obuna (Oddiy / Premium, oylik / 3 oylik), bonus darajalari, taklif kodi, profil sozlamalari, xabarlar.
+## Hali ulanmagan
 
-**Salon egasi:** bugungi panel, so'rovlarni qabul qilish yoki rad etish, ustalar kesimida kunlik jadval, qo'lda yozish, mijozlar bazasi va segmentlar, "Sizni sog'indik" xabari, statistika (6 oylik grafik, CSV eksport), xizmatlar va narxlar, ustalar (ish kunlari, ulush, ta'til, avtomatik maosh), aksiyalar (bo'sh vaqt, bayram), sharhlarga javob, salon profili (rasmlar, hujjat), tarif va to'lov.
-
-**Usta:** kunlik jadval, "Keldi / Kelmadi / Xizmat tugadi" belgilari, portfolio rasmlari, oylik daromad.
-
-**Krem sotuvchi:** buyurtmalar (qabul, yo'lda, yetkazildi), mahsulot qo'shish (sertifikat majburiy), ombor, oylik hisob va komissiya.
-
-**Admin:** 4000 a'zo maqsadi bo'yicha progress, MRR, salonlarni tasdiqlash, mahsulot sertifikatlarini tekshirish, foydalanuvchilar (bloklash, Premium sovg'a qilish), to'lovlar va qayta urinish, shikoyatlar, kosmetolog javoblari, ommaviy xabar.
-
-## Sinov rejimidan haqiqiyga o'tish
-
-`.env.example` dan nusxa olib `.env` deb nomlang.
-
-- **To'lov:** `PAYMENT_MODE=live`, Click/Payme kalitlarini yozing. `app/payments.py` dagi `checkout_url()` ga to'lov havolasini, provayder callback'iga esa `apply_paid()` chaqiruvini qo'shing.
-- **SMS:** `SMS_MODE=live`. `app/services.py` dagi `send_sms_code()` ga provayderni (Eskiz, Playmobile) ulang.
-- **Telegram xabarlari:** `app/services.py` dagi `notify()` hozir xabarni saytdagi "Xabarlar" bo'limiga yozadi. Bot tokenini qo'yib, shu funksiyadan Telegram API ga yuborishni qo'shasiz.
-- **Baza:** ko'p foydalanuvchi uchun `DATABASE_URL` orqali PostgreSQL'ga o'ting.
-- **Xavfsizlik:** `SECRET_KEY` ni albatta o'zgartiring.
+- **SMS:** `app/services.py` dagi `send_sms_code()` ga provayder ulanishi kerak. Hozir kod ekranda ko'rinadi.
+- **Do'konlarga pul o'tkazish** avtomatik emas: pulni admin o'zi o'tkazadi va daftarga yozadi.
 
 ## Testlar
 
 ```bash
 python -m tests.test_flows
+python -m tests.test_manage_pay
 ```
-45 ta ssenariy tekshiriladi: ro'yxatdan o'tish, yozilish → tasdiq → bajarildi → sharh, bekor qilish, do'kon va to'lov, teri testi, obuna, kosmetolog, to'y paketi, salon/sotuvchi/admin amallari, ruxsatlar.
 
 ## Tuzilma
 
 ```
 app/
-  main.py          — ilova, marshrutlar ulanishi
-  models.py        — baza jadvallari
-  services.py      — biznes qoidalari (chegirma, bo'sh vaqt, bonus, SMS)
-  payments.py      — to'lovlar (sinov rejimi)
-  seed.py          — demo ma'lumotlar
-  routers/         — public, client, salon, master, seller, admin
-  templates/       — sahifalar (Jinja2)
-  static/css/app.css — dizayn tizimi
-tests/test_flows.py
+  main.py        — ilova va marshrutlar
+  models.py      — baza jadvallari
+  services.py    — biznes qoidalari
+  payments.py    — to'lovlar
+  routers/       — public, pay, client, salon, master, seller, admin, telegram
+  templates/     — sahifalar
+  static/        — CSS va rasmlar
+tests/
 ```

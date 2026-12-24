@@ -10,13 +10,12 @@ log = logging.getLogger("azima")
 
 PLAN_PRICES = {"premium": 45000}
 PLAN_DAYS = 150  # 3 oy to'lov + 2 oy bonus = 5 oy
-SALON_PLANS = {"free": 0, "standard": 150000, "business": 300000}
-SALON_PLAN_NAMES = {"free": "Bepul", "standard": "Standart", "business": "Biznes"}
-FREE_PLAN_LIMIT = 20
 BONUS_PCT = 5
 REFERRAL_BONUS = 5000
 REVIEW_BONUS = 500
 SELLER_COMMISSION = 10
+SHOP_KINDS = ["Kosmetika", "Parfyumeriya", "Soch mahsulotlari", "Tirnoq va manikyur", "Go'zallik jihozlari",
+              "Sovg'alar", "Boshqa"]
 EXTRA_QUESTION_PRICE = 15000
 CATEGORIES = [
     "Soch", "Manikyur", "Pedikyur", "Qosh",
@@ -71,20 +70,24 @@ USERNAME_RE = re.compile(r"^[a-z0-9_.]{3,30}$")
 
 
 def add_missing_columns(engine):
-    """create_all mavjud jadvalga ustun qo'shmaydi — yangi ustunlarni shu yerda qo'shamiz."""
+    """create_all mavjud jadvalga ustun qo'shmaydi — modelda bor, bazada yo'q ustunlarni shu yerda qo'shamiz."""
     from sqlalchemy import inspect, text
-    have = {c["name"] for c in inspect(engine).get_columns("users")}
-    new = {"region": "VARCHAR(60) DEFAULT ''", "district": "VARCHAR(60) DEFAULT ''",
-           "username": "VARCHAR(40)", "password_hash": "VARCHAR(200) DEFAULT ''", "telegram_id": "BIGINT", "notify_tg": "BIGINT"}
-    has_reminded = "reminded" in {c["name"] for c in inspect(engine).get_columns("bookings")}
+    insp = inspect(engine)
     with engine.begin() as con:
-        for name, ddl in new.items():
-            if name not in have:
-                con.execute(text(f"ALTER TABLE users ADD COLUMN {name} {ddl}"))
+        for table in m.Base.metadata.sorted_tables:
+            have = {c["name"] for c in insp.get_columns(table.name)}
+            for col in table.columns:
+                if col.name in have:
+                    continue
+                ddl = f"ALTER TABLE {table.name} ADD COLUMN {col.name} {col.type.compile(engine.dialect)}"
+                val = col.default.arg if col.default is not None and col.default.is_scalar else None
+                if val is not None:
+                    lit = ("'" + val.replace("'", "''") + "'") if isinstance(val, str) else str(val).upper() \
+                        if engine.dialect.name != "sqlite" else str(int(val) if isinstance(val, bool) else val)
+                    ddl += f" DEFAULT {lit}" + ("" if col.nullable else " NOT NULL")
+                con.execute(text(ddl))
         con.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_users_username ON users (username)"))
         con.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_users_telegram_id ON users (telegram_id)"))
-        if not has_reminded:
-            con.execute(text("ALTER TABLE bookings ADD COLUMN reminded BOOLEAN DEFAULT 0 NOT NULL"))
 
 
 def hash_password(pw: str) -> str:
@@ -131,8 +134,12 @@ def hm(t: time | None):
 
 
 def parse_hm(s: str) -> time:
-    h, mi = s.split(":")
-    return time(int(h), int(mi))
+    """"10:30" -> time. Noto'g'ri matn — 00:00 (ish vaqtiga tushmaydi, tekshiruvdan o'tmaydi)."""
+    try:
+        h, mi = s.split(":")[:2]
+        return time(int(h), int(mi))
+    except ValueError:
+        return time(0, 0)
 
 
 def add_minutes(t: time, mins: int) -> time:
@@ -237,6 +244,8 @@ _HOURS_RE = re.compile(r"(\d{1,2})[:.](\d{2})\s*[-–—]\s*(\d{1,2})[:.](\d{2})
 
 def salon_hours(salon: m.Salon, d: date):
     """Shu kuni salon ish soati (start, end) yoki None — dam olish kuni."""
+    if d.isoformat() in days_off(salon):
+        return None
     wd = d.weekday()
     v = salon.open_sunday if wd == 6 else salon.open_saturday if wd == 5 else salon.open_weekday
     mt = _HOURS_RE.search(v or "")
@@ -336,6 +345,304 @@ def move_booking(db: Session, b: m.Booking, allowed: tuple, new: str) -> bool:
                       .values(status=new).execution_options(synchronize_session=False)).rowcount == 1
     db.refresh(b)
     return done
+
+
+def parse_day(raw: str) -> date | None:
+    try:
+        return date.fromisoformat(raw or "")
+    except ValueError:
+        return None
+
+
+def to_int(raw, default: int = 0, lo: int = 0, hi: int = 1_000_000_000) -> int:
+    """Formadagi son: "120 000" ham bo'ladi; xato bo'lsa — default."""
+    try:
+        return max(lo, min(hi, int("".join(str(raw).split()))))
+    except (TypeError, ValueError):
+        return default
+
+
+# ---------- salon, xizmat va do'kon ----------
+def get_setting(db: Session, key: str, default: str = "") -> str:
+    row = db.get(m.Setting, key)
+    return row.value if row else default
+
+
+def set_setting(db: Session, key: str, value):
+    row = db.get(m.Setting, key)
+    if row:
+        row.value = str(value)
+    else:
+        db.add(m.Setting(key=key, value=str(value)))
+
+
+def owner_salon(db: Session, user_id: int) -> m.Salon | None:
+    return db.scalar(select(m.Salon).where(m.Salon.owner_id == user_id, m.Salon.status != "deleted").order_by(m.Salon.id))
+
+
+def new_salon(db: Session, u: m.User, status: str, **kw) -> m.Salon:
+    """Salon + egasining ish profili."""
+    s = m.Salon(owner_id=u.id, status=status, phone=pretty_phone(u.phone), mahalla=u.district or DEFAULT_DISTRICT, **kw)
+    db.add(s)
+    db.flush()
+    db.add(m.Master(salon_id=s.id, name=u.full_name, phone=u.phone))
+    return s
+
+
+def ensure_free_salons(db: Session):
+    """Salonlar uchun hammasi bepul: eski "to'lov kutilmoqda" holatidagilar ochiladi."""
+    for s in db.scalars(select(m.Salon).where(m.Salon.status == "unpaid")).all():
+        s.status = "active"
+    db.commit()
+
+
+def days_off(s: m.Salon) -> set[str]:
+    return set(filter(None, (s.days_off or "").split(",")))
+
+
+def hours_problem(v: str) -> bool:
+    """Ish vaqti maydoni noto'g'rimi (bo'sh — dam olish kuni, bu to'g'ri)."""
+    mt = _HOURS_RE.fullmatch(v)
+    if not v:
+        return False
+    if not mt:
+        return True
+    a, b, c, e = map(int, mt.groups())
+    return not (a < 24 and c <= 24 and b < 60 and e < 60 and (a, b) < (c, e))
+
+
+def delete_salon(db: Session, s: m.Salon):
+    """Tarixi yo'q salon butunlay o'chadi; yozilishlari bor salon yashiriladi (mijozlar tarixi saqlanadi)."""
+    from sqlalchemy import delete
+    owner = db.get(m.User, s.owner_id)
+    used = db.scalar(select(m.Booking.id).where(m.Booking.salon_id == s.id).limit(1)) \
+        or db.scalar(select(m.Order.id).where(m.Order.pickup_salon_id == s.id).limit(1)) \
+        or db.scalar(select(m.Complaint.id).where(m.Complaint.salon_id == s.id).limit(1))
+    if used:
+        for b in db.scalars(select(m.Booking).where(m.Booking.salon_id == s.id, m.Booking.day >= date.today(),
+                                                    m.Booking.status.in_(["pending", "confirmed"]))).all():
+            if move_booking(db, b, ("pending", "confirmed"), "cancelled") and b.client:
+                if b.bonus_used:
+                    add_bonus(db, b.client, b.bonus_used, "Bekor qilingan yozilish uchun qaytarildi")
+                notify(db, b.client_id, f"{s.name} yopildi, {dayname(b.day)} {hm(b.start)} dagi yozilishingiz bekor qilindi")
+        s.status = "deleted"
+    else:
+        ids = select(m.Master.id).where(m.Master.salon_id == s.id)
+        db.execute(delete(m.MasterWork).where(m.MasterWork.master_id.in_(ids)).execution_options(synchronize_session=False))
+        for model in (m.Promotion, m.SalonPhoto, m.Service, m.Master):
+            db.execute(delete(model).where(model.salon_id == s.id).execution_options(synchronize_session=False))
+        db.flush()
+        db.execute(delete(m.Salon).where(m.Salon.id == s.id).execution_options(synchronize_session=False))
+    if owner and owner.role == m.SALON_OWNER:
+        owner.role = m.CLIENT
+    db.commit()
+
+
+def fill_service(x: m.Service, f) -> str:
+    """Formadan xizmat maydonlarini to'ldiradi. Xato bo'lsa matnini qaytaradi."""
+    name, cat, price = (f.get("name") or "").strip()[:120], (f.get("category") or "").strip(), to_int(f.get("price"))
+    if not name or price <= 0:
+        return "Xizmat nomi va narxini kiriting"
+    if cat not in CATEGORIES and cat != x.category:
+        return "Kategoriyani tanlang"
+    x.name, x.category, x.price = name, cat, price
+    x.duration = to_int(f.get("duration"), 60, 5, 600)
+    x.member_discount = to_int(f.get("discount"), 0, 0, 50)
+    x.free_for_premium = bool(f.get("free"))
+    return ""
+
+
+def delete_service(db: Session, x: m.Service):
+    used = db.scalar(select(m.Booking.id).where(m.Booking.service_id == x.id).limit(1)) \
+        or db.scalar(select(m.Promotion.id).where(m.Promotion.service_id == x.id).limit(1))
+    if used:
+        x.active, x.archived = False, True
+    else:
+        db.delete(x)
+    db.commit()
+
+
+def ensure_shop(db: Session, u: m.User, name: str = "", kind: str = "") -> m.Shop:
+    shop = db.scalar(select(m.Shop).where(m.Shop.owner_id == u.id))
+    if not shop:
+        shop = m.Shop(owner_id=u.id, name=name or u.shop_name or f"{u.first_name} do'koni", kind=kind or SHOP_KINDS[0],
+                      phone=pretty_phone(u.phone), commission=SELLER_COMMISSION, cash_on=True, card_on=True, status="active")
+        db.add(shop)
+    elif name:
+        shop.name = name
+    u.shop_name = shop.name
+    db.flush()
+    return shop
+
+
+async def fill_shop(shop: m.Shop, f):
+    shop.name = (f.get("name") or "").strip()[:100] or shop.name
+    if f.get("kind") in SHOP_KINDS:
+        shop.kind = f.get("kind")
+    shop.phone, shop.address = (f.get("phone") or "").strip()[:30], (f.get("address") or "").strip()[:200]
+    shop.about = (f.get("about") or "").strip()[:2000]
+    shop.cash_on, shop.card_on = bool(f.get("cash_on")), bool(f.get("card_on"))
+    shop.logo = (await save_upload(f.get("logo")) if getattr(f.get("logo"), "filename", "") else "") or shop.logo
+
+
+def ensure_shops(db: Session):
+    """Eski sotuvchilarga do'kon yozuvi."""
+    for u in db.scalars(select(m.User).where(m.User.role == m.SELLER, m.User.id.not_in(select(m.Shop.owner_id)))).all():
+        ensure_shop(db, u)
+    db.commit()
+
+
+def shop_products():
+    """Mijozga ko'rinadigan mahsulotlar: tasdiqlangan va do'koni faol."""
+    return select(m.Product).join(m.Shop, m.Shop.owner_id == m.Product.seller_id).where(
+        m.Product.status == "active", m.Shop.status == "active")
+
+
+def product_visible(p: m.Product | None) -> bool:
+    return bool(p and p.status == "active" and p.seller.shop and p.seller.shop.status == "active")
+
+
+def move_order(db: Session, o: m.Order, allowed: tuple, new: str) -> bool:
+    from sqlalchemy import update
+    done = db.execute(update(m.Order).where(m.Order.id == o.id, m.Order.status.in_(allowed))
+                      .values(status=new).execution_options(synchronize_session=False)).rowcount == 1
+    db.refresh(o)
+    return done
+
+
+def cancel_order(db: Session, o: m.Order, allowed: tuple) -> bool:
+    if not move_order(db, o, allowed, "cancelled"):
+        return False
+    for it in o.items:
+        it.product.stock += it.qty
+    if o.bonus_used:
+        add_bonus(db, o.client, o.bonus_used, f"Buyurtma #{o.id} bekor qilindi")
+    return True
+
+
+def order_sales(o: m.Order) -> int:
+    """Do'kon savdosi: yetkazib berish haqisiz, bonus bilan yopilgan qismi ham sotuvga kiradi."""
+    return o.total - o.delivery_fee + o.bonus_used
+
+
+def close_order(o: m.Order):
+    """Yetkazilganda komissiya qotadi: keyin shart o'zgarsa ham eski savdo hisobi o'zgarmaydi."""
+    shop = o.seller.shop
+    pct = shop.commission if shop and shop.billing != "monthly" else 0
+    o.fee, o.done_at = round(order_sales(o) * pct / 100), datetime.now()
+
+
+def fill_old_fees(db: Session):
+    """Komissiya qotirilmagan eski yetkazilgan buyurtmalar."""
+    for o in db.scalars(select(m.Order).where(m.Order.status == "delivered", m.Order.fee.is_(None))).all():
+        pct = o.seller.shop.commission if o.seller.shop else SELLER_COMMISSION
+        o.fee, o.done_at = round(order_sales(o) * pct / 100), o.done_at or o.created_at
+    db.commit()
+
+
+def shop_terms(shop: m.Shop) -> str:
+    return f"Oyiga {money(shop.monthly_fee)} so'm" if shop.billing == "monthly" else f"Savdodan {shop.commission}% komissiya"
+
+
+def terms_problem(f) -> str:
+    if f.get("billing") == "monthly" and to_int(f.get("monthly_fee")) <= 0:
+        return "Oylik to'lov summasini kiriting"
+    return ""
+
+
+def set_terms(db: Session, shop: m.Shop, f):
+    """Komissiya yoki oylik. Oylikka o'tganda birinchi to'lov shu kuni yoziladi, to'langan oy ikkinchi marta yozilmaydi."""
+    shop.commission = to_int(f.get("commission"), shop.commission, 0, 50)
+    shop.monthly_fee = to_int(f.get("monthly_fee"), shop.monthly_fee, 0, 1_000_000_000)
+    if f.get("billing") in ("commission", "monthly"):
+        if f.get("billing") == "monthly" and shop.billing != "monthly":
+            shop.monthly_next = max(shop.monthly_next or date.today(), date.today())
+        shop.billing = f.get("billing")
+    db.flush()
+    charge_monthly(db, shop)
+
+
+def next_month(d: date) -> date:
+    """Keyingi oyning shu kuni; 29-31-sanalar uchun undan keyingi oyning 1-kuni."""
+    y, mon = d.year + d.month // 12, d.month % 12 + 1
+    return date(y, mon, d.day) if d.day <= 28 else date(y + mon // 12, mon % 12 + 1, 1)
+
+
+def charge_monthly(db: Session, shop: m.Shop | None = None, today: date | None = None) -> int:
+    """Muddati kelgan oylik to'lovlarni daftarga yozadi. Yopilgan do'konga yozilmaydi."""
+    from sqlalchemy import update
+    today, n = today or date.today(), 0
+    q = select(m.Shop).where(m.Shop.billing == "monthly", m.Shop.status == "active", m.Shop.monthly_fee > 0,
+                             m.Shop.monthly_next <= today)
+    for sh in db.scalars(q.where(m.Shop.id == shop.id) if shop else q).all():
+        while sh.monthly_next <= today:
+            start, end = sh.monthly_next, next_month(sh.monthly_next)
+            # sana bazada shartli suriladi: bir oy ikki marta yozilmaydi
+            mine = db.execute(update(m.Shop).where(m.Shop.id == sh.id, m.Shop.monthly_next == start).values(monthly_next=end)
+                              .execution_options(synchronize_session=False)).rowcount == 1
+            db.refresh(sh, ["monthly_next"])
+            if not mine:
+                break
+            period = f"{start:%d.%m.%Y} – {end - timedelta(days=1):%d.%m.%Y}"
+            db.add(m.ShopEntry(shop_id=sh.id, kind="monthly", amount=sh.monthly_fee, note=period,
+                               created_at=datetime.combine(start, time.min)))
+            notify(db, sh.owner_id, f"Oylik to'lov yozildi: {money(sh.monthly_fee)} so'm ({period})")
+            n += 1
+    db.commit()
+    return n
+
+
+def shop_money(orders) -> dict:
+    """Yetkazilgan buyurtmalar: qancha savdo, qanchasi karta, qanchasi naqd, komissiya."""
+    card, cash = [o for o in orders if o.method != "naqd"], [o for o in orders if o.method == "naqd"]
+    return dict(n=len(orders), gross=sum(map(order_sales, orders)), card=sum(o.total for o in card), cash=sum(o.total for o in cash),
+                n_card=len(card), n_cash=len(cash), commission=sum(o.fee or 0 for o in orders),
+                bonus=sum(o.bonus_used for o in orders), delivery=sum(o.delivery_fee for o in orders))
+
+
+def shop_balance(db: Session, shop: m.Shop) -> int:
+    """Barcha vaqt uchun qoldiq. Musbat: platforma do'konga beradi, manfiy: do'kon platformaga to'laydi.
+    Karta puli platformada, naqd pul do'konda turadi; bonus bilan yopilgan qismini platforma qoplaydi."""
+    from sqlalchemy import case
+    sold = db.scalar(select(func.sum(case((m.Order.method != "naqd", m.Order.total), else_=0) + m.Order.bonus_used
+                                     - func.coalesce(m.Order.fee, 0)))
+                     .where(m.Order.seller_id == shop.owner_id, m.Order.status == "delivered")) or 0
+    moved = db.scalar(select(func.sum(case((m.ShopEntry.kind == "income", m.ShopEntry.amount), else_=-m.ShopEntry.amount)))
+                      .where(m.ShopEntry.shop_id == shop.id, m.ShopEntry.void == False)) or 0  # noqa: E712
+    return sold + moved
+
+
+def shop_report(db: Session, shop: m.Shop, start: datetime | None = None, end: datetime | None = None) -> dict:
+    """Tanlangan davr savdosi va daftari; qoldiq har doim barcha vaqt uchun."""
+    oq = select(m.Order).where(m.Order.seller_id == shop.owner_id, m.Order.status == "delivered")
+    eq = select(m.ShopEntry).where(m.ShopEntry.shop_id == shop.id)
+    if start:
+        oq = oq.where(m.Order.done_at >= start, m.Order.done_at < end)
+        eq = eq.where(m.ShopEntry.created_at >= start, m.ShopEntry.created_at < end)
+    orders = db.scalars(oq.order_by(m.Order.done_at.desc(), m.Order.id.desc())).all()
+    entries = db.scalars(eq.order_by(m.ShopEntry.created_at.desc(), m.ShopEntry.id.desc())).all()
+    total = lambda kind: sum(e.amount for e in entries if e.kind == kind and not e.void)
+    mo = shop_money(orders)
+    mo.update(orders=orders, entries=entries, monthly=total("monthly"), payout=total("payout"), income=total("income"),
+              balance=shop_balance(db, shop))
+    mo["platform"] = mo["commission"] + mo["monthly"]
+    return mo
+
+
+def month_period(key: str) -> dict:
+    """?oy=2026-12 yoki ?oy=hammasi. Noto'g'ri qiymat: shu oy."""
+    if key == "hammasi":
+        return dict(key=key, label="Barcha vaqt", start=None, end=None, prev=None, next=None)
+    now = date.today().replace(day=1)
+    try:
+        cur = datetime.strptime(key, "%Y-%m").date()
+        cur = cur if date(2000, 1, 1) <= cur <= now else now
+    except ValueError:
+        cur = now
+    after = next_month(cur)
+    return dict(key=f"{cur:%Y-%m}", label=f"{MONTHS[cur.month - 1].capitalize()} {cur.year}",
+                start=datetime.combine(cur, time.min), end=datetime.combine(after, time.min),
+                prev=f"{cur - timedelta(days=1):%Y-%m}", next=f"{after:%Y-%m}" if after <= now else None)
 
 
 # ---------- bonus ----------
@@ -568,23 +875,19 @@ def ensure_demo_logins(db: Session):
 def set_user_role(db: Session, u: m.User, role: str, name: str = "") -> str:
     """Admin foydalanuvchiga rol beradi. Salonchi va sotuvchi mijoz bo'limidan ham foydalanaveradi."""
     name = " ".join(name.split())[:80]
-    salon = db.scalar(select(m.Salon).where(m.Salon.owner_id == u.id).order_by(m.Salon.id))
+    salon = owner_salon(db, u.id)
     if role == m.SALON_OWNER:
         if salon:
             salon.status = "active"
             if name:
                 salon.name = name
         else:
-            salon = m.Salon(owner_id=u.id, name=name or f"{u.first_name} saloni", address="", mahalla=u.district or "",
-                            phone=pretty_phone(u.phone), status="active", plan="business",
-                            plan_paid_until=datetime.now() + timedelta(days=60))
-            db.add(salon)
-            db.flush()
+            salon = new_salon(db, u, "active", name=name or f"{u.first_name} saloni", address="")
         if not db.scalar(select(m.Master.id).where(m.Master.salon_id == salon.id)):
             db.add(m.Master(salon_id=salon.id, name=u.full_name, phone=u.phone))
         text = f"Sizga Salonchi roli berildi: «{salon.name}». Kirib, salon profilini to'ldiring."
     elif role == m.SELLER:
-        u.shop_name = name or u.shop_name or f"{u.first_name} do'koni"
+        ensure_shop(db, u, name).status = "active"
         text = f"Sizga Sotuvchi roli berildi: «{u.shop_name}». Endi mahsulot qo'shishingiz mumkin."
     else:
         role = m.CLIENT
@@ -594,6 +897,8 @@ def set_user_role(db: Session, u: m.User, role: str, name: str = "") -> str:
     if u.role == m.SELLER and role != m.SELLER:
         for p in db.scalars(select(m.Product).where(m.Product.seller_id == u.id, m.Product.status == "active")):
             p.status = "hidden"
+        if u.shop:
+            u.shop.status = "blocked"
     u.role = role
     notify(db, u.id, text)
     db.commit()

@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% from "partials/shop_ledger.html" import money_lines with context %}
+{% block title %}Do'kon profili{% endblock %}
+{% block content %}
+<div class="s-head">{{ icon('building', 38, 1.6) }}<div><h1>Do'kon profili</h1><p>Mijozlar ko'radigan ma'lumotlar va to'lov usullari</p></div></div>
+{% if shop.status != 'active' %}<div class="s-low">{{ icon('alert', 20) }}<span><b>Do'kon yopilgan.</b> Mahsulotlaringiz mijozlarga ko'rinmaydi. Admin bilan bog'laning.</span></div>{% endif %}
+<section class="s-table pad s-led"><h2>Hisob: {{ per.label }}<a href="/sotuvchi/hisob">Batafsil</a></h2>
+  <div class="s-line"><span class="grow">Ishlash sharti</span><b>{{ terms }}</b></div>{{ money_lines(mo, 's-line') }}
+  <div class="s-line"><span class="grow">{{ "Siz platformaga to'laysiz" if mo.balance < 0 else 'Platforma sizga beradi' }}<small>Barcha vaqt bo'yicha</small></span><b>{{ money(mo.balance|abs) }} so'm</b></div></section>
+<form method="post" enctype="multipart/form-data" class="s-form">
+  <label class="wide"><span>Do'kon nomi <i>*</i></span><input name="name" required maxlength="100" value="{{ shop.name }}"></label>
+  <label>Turi<select name="kind">{% for k in kinds %}<option {{ 'selected' if k == shop.kind }}>{{ k }}</option>{% endfor %}</select></label>
+  <label>Telefon<input name="phone" value="{{ shop.phone }}"></label>
+  <label class="wide">Manzil<input name="address" value="{{ shop.address }}"></label>
+  <label class="wide">Do'kon haqida<textarea name="about" rows="3">{{ shop.about }}</textarea></label>
+  <label class="s-up">{% if shop.logo %}<img src="{{ shop.logo }}" alt="" style="width:52px;height:52px;border-radius:12px;object-fit:cover">{% else %}{{ icon('image', 30, 1.5) }}{% endif %}<span><b>Logo yuklash</b><small style="display:block">JPG, PNG · 8 MB gacha</small></span><input type="file" name="logo" accept="image/*" onchange="this.parentNode.querySelector('small').textContent=this.files.length?this.files[0].name:''"></label>
+  <div class="wide" style="display:flex;gap:22px;flex-wrap:wrap"><label style="flex-direction:row;align-items:center"><input type="checkbox" name="cash_on" value="1" {{ 'checked' if shop.cash_on }} style="width:20px;min-height:20px;height:20px"> Naqd qabul qilaman</label><label style="flex-direction:row;align-items:center"><input type="checkbox" name="card_on" value="1" {{ 'checked' if shop.card_on }} style="width:20px;min-height:20px;height:20px"> Karta (Click/Payme)</label></div>
+  {% if not card_methods() %}<p class="wide small muted" style="margin:0">Karta orqali to'lov platformada hali ulanmagan. Ulangach avtomatik yoqiladi.</p>{% endif %}
+  <button class="wine-btn wide">{{ icon('check', 18, 2) }} Saqlash</button>
+</form>
+{% endblock %}

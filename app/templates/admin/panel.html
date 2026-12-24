@@ -1,34 +1,33 @@
 {% extends "base.html" %}
 {% block title %}Admin panel{% endblock %}
 {% block content %}
-<div class="page-h"><div><div class="sub">Admin · {{ user.first_name }}</div><h1>Platforma holati</h1></div></div>
-<div class="grid gside">
-  <div class="stack">
-    <div class="dark">
-      <div class="small muted">Maqsad: {{ money(goal) }} pullik a'zo</div>
-      <div class="row" style="align-items:baseline;gap:8px;margin-top:2px"><span style="font-size:34px;font-weight:800">{{ money(paid) }}</span><span class="muted">/ {{ money(goal) }} · {{ pct }}%</span></div>
-      <div style="height:8px;background:rgba(255,255,255,.18);border-radius:4px;margin-top:12px"><div style="width:{{ [pct, 1]|max }}%;height:8px;background:#E8A3C4;border-radius:4px"></div></div>
-      <div class="row between xs muted mt8"><span>Bu hafta +{{ new_week }} yangi</span><span>Sinovda: {{ trial }}</span></div>
-    </div>
-    <div class="grid g2" style="gap:12px">
-      <div class="card pad kpi"><div class="l">Oylik daromad (MRR)</div><div class="v">{{ mln(mrr) }}</div><div class="xs b {{ 'ok' if growth >= 0 else 'err' }}">Bu oy to'lovlar: {{ mln(this_m) }} ({{ '+' if growth >= 0 }}{{ growth }}%)</div></div>
-      <div class="card pad kpi"><div class="l">Premium ulushi</div><div class="v">{{ premium_share }}%</div><div class="xs muted">{{ premium }} ta a'zo</div></div>
-      <div class="card pad kpi"><div class="l">Faol salonlar</div><div class="v">{{ salons }}</div><div class="xs muted">{{ paid_salons }} tasi pullik</div></div>
-      <div class="card pad kpi"><div class="l">Obunadan chiqish</div><div class="v">{{ churn }}%</div><div class="xs muted">oylik churn</div></div>
-    </div>
+{% macro kpi(href, cls, ic, label, value, note) %}<a class="a-kpi {{ cls }}" href="{{ href }}"><i>{{ icon(ic, 22) }}</i><span><small>{{ label }}</small><b>{{ value }}</b><em>{{ note }}</em></span></a>{% endmacro %}
+<div class="a-hero"><div><h1>Boshqaruv paneli</h1><p>Salonlar, do'konlar va to'lovlar bir joyda</p></div>
+  <div class="acts"><a class="btn bp" href="/admin/salonlar/yangi">{{ icon('plus', 18, 2.4) }} Salon qo'shish</a><a class="btn bg" href="/admin/dokonlar/yangi">{{ icon('plus', 18, 2.4) }} Do'kon qo'shish</a></div></div>
+<div class="a-kpis">
+  {{ kpi('/admin/salonlar?tab=active', '', 'building', 'Faol salonlar', salons, (todo.salons or 0) ~ " tasi tekshiruvda") }}
+  {{ kpi('/admin/dokonlar', 'gold', 'bag', "Do'konlar", ov.shops, 'Bu oy ' ~ ov.orders ~ ' buyurtma') }}
+  {{ kpi('/admin/foydalanuvchilar', 'blue', 'users', 'Mijozlar', money(ov.clients), 'Bu hafta +' ~ new_week) }}
+  {{ kpi('/admin/tolovlar', 'green', 'wallet', "Bu oy to'lovlar", mln(this_m), ('+' if growth >= 0 else '') ~ growth ~ "% o'tgan oydan") }}
+</div>
+<div class="a-two">
+  <div class="a-col">
+    <section class="a-card"><h2>{{ icon('chart', 20) }} Yozilishlar, oxirgi 14 kun <span class="r small muted">Bugun: {{ ov.today }}</span></h2>
+      <div class="a-chart">{% for d, n in ov.bars %}<div class="{{ 'now' if loop.last }}" title="{{ dayname(d) }}: {{ n }}">{% if n %}<span>{{ n }}</span>{% endif %}<i style="height:{{ (n * 100 / ov.top)|round|int }}px"></i><span>{{ d.day }}</span></div>{% endfor %}</div></section>
+    <section class="a-card"><h2>{{ icon('calendar', 20) }} So'nggi yozilishlar</h2>
+      {% for b in ov.latest %}<div class="a-line"><span class="av">{{ (b.display_name or '?')[:1] }}</span><span class="grow"><b>{{ b.display_name }}</b><small>{{ b.service.name }} · {{ b.salon.name }}</small></span><span class="right"><b>{{ money(b.final_price) }}</b><small>{{ dayname(b.day) }}, {{ hm(b.start) }}</small></span></div>
+      {% else %}<div class="a-empty">{{ icon('calendar', 34, 1.5) }}<h3>Hali yozilish yo'q</h3>Salon qo'shilgach, mijozlar yozilishi shu yerda ko'rinadi.</div>{% endfor %}</section>
+    <section class="a-card"><h2>{{ icon('bag', 20) }} Do'konlar savdosi (oy)</h2><div class="a-facts"><div>Buyurtmalar<b>{{ ov.orders }}</b></div><div>Savdo<b>{{ money(ov.order_sum) }}</b></div><div>Pullik a'zolar<b>{{ paid }}</b></div></div></section>
   </div>
-  <div class="stack">
-    <div class="card padx"><h3 style="padding-top:14px">Bajarish kerak</h3><div class="list">
-      {% for href, t, n, red in [('/admin/yozishmalar',"O'qilmagan xabarlar",unread_msgs,true),('/admin/salonlar','Yangi salonlarni tasdiqlash',todo.salons,false),('/admin/mahsulotlar','Mahsulot sertifikatlarini tekshirish',todo.products,false),('/admin/shikoyatlar','Shikoyatlar',todo.complaints,true),('/admin/tolovlar?holat=failed',"Muvaffaqiyatsiz to'lovlar",todo.failed,false),('/admin/kosmetolog','Kosmetologga javobsiz savollar',todo.chats,false)] %}
-      <a class="li" href="{{ href }}" style="text-decoration:none;color:var(--ink);min-height:52px"><span class="grow">{{ t }}</span>{% if n %}<span class="dot" style="position:static;{{ 'background:var(--err)' if red }}">{{ n }}</span>{% else %}<span class="xs muted">0</span>{% endif %}</a>
-      {% endfor %}</div></div>
-    <form method="post" action="/admin/xabar" class="card pad stack s10">
-      <h3>Ommaviy xabar yuborish</h3>
-      <select name="kimga" class="in" aria-label="Kimga"><option value="all">Hammaga</option><option value="clients">Faqat qizlarga</option><option value="salons">Faqat salonlarga</option></select>
-      <textarea name="text" class="in" required placeholder="Barcha a'zolarga Telegram xabari…"></textarea>
+  <div class="a-col">
+    <section class="a-card"><h2>{{ icon('alert', 20) }} Bajarish kerak</h2>
+      {% for href, t, n in [('/admin/salonlar?tab=pending','Yangi salonlarni tasdiqlash',todo.salons),('/admin/mahsulotlar','Mahsulotlarni tekshirish',todo.products),('/admin/tolovlar',"Pul qaytarish kerak",ov.refunds),('/admin/yozishmalar',"O'qilmagan xabarlar",unread_msgs),('/admin/shikoyatlar','Shikoyatlar',todo.complaints),('/admin/kosmetolog','Kosmetologga savollar',todo.chats)] %}
+      <a class="a-line" href="{{ href }}"><span class="grow">{{ t }}</span><span class="a-n {{ 'hot' if n }}">{{ n or 0 }}</span></a>{% endfor %}</section>
+    <form method="post" action="/admin/xabar" class="a-card stack s10"><h2 style="margin:0">{{ icon('send', 20) }} Ommaviy xabar</h2>
+      <select name="kimga" class="in" aria-label="Kimga"><option value="all">Hammaga</option><option value="clients">Faqat mijozlarga</option><option value="salons">Faqat salonlarga</option></select>
+      <textarea name="text" class="in" required placeholder="Xabar matni…"></textarea>
       <button class="btn bp">Yuborish</button>
-      {% for b in broadcasts %}<div class="xs muted">{{ b.created_at.strftime('%d.%m %H:%M') }} · {{ b.recipients }} kishiga: {{ b.text[:60] }}</div>{% endfor %}
-    </form>
+      {% for b in broadcasts %}<div class="xs muted">{{ b.created_at.strftime('%d.%m %H:%M') }} · {{ b.recipients }} kishiga: {{ b.text[:60] }}</div>{% endfor %}</form>
   </div>
 </div>
 {% endblock %}

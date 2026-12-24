@@ -66,7 +66,8 @@
           <label>Soni<input type="number" name="stock" value="{{ p.stock }}" min="0" required></label>
           <button class="wine-btn">Saqlash</button>
         </form>
-        {% if p.status in ('active','hidden') %}<form method="post" action="/sotuvchi/mahsulotlar/{{ p.id }}/yashir"><button class="soft-btn">{{ "Ko'rsatish" if p.status == 'hidden' else 'Yashirish' }}</button></form>{% endif %}
+        <form method="post" action="/sotuvchi/mahsulotlar/{{ p.id }}/ochir" onsubmit="return confirm('Mahsulot o\'chirilsinmi?')" style="display:inline-block;margin-right:8px"><button class="soft-btn">O'chirish</button></form>
+        {% if p.status in ('active','hidden') %}<form style="display:inline-block" method="post" action="/sotuvchi/mahsulotlar/{{ p.id }}/yashir"><button class="soft-btn">{{ "Ko'rsatish" if p.status == 'hidden' else 'Yashirish' }}</button></form>{% endif %}
       </details>
       {% else %}
       <div class="s-empty"><img src="/static/img/seller/bag.jpg" alt=""><h3>Hali mahsulot yo'q</h3><p>Formadan yangi mahsulot qo'shing.</p></div>

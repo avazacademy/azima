@@ -1,42 +1,20 @@
 {% extends "base.html" %}
 {% block title %}Salonlar{% endblock %}
 {% block content %}
-<div class="page-h"><h1>Salonlar</h1></div>
-<div class="seg" style="margin-bottom:16px"><a href="?tab=pending" class="{{ 'on' if tab == 'pending' }}">Tekshiruvda ({{ counts.pending }})</a><a href="?tab=active" class="{{ 'on' if tab == 'active' }}">Faol ({{ counts.active }})</a><a href="?tab=blocked" class="{{ 'on' if tab == 'blocked' }}">Bloklangan / rad ({{ counts.blocked }})</a></div>
-{% if tab == 'pending' %}
-<div class="grid gauto" style="grid-template-columns:repeat(auto-fill,minmax(min(360px,100%),1fr))">
-  {% for s in rows %}{% set i = info[s.id] %}
-  <div class="card pad stack s10">
-    <div class="row"><div class="ph" style="width:52px;height:52px;border-radius:12px;background:var(--plum-l)">{% if s.logo %}<img src="{{ s.logo }}" alt="">{% else %}Logo{% endif %}</div>
-      <div class="grow"><div class="b" style="font-size:16px">{{ s.name }}</div><div class="small muted">{{ s.mahalla }} · ariza: {{ s.created_at.strftime('%d.%m %H:%M') }}</div></div></div>
-    <div style="background:var(--bg);border-radius:12px;padding:6px 12px" class="small">
-      <div class="row between" style="padding:5px 0"><span class="muted">Egasi</span><b>{{ i.owner.full_name }}</b></div>
-      <div class="row between" style="padding:5px 0"><span class="muted">Telefon</span><b>{{ pretty_phone(i.owner.phone) }}</b></div>
-      <div class="row between" style="padding:5px 0"><span class="muted">STIR / YaTT guvohnomasi</span><b class="{{ 'ok' if s.doc_uploaded else 'err' }}">{{ '✓ Yuklangan' if s.doc_uploaded else '✗ Yo\'q' }}</b></div>
-      <div class="row between" style="padding:5px 0"><span class="muted">Ichki rasmlar</span><b class="{{ 'ok' if i.photos else 'warn' }}">{{ '✓ ' ~ i.photos ~ ' ta' if i.photos else '⚠ Yo\'q' }}</b></div>
-      <div class="row between" style="padding:5px 0"><span class="muted">Xizmatlar</span><b class="{{ 'ok' if i.services else 'warn' }}">{{ i.services }} ta</b></div>
-    </div>
-    {% if s.reject_note %}<div class="xs muted">Izoh: {{ s.reject_note }}</div>{% endif %}
-    <form method="post" class="row" style="gap:8px"><input name="note" class="in grow" placeholder="Izoh / sabab" style="min-height:40px">
-      <button formaction="/admin/salonlar/{{ s.id }}/izoh" class="btn bg sm">Izoh</button></form>
-    <div class="row" style="gap:8px">
-      <form method="post" action="/admin/salonlar/{{ s.id }}/rad" class="grow"><button class="btn bg full" style="color:var(--err)">Rad etish</button></form>
-      <form method="post" action="/admin/salonlar/{{ s.id }}/tasdiq" class="grow"><button class="btn bok full">Tasdiqlash</button></form>
-    </div>
-  </div>
-  {% else %}<div class="card empty">Tekshiruvda salon yo'q</div>{% endfor %}
+{% set ST = {'active': ('c-ok','Faol'), 'pending': ('c-plum','Tekshiruvda'), 'blocked': ('c-err','Bloklangan'), 'rejected': ('c-err','Rad etilgan')} %}
+<div class="a-hero"><div><h1>Salonlar</h1><p>Salon qo'shing, ma'lumotlari va xizmatlarini boshqaring</p></div><div class="acts"><a class="btn bp" href="/admin/salonlar/yangi">{{ icon('plus', 18, 2.4) }} Salon qo'shish</a></div></div>
+<div class="a-bar">
+  <nav class="a-tabs">{% for k, t in [('all','Hammasi'),('active','Faol'),('pending','Tekshiruvda'),('blocked','Bloklangan')] %}<a href="?tab={{ k }}" class="{{ 'on' if tab == k }}">{{ t }}<em>{{ counts[k] }}</em></a>{% endfor %}</nav>
+  <form class="search">{{ icon('search', 18, 2) }}<input type="hidden" name="tab" value="{{ tab }}"><input name="q" value="{{ q }}" aria-label="Qidirish" placeholder="Salon nomi, manzil yoki egasi"></form>
 </div>
-{% else %}
-<div class="card tablewrap">
-  <table class="t" style="min-width:680px">
-    <thead><tr><th scope="col" style="width:6%">#</th><th scope="col" style="width:30%">Salon</th><th scope="col" style="width:12%">Reyting</th><th scope="col" style="width:14%">Tarif</th><th scope="col" style="width:16%">Egasi</th><th scope="col" style="width:22%">Amal</th></tr></thead>
-    <tbody>{% for s in rows %}{% set i = info[s.id] %}
-      <tr><th scope="row" style="text-align:left;color:var(--muted)">{{ loop.index }}</th><td><b>{{ s.name }}</b><div class="xs muted">{{ s.mahalla }}{% if s.top_until %} · <span class="chip c-warn">Top</span>{% endif %}</div></td><td>{{ i.rating or '—' }} ★</td>
-        <td>{{ names[s.plan] }}</td><td class="small">{{ i.owner.full_name }}</td>
-        <td><div class="row" style="gap:6px"><form method="post" action="/admin/salonlar/{{ s.id }}/top"><button class="btn bg sm">{{ 'Topdan olish' if s.top_until else 'Top' }}</button></form>
-          <form method="post" action="/admin/salonlar/{{ s.id }}/blok"><button class="btn sm {{ 'bd' if s.status == 'active' else 'bok' }}">{{ 'Blok' if s.status == 'active' else 'Faollash' }}</button></form></div></td></tr>
-    {% else %}<tr><td colspan="6"><div class="empty">Salon yo'q</div></td></tr>{% endfor %}</tbody>
-  </table>
-</div>
-{% endif %}
+{% if rows %}
+<div class="a-grid">{% for s in rows %}{% set i = info[s.id] %}
+  <article class="a-item"><div class="cov">{% if s.cover %}<img src="{{ s.cover }}" alt="">{% endif %}<span class="chip {{ ST[s.status][0] }}">{{ ST[s.status][1] }}</span><span class="a-logo">{% if s.logo %}<img src="{{ s.logo }}" alt="">{% else %}{{ icon('scissors', 24) }}{% endif %}</span></div>
+    <div class="in-b"><h3><a href="/admin/salonlar/{{ s.id }}">{{ s.name }}</a>{% if s.top_until %} <span class="chip c-warn">Top</span>{% endif %}</h3>
+      <div class="a-meta"><span>{{ icon('user', 14) }} {{ i.owner.full_name }}</span><span>{{ pretty_phone(i.owner.phone) }}</span>{% if s.address or s.mahalla %}<span>{{ s.address or s.mahalla }}</span>{% endif %}</div>
+      <div class="a-facts"><div>Xizmat<b>{{ i.services }}</b></div><div>Yozilish<b>{{ i.bookings }}</b></div><div>Reyting<b>{{ i.rating or '—' }}</b></div></div>
+      {% if s.status == 'pending' %}<form method="post" class="acts"><button class="btn bg sm" formaction="/admin/salonlar/{{ s.id }}/rad">Rad etish</button><button class="btn bok sm" formaction="/admin/salonlar/{{ s.id }}/tasdiq">Tasdiqlash</button></form>{% endif %}
+      <div class="acts"><a class="btn bs sm" href="/admin/salonlar/{{ s.id }}">{{ icon('edit', 15) }} Tahrirlash</a><a class="btn bg sm" href="/admin/salonlar/{{ s.id }}#xizmatlar">Xizmatlar</a></div>
+    </div></article>{% endfor %}</div>
+{% else %}<div class="a-card a-empty">{{ icon('building', 40, 1.5) }}<h3>{{ 'Hech narsa topilmadi' if q else "Bu bo'limda salon yo'q" }}</h3>Salon qo'shsangiz, mijozlar unga onlayn yozila oladi.<br><a class="btn bp" href="/admin/salonlar/yangi">Salon qo'shish</a></div>{% endif %}
 {% endblock %}

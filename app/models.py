@@ -1,7 +1,7 @@
 from datetime import datetime, date, time
 from sqlalchemy import (BigInteger, Integer, String, Text, Boolean, DateTime, Date, Time, ForeignKey, Float)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
-from .db import Base
+from .db import Base  # noqa: F401 (services Base ni shu yerdan oladi)
 
 # Rollar
 CLIENT, SALON_OWNER, SELLER, ADMIN = "client", "salon", "seller", "admin"
@@ -38,6 +38,8 @@ class User(Base):
     no_show_count: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
 
+    shop = relationship("Shop", back_populates="owner", uselist=False)
+
     @property
     def full_name(self):
         return (self.first_name + " " + self.last_name).strip() or self.phone
@@ -46,6 +48,49 @@ class User(Base):
     def initials(self):
         a = (self.first_name[:1] + self.last_name[:1]).upper()
         return a or "?"
+
+
+class Setting(Base):
+    __tablename__ = "settings"
+    key: Mapped[str] = mapped_column(String(40), primary_key=True)
+    value: Mapped[str] = mapped_column(String(200), default="")
+
+
+class Shop(Base):
+    """Do'kon (kosmetika, parfyumeriya ...). Mahsulotlar egasi orqali bog'lanadi: Product.seller_id == Shop.owner_id."""
+    __tablename__ = "shops"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id"), unique=True)
+    name: Mapped[str] = mapped_column(String(100))
+    kind: Mapped[str] = mapped_column(String(40), default="Kosmetika")
+    phone: Mapped[str] = mapped_column(String(30), default="")
+    address: Mapped[str] = mapped_column(String(200), default="")
+    about: Mapped[str] = mapped_column(Text, default="")
+    logo: Mapped[str] = mapped_column(String(200), default="")
+    billing: Mapped[str] = mapped_column(String(12), default="commission")  # commission / monthly
+    commission: Mapped[int] = mapped_column(Integer, default=10)  # platforma ulushi, %
+    monthly_fee: Mapped[int] = mapped_column(Integer, default=0)  # oylik to'lov, so'm
+    monthly_next: Mapped[date | None] = mapped_column(Date, nullable=True)  # keyingi oylik to'lov kuni
+    cash_on: Mapped[bool] = mapped_column(Boolean, default=True)
+    card_on: Mapped[bool] = mapped_column(Boolean, default=True)
+    status: Mapped[str] = mapped_column(String(12), default="active")  # active/blocked
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+
+    owner = relationship("User", back_populates="shop")
+
+
+class ShopEntry(Base):
+    """Do'kon bilan hisob-kitob daftari. O'chirilmaydi, xato yozuv bekor qilinadi (void)."""
+    __tablename__ = "shop_entries"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    shop_id: Mapped[int] = mapped_column(ForeignKey("shops.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(10))  # monthly: oylik yozildi / payout: do'konga berildi / income: do'kondan olindi
+    amount: Mapped[int] = mapped_column(Integer)
+    method: Mapped[str] = mapped_column(String(10), default="")  # naqd/karta/click/payme
+    note: Mapped[str] = mapped_column(String(200), default="")
+    payment_id: Mapped[int | None] = mapped_column(Integer, nullable=True)  # onlayn to'langan bo'lsa
+    void: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
 
 
 class Subscription(Base):
@@ -81,12 +126,16 @@ class Salon(Base):
     open_weekday: Mapped[str] = mapped_column(String(20), default="09:00-20:00")
     open_saturday: Mapped[str] = mapped_column(String(20), default="09:00-18:00")
     open_sunday: Mapped[str] = mapped_column(String(20), default="")
+    days_off: Mapped[str] = mapped_column(Text, default="")  # yopiq kunlar: 2026-12-31,2027-01-01
     member_discount: Mapped[int] = mapped_column(Integer, default=20)
     women_only: Mapped[bool] = mapped_column(Boolean, default=True)
     parking: Mapped[bool] = mapped_column(Boolean, default=False)
     home_service: Mapped[bool] = mapped_column(Boolean, default=False)
     auto_confirm: Mapped[bool] = mapped_column(Boolean, default=False)
-    status: Mapped[str] = mapped_column(String(12), default="pending")  # pending/active/rejected/blocked
+    status: Mapped[str] = mapped_column(String(12), default="pending")  # pending/active/rejected/blocked/deleted
+    # salonlar uchun hammasi bepul: join_fee, join_paid_at, plan, plan_paid_until ishlatilmaydi, eski bazalar uchun qoldirilgan
+    join_fee: Mapped[int] = mapped_column(Integer, default=0)
+    join_paid_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     reject_note: Mapped[str] = mapped_column(String(300), default="")
     doc_uploaded: Mapped[bool] = mapped_column(Boolean, default=False)
     plan: Mapped[str] = mapped_column(String(10), default="free")  # free/standard/business
@@ -158,6 +207,7 @@ class Service(Base):
     free_for_premium: Mapped[bool] = mapped_column(Boolean, default=False)
     master_ids: Mapped[str] = mapped_column(String(100), default="")  # "1,2"
     active: Mapped[bool] = mapped_column(Boolean, default=True)
+    archived: Mapped[bool] = mapped_column(Boolean, default=False)  # o'chirilgan, lekin eski yozilishlarda bor
     photo: Mapped[str] = mapped_column(String(200), default="")
 
     salon = relationship("Salon", back_populates="services")
@@ -286,6 +336,9 @@ class Order(Base):
     total: Mapped[int] = mapped_column(Integer)
     paid: Mapped[bool] = mapped_column(Boolean, default=False)
     status: Mapped[str] = mapped_column(String(12), default="new")  # new/accepted/shipping/delivered/cancelled
+    fee: Mapped[int | None] = mapped_column(Integer, nullable=True)  # platforma komissiyasi, yetkazilgan paytda qotadi
+    done_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # yetkazilgan vaqt
+    refund: Mapped[str] = mapped_column(String(10), default="")  # "" / due / done — karta puli qaytarilishi
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
 
     client = relationship("User", foreign_keys=[client_id])
@@ -310,17 +363,33 @@ class Payment(Base):
     __tablename__ = "payments"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
-    purpose: Mapped[str] = mapped_column(String(20))  # subscription/salon_plan/order/commission/top
+    purpose: Mapped[str] = mapped_column(String(20))  # subscription/order/question/deposit/shop_fee
     ref_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     description: Mapped[str] = mapped_column(String(200), default="")
     amount: Mapped[int] = mapped_column(Integer)
     provider: Mapped[str] = mapped_column(String(10), default="click")
-    status: Mapped[str] = mapped_column(String(10), default="pending")  # pending/paid/failed
+    status: Mapped[str] = mapped_column(String(10), default="pending")  # pending/processing/paid/failed/refunded
     error: Mapped[str] = mapped_column(String(200), default="")
     meta: Mapped[str] = mapped_column(String(300), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
 
     user = relationship("User")
+
+
+class PaymentTx(Base):
+    """Click/Payme tranzaksiyasi. state: 1 ochiq, 2 bajarilgan, -1 bekor, -2 qaytarilgan (Payme qoidasi)."""
+    __tablename__ = "payment_txs"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    payment_id: Mapped[int] = mapped_column(ForeignKey("payments.id"), index=True)
+    provider: Mapped[str] = mapped_column(String(10))
+    tid: Mapped[str] = mapped_column(String(64), index=True)
+    amount: Mapped[int] = mapped_column(Integer)
+    state: Mapped[int] = mapped_column(Integer, default=1)
+    reason: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    provider_time: Mapped[int] = mapped_column(BigInteger, default=0)
+    create_time: Mapped[int] = mapped_column(BigInteger, default=0)
+    perform_time: Mapped[int] = mapped_column(BigInteger, default=0)
+    cancel_time: Mapped[int] = mapped_column(BigInteger, default=0)
 
 
 class BonusTx(Base):

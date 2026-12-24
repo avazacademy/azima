@@ -47,6 +47,7 @@ seed.run()
 with SessionLocal() as _s:
     sv.single_master_migrate(_s)
     sv.ensure_admin(_s)
+    sv.ensure_shops(_s)
 
 
 def db():
@@ -161,7 +162,10 @@ s.close()
 
 print("4b. Savatda ikki sotuvchi")
 s = db()
-other = s.scalar(select(m.User).where(m.User.role == m.SALON_OWNER))
+other = m.User(phone="+998901112299", role=m.SELLER, first_name="Atir", referral_code="ATIR01")
+s.add(other)
+s.flush()
+sv.ensure_shop(s, other, "Atir Olami", "Parfyumeriya")
 prod2 = m.Product(seller_id=other.id, name="Ikkinchi sotuvchi kremi", price=30000, member_price=27000, stock=5, status="active")
 s.add(prod2)
 s.commit()
@@ -261,11 +265,6 @@ s = db()
 rv = s.scalar(select(m.Review).where(m.Review.reply == "", m.Review.salon_id == 1))
 s.close()
 owner.post(f"/salon/sharhlar/{rv.id}/javob", data={"reply": "Rahmat!"})
-r = owner.post("/salon/tarif", data={"tarif": "standard", "method": "click"}, follow_redirects=False)
-pay_last(owner, r.headers["location"])
-s = db()
-ok(s.get(m.Salon, 1).plan == "standard", "salon tarifi o'zgardi")
-s.close()
 for u_ in ["/salon", "/salon/jadval", "/salon/mijozlar", "/salon/statistika"]:
     ok(owner.get(u_).status_code == 200, f"{u_} ochiladi")
 
@@ -315,8 +314,8 @@ r = anon.get("/app", follow_redirects=False)
 ok(r.headers["location"] == "/kirish", "kirmagan foydalanuvchi /kirish ga")
 
 print("13. Xavfsizlik")
-settings.PAYMENT_MODE = "live"
 c.post("/app/obuna", data={"method": "click"}, follow_redirects=False)
+settings.PAYMENT_MODE = "live"
 s = db()
 pid = s.scalar(select(func.max(m.Payment.id)))
 s.close()

@@ -3,19 +3,21 @@ from fastapi import APIRouter, Request, Depends, Form, UploadFile, File
 from sqlalchemy import select, func
 from sqlalchemy.orm import Session
 from ..db import get_db
-from .. import models as m, services as sv, payments as pay
-from ..web import render, redirect, flash, require
+from .. import models as m, services as sv
+from ..web import render, redirect, flash, require, Forbidden
 
 router = APIRouter(prefix="/salon")
 O = require(m.SALON_OWNER)
 
 
 def my_salon(db, user) -> m.Salon:
-    return db.scalar(select(m.Salon).where(m.Salon.owner_id == user.id))
+    return sv.owner_salon(db, user.id)
 
 
 def ctx(db, user):
     s = my_salon(db, user)
+    if not s:  # roli bor, saloni yo'q — mijoz bo'limiga
+        raise Forbidden("/app")
     return s
 
 
@@ -64,7 +66,23 @@ def panel(request: Request, db: Session = Depends(get_db), user=Depends(O)):
     return render(request, "salon/panel.html", db, user, "panel", s=s, todays=todays, pending=pending[:5],
                   pending_count=len(pending), rev_today=rev_today, change=change, new_clients=new_clients or 0,
                   rating=rating, cnt=cnt, free_hours=free_hours, upcoming=upcoming,
-                  azima_today=sum(1 for b in todays if b.source == "azima"), today=today)
+                  azima_today=sum(1 for b in todays if b.source == "azima"), today=today,
+                  steps=[(any(x.active for x in s.services), "Xizmat va narxlarni kiriting", "/salon/xizmatlar"),
+                         (bool(s.address and s.phone), "Manzil va telefonni yozing", "/salon/profil"),
+                         (bool(s.cover or s.logo), "Logo yoki muqova rasm qo'ying", "/salon/profil"),
+                         (bool(s.about), "Salon haqida qisqacha yozing", "/salon/profil")])
+
+
+@router.post("/qayta")
+def reapply(request: Request, db: Session = Depends(get_db), user=Depends(O)):
+    """Rad etilgan ariza kamchilik tuzatilgach qayta yuboriladi."""
+    s = ctx(db, user)
+    if s.status == "rejected":
+        s.status = "pending"
+        sv.notify_admins(db, f"Salon arizasi qayta yuborildi: «{s.name}»", user)
+        db.commit()
+        flash(request, "Ariza qayta yuborildi", "ok")
+    return redirect("/salon")
 
 
 @router.post("/yozilish/{bid}/{action}")
@@ -109,15 +127,14 @@ def menu(request: Request, db: Session = Depends(get_db), user=Depends(O)):
     s = ctx(db, user)
     unanswered = db.scalar(select(func.count(m.Review.id)).where(m.Review.salon_id == s.id, m.Review.reply == ""))
     promos = db.scalar(select(func.count(m.Promotion.id)).where(m.Promotion.salon_id == s.id, m.Promotion.active == True))  # noqa
-    return render(request, "salon/menu.html", db, user, "menu", s=s, unanswered=unanswered, promos=promos,
-                  plan_name=sv.SALON_PLAN_NAMES[s.plan], plan_price=sv.SALON_PLANS[s.plan])
+    return render(request, "salon/menu.html", db, user, "menu", s=s, unanswered=unanswered, promos=promos)
 
 
 # ---------------- Jadval ----------------
 @router.get("/jadval")
 def calendar(request: Request, d: str = "", db: Session = Depends(get_db), user=Depends(O)):
     s = ctx(db, user)
-    day = date.fromisoformat(d) if d else date.today()
+    day = sv.parse_day(d) or date.today()
     week_start = day - timedelta(days=day.weekday())
     week = [week_start + timedelta(days=i) for i in range(7)]
     rows = db.scalars(select(m.Booking).where(m.Booking.salon_id == s.id, m.Booking.day == day,
@@ -157,7 +174,28 @@ def calendar(request: Request, d: str = "", db: Session = Depends(get_db), user=
     services = [x for x in s.services if x.active]
     return render(request, "salon/calendar.html", db, user, "jadval", s=s, day=day, week=week, cols=cols,
                   hours=list(range(h_start, h_end)), grid_h=(h_end - h_start) * px, services=services,
-                  prev=(week_start - timedelta(days=7)).isoformat(), nextw=(week_start + timedelta(days=7)).isoformat())
+                  prev=(week_start - timedelta(days=7)).isoformat(), nextw=(week_start + timedelta(days=7)).isoformat(),
+                  closed=day.isoformat() in sv.days_off(s), can_close=day >= date.today())
+
+
+@router.post("/jadval/dam")
+def day_off(request: Request, d: str = Form(""), db: Session = Depends(get_db), user=Depends(O)):
+    """Bitta kunni yopish yoki qayta ochish. Bor yozilishlar o'z joyida qoladi."""
+    s, day = ctx(db, user), sv.parse_day(d)
+    if not day or day < date.today():
+        return redirect("/salon/jadval")
+    off = {x for x in sv.days_off(s) if x >= date.today().isoformat()}
+    closing = day.isoformat() not in off
+    off ^= {day.isoformat()}
+    s.days_off = ",".join(sorted(off))
+    n = db.scalar(select(func.count(m.Booking.id)).where(m.Booking.salon_id == s.id, m.Booking.day == day,
+                                                         m.Booking.status.in_(["pending", "confirmed"]))) or 0
+    db.commit()
+    if closing and n:
+        flash(request, f"Kun yopildi, lekin {n} ta yozilish bor. Ularni o'zingiz bekor qiling yoki qabul qiling.", "info")
+    else:
+        flash(request, "Kun yopildi, yangi yozilish bo'lmaydi" if closing else "Kun yozilish uchun ochildi", "ok")
+    return redirect(f"/salon/jadval?d={day.isoformat()}")
 
 
 @router.post("/jadval/qolda")
@@ -167,9 +205,11 @@ def manual_booking(request: Request, name: str = Form(...), phone: str = Form(""
     s = ctx(db, user)
     x = db.get(m.Service, service_id)
     ms = sv.salon_master(db, s)
-    if not x or x.salon_id != s.id:
+    day = sv.parse_day(d)
+    if not x or x.salon_id != s.id or not x.active or not day or not name.strip():
+        flash(request, "Mijoz ismi, xizmat va sanani to'g'ri kiriting", "err")
         return redirect("/salon/jadval")
-    day, start = date.fromisoformat(d), sv.parse_hm(t)
+    start = sv.parse_hm(t)
     free = {sv.hm(tm): busy for tm, busy in sv.free_slots(db, ms, day, x.duration, 15)}
     if free.get(t, True):
         flash(request, "Bu vaqt band yoki ish vaqtidan tashqarida", "err")
@@ -187,6 +227,18 @@ def manual_booking(request: Request, name: str = Form(...), phone: str = Form(""
         return redirect(f"/salon/jadval?d={d}")
     flash(request, "Qo'lda yozildi", "ok")
     return redirect(f"/salon/jadval?d={d}")
+
+
+PROMOS_PER_DAY = 3
+
+
+def promo_problem(db, s) -> str:
+    """Aksiya hamma mijozga xabar yuboradi: faqat tasdiqlangan salon va kuniga cheklangan marta."""
+    if s.status != "active":
+        return "Aksiya salon tasdiqlangach ochiladi"
+    n = db.scalar(select(func.count(m.Promotion.id)).where(
+        m.Promotion.salon_id == s.id, m.Promotion.created_at >= datetime.combine(date.today(), datetime.min.time()))) or 0
+    return f"Bir kunda {PROMOS_PER_DAY} tagacha aksiya yuborish mumkin" if n >= PROMOS_PER_DAY else ""
 
 
 # ---------------- Mijozlar ----------------
@@ -225,6 +277,11 @@ def clients(request: Request, seg: str = "", q: str = "", db: Session = Depends(
 @router.post("/mijozlar/sogindik")
 def comeback(request: Request, pct: int = Form(15), db: Session = Depends(get_db), user=Depends(O)):
     s = ctx(db, user)
+    pct = max(5, min(pct, 70))
+    problem = promo_problem(db, s)
+    if problem:
+        flash(request, problem, "err")
+        return redirect("/salon/aksiya")
     last = db.execute(select(m.Booking.client_id, func.max(m.Booking.day)).where(
         m.Booking.salon_id == s.id, m.Booking.client_id.isnot(None)).group_by(m.Booking.client_id)).all()
     targets = [cid for cid, d in last if (date.today() - d).days >= 45]
@@ -353,7 +410,7 @@ def stats_csv(db: Session = Depends(get_db), user=Depends(O)):
 def services_page(request: Request, db: Session = Depends(get_db), user=Depends(O)):
     s = ctx(db, user)
     groups = {}
-    for x in sorted(s.services, key=lambda x: (x.category, x.id)):
+    for x in sorted((x for x in s.services if not x.archived), key=lambda x: (x.category, x.id)):
         groups.setdefault(x.category, []).append(x)
     return render(request, "salon/services.html", db, user, "xizmatlar", s=s, groups=groups,
                   categories=sv.CATEGORIES)
@@ -363,20 +420,13 @@ def services_page(request: Request, db: Session = Depends(get_db), user=Depends(
 async def service_add(request: Request, db: Session = Depends(get_db), user=Depends(O)):
     s = ctx(db, user)
     f = await request.form()
-    try:
-        price = int(str(f.get("price", "0")).replace(" ", ""))
-    except ValueError:
-        price = 0
-    if not f.get("name") or price <= 0:
-        flash(request, "Nomi va narxini kiriting", "err")
+    x = m.Service(salon_id=s.id, master_ids="", active=True)
+    problem = sv.fill_service(x, f)
+    if problem:
+        flash(request, problem, "err")
         return redirect("/salon/xizmatlar")
-    if f.get("category") not in sv.CATEGORIES:
-        flash(request, "Kategoriyani tanlang", "err")
-        return redirect("/salon/xizmatlar")
-    photo = await sv.save_upload(f.get("photo")) if f.get("photo") else ""
-    db.add(m.Service(salon_id=s.id, name=f.get("name").strip(), category=f.get("category"),
-                     duration=int(f.get("duration") or 60), price=price, member_discount=int(f.get("discount") or 20),
-                     free_for_premium=bool(f.get("free")), master_ids="", photo=photo))
+    x.photo = await sv.save_upload(f.get("photo")) if f.get("photo") else ""
+    db.add(x)
     db.commit()
     flash(request, "Xizmat qo'shildi", "ok")
     return redirect("/salon/xizmatlar")
@@ -386,20 +436,35 @@ async def service_add(request: Request, db: Session = Depends(get_db), user=Depe
 def service_toggle(xid: int, request: Request, db: Session = Depends(get_db), user=Depends(O)):
     s = ctx(db, user)
     x = db.get(m.Service, xid)
-    if x and x.salon_id == s.id:
+    if x and x.salon_id == s.id and not x.archived:
         x.active = not x.active
         db.commit()
     return redirect("/salon/xizmatlar")
 
 
-@router.post("/xizmatlar/{xid}/narx")
-def service_price(xid: int, request: Request, price: int = Form(...), db: Session = Depends(get_db), user=Depends(O)):
+@router.post("/xizmatlar/{xid}/tahrir")
+async def service_edit(xid: int, request: Request, db: Session = Depends(get_db), user=Depends(O)):
     s = ctx(db, user)
     x = db.get(m.Service, xid)
-    if x and x.salon_id == s.id and price > 0:
-        x.price = price
-        db.commit()
-        flash(request, "Narx yangilandi", "ok")
+    if x and x.salon_id == s.id and not x.archived:
+        f = await request.form()
+        problem = sv.fill_service(x, f)
+        if problem:
+            db.rollback()
+        else:
+            x.photo = (await sv.save_upload(f.get("photo")) if f.get("photo") else "") or x.photo
+            db.commit()
+        flash(request, problem or "Xizmat yangilandi", "err" if problem else "ok")
+    return redirect("/salon/xizmatlar")
+
+
+@router.post("/xizmatlar/{xid}/ochir")
+def service_delete(xid: int, request: Request, db: Session = Depends(get_db), user=Depends(O)):
+    s = ctx(db, user)
+    x = db.get(m.Service, xid)
+    if x and x.salon_id == s.id:
+        sv.delete_service(db, x)
+        flash(request, "Xizmat o'chirildi", "ok")
     return redirect("/salon/xizmatlar")
 
 
@@ -433,18 +498,26 @@ def promo_create(request: Request, tur: str = Form("free_slot"), d: str = Form("
     pct = max(5, min(pct, 70))
     if tur == "comeback":
         return comeback(request, pct, db, user)
+    day = sv.parse_day(d)
+    x = db.get(m.Service, service_id) if service_id else None
+    problem = promo_problem(db, s)
+    if not problem and ((x and x.salon_id != s.id) or (service_id and not x)):
+        problem = "Xizmatni tanlang"
+    if not problem and day and day < date.today():
+        problem = "O'tgan kunga aksiya qo'yib bo'lmaydi"
+    if problem:
+        flash(request, problem, "err")
+        return redirect("/salon/aksiya")
     p = m.Promotion(salon_id=s.id, kind=tur, pct=pct, master_id=None, service_id=service_id or None)
     if tur == "free_slot":
-        if not (d and start and end) or sv.parse_hm(end) <= sv.parse_hm(start):
+        if not (day and start and end) or sv.parse_hm(end) <= sv.parse_hm(start):
             flash(request, "Kun va vaqt oralig'ini to'g'ri tanlang", "err")
             return redirect("/salon/aksiya")
-        p.day, p.start, p.end = date.fromisoformat(d), sv.parse_hm(start), sv.parse_hm(end)
-        x = db.get(m.Service, service_id) if service_id else None
+        p.day, p.start, p.end = day, sv.parse_hm(start), sv.parse_hm(end)
         p.title = f"{x.name if x else 'Barcha xizmatlar'} · −{pct}%"
     else:
         p.title = title.strip() or f"Bayram aksiyasi −{pct}%"
-        if d:
-            p.day = date.fromisoformat(d)
+        p.day = day
     clients = db.scalars(select(m.User).where(m.User.role == m.CLIENT, m.User.notify_promos == True)).all()  # noqa
     for c in clients:
         sv.notify(db, c.id, f"{s.name}: {p.title}" + (f", {sv.dayname(p.day)} {sv.hm(p.start)}–{sv.hm(p.end)}" if p.start else ""))
@@ -518,20 +591,30 @@ def profile(request: Request, db: Session = Depends(get_db), user=Depends(O)):
 async def profile_save(request: Request, db: Session = Depends(get_db), user=Depends(O)):
     s = ctx(db, user)
     f = await request.form()
-    for k in ("name", "address", "landmark", "phone", "instagram", "telegram", "about", "open_weekday", "open_saturday", "open_sunday", "mahalla"):
+    for k in ("open_weekday", "open_saturday", "open_sunday"):
         if k in f:
-            setattr(s, k, str(f.get(k)).strip())
+            v = str(f.get(k)).replace(" ", "")
+            if sv.hours_problem(v):
+                db.rollback()
+                flash(request, "Ish vaqti 09:00-20:00 ko'rinishida bo'lsin (dam olish kuni bo'lsa, bo'sh qoldiring)", "err")
+                return redirect("/salon/profil")
+            setattr(s, k, v)
+    for k, n in (("name", 100), ("address", 200), ("landmark", 200), ("phone", 30), ("instagram", 60), ("telegram", 80),
+                 ("about", 3000), ("mahalla", 60)):
+        v = str(f.get(k) or "").strip()[:n]
+        if k in f and (v or k != "name"):
+            setattr(s, k, v)
     for k in ("women_only", "parking", "home_service", "auto_confirm", "card_payment", "wifi", "kids_area"):
         setattr(s, k, bool(f.get(k)))
     if f.get("cancel_hours"):
-        s.cancel_hours = max(1, min(int(f.get("cancel_hours")), 48))
+        s.cancel_hours = sv.to_int(f.get("cancel_hours"), 3, 1, 48)
     if f.get("opened_year"):
         try:
             s.opened_year = int(f.get("opened_year"))
         except ValueError:
             pass
     if f.get("member_discount"):
-        s.member_discount = max(0, min(int(f.get("member_discount")), 50))
+        s.member_discount = sv.to_int(f.get("member_discount"), 0, 0, 50)
     for key in ("logo", "cover", "doc"):
         up = f.get(key)
         if up is not None and getattr(up, "filename", ""):
@@ -558,35 +641,3 @@ def photo_delete(pid: int, request: Request, db: Session = Depends(get_db), user
         db.delete(p)
         db.commit()
     return redirect("/salon/profil")
-
-
-# ---------------- Tarif ----------------
-@router.get("/tarif")
-def plan(request: Request, db: Session = Depends(get_db), user=Depends(O)):
-    s = ctx(db, user)
-    pays = db.scalars(select(m.Payment).where(m.Payment.user_id == user.id, m.Payment.purpose == "salon_plan")
-                      .order_by(m.Payment.id.desc()).limit(12)).all()
-    ms_, _ = month_range(date.today())
-    used = db.scalar(select(func.count(m.Booking.id)).where(
-        m.Booking.salon_id == s.id, m.Booking.source == "azima",
-        m.Booking.created_at >= datetime.combine(ms_, datetime.min.time())))
-    trial = s.plan_paid_until and (s.plan_paid_until - s.created_at).days >= 55 and not pays
-    return render(request, "salon/plan.html", db, user, "tarif", s=s, pays=pays, plans=sv.SALON_PLANS,
-                  names=sv.SALON_PLAN_NAMES, used=used, limit=sv.FREE_PLAN_LIMIT, trial=trial)
-
-
-@router.post("/tarif")
-def plan_pay(request: Request, tarif: str = Form(...), method: str = Form("click"), db: Session = Depends(get_db),
-             user=Depends(O)):
-    s = ctx(db, user)
-    if tarif not in sv.SALON_PLANS:
-        return redirect("/salon/tarif")
-    if tarif == "free":
-        s.plan, s.plan_paid_until, s.top_until = "free", None, None
-        db.commit()
-        flash(request, "Bepul tarifga o'tildi", "info")
-        return redirect("/salon/tarif")
-    p = pay.create_payment(db, user, "salon_plan", sv.SALON_PLANS[tarif], f"{sv.SALON_PLAN_NAMES[tarif]} tarif · 30 kun",
-                           method, meta=f"plan={tarif};salon={s.id}")
-    request.session["pay_back"] = "/salon/tarif"
-    return redirect(pay.checkout_url(p))
