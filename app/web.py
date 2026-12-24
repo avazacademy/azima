@@ -93,7 +93,7 @@ def current_user(request: Request, db: Session = Depends(get_db)) -> m.User | No
     if not uid:
         return None
     u = db.get(m.User, uid)
-    if not u or u.is_blocked:
+    if not u or u.is_blocked or request.session.get("v", 0) != u.session_ver:
         request.session.pop("uid", None)
         return None
     return u
@@ -144,7 +144,7 @@ def sign_in(request: Request, u: m.User) -> str:
     """Sessiyani ochadi va qayerga o'tishni qaytaradi (salon egasi bo'lib kelgan — ariza sahifasiga)."""
     want = request.session.get("want")
     request.session.clear()
-    request.session["uid"] = u.id
+    request.session["uid"], request.session["v"] = u.id, u.session_ver
     return "/app/salon-ochish" if want == "salon" and u.role == m.CLIENT else ROLE_HOME[u.role]
 
 

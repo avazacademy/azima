@@ -472,5 +472,32 @@ post(nt, "/app/obuna/sorov")
 post(nt, "/app/obuna/sorov")
 ok(adm() == 1 and "Premium olishni so" in nt.get("/app/obuna").text, "Premium so'rovi adminga kuniga bir marta")
 
+print("12. Admin foydalanuvchini tahrirlaydi")
+E = f"/admin/foydalanuvchilar/{sabo}"
+F = dict(first_name="Sabohat", last_name="Olimova", phone="+998 90 111 55 78", district="Denov", address="Markaz 1", username="sabohat")
+who = lambda: get(m.User, m.User.id == sabo)
+ok(admin.get(E).status_code == 200 and "Tahrirlash" in admin.get("/admin/foydalanuvchilar").text, "tahrirlash sahifasi")
+ok(nt.get(E, follow_redirects=False).status_code == 303 and post(nt, E + "/tahrir", **F) and who().first_name == "Sabo", "mijoz o'zgartira olmaydi")
+post(admin, E + "/tahrir", **F)
+u = who()
+ok((u.first_name, u.last_name, u.phone, u.username, u.address) == ("Sabohat", "Olimova", "+998901115578", "sabohat", "Markaz 1"), "ma'lumotlar saqlandi")
+ok(nt.get("/app", follow_redirects=False).status_code == 200 and login("sabohat").get("/app", follow_redirects=False).status_code == 200,
+   "parolsiz saqlansa parol va kirish joyida qoladi")
+for bad in (dict(phone="123"), dict(phone="+998901112233"), dict(username="nargiza"), dict(username="A B"), dict(username=""), dict(first_name=" "), dict(password="123")):
+    post(admin, E + "/tahrir", **{**F, "last_name": "Xato", **bad})
+ok(who().last_name == "Olimova", "band raqam, band login va qisqa parol qabul qilinmaydi")
+ok("Xato" in admin.get(E).text and "Xato" not in admin.get(E).text, "xatoda yozilganlar yo'qolmaydi")
+post(admin, E + "/tahrir", **F, password="yangi777")
+ok(nt.get("/app", follow_redirects=False).status_code == 303, "parol o'zgarsa eski kirish yopiladi")
+ok(login("sabohat").get("/app", follow_redirects=False).status_code == 303 and login("sabohat", "yangi777").get("/app", follow_redirects=False).status_code == 200,
+   "faqat yangi parol ishlaydi")
+ok("yangi777" not in notes(sabo).text and "Parolingiz" in notes(sabo).text, "xabar bordi, parol matnda yo'q")
+aid = get(m.User, m.User.role == "admin").id
+post(admin, f"/admin/foydalanuvchilar/{aid}/tahrir", **{**F, "phone": "+998901110000", "username": "boshqa"}, password="buzildi1")
+ok(get(m.User, m.User.id == aid).username == "admin", "admin hisobi bu yerdan o'zgarmaydi")
+ok(post(admin, E + "/premium", days="30", back="1") == E and sv.has_premium(sv.user_plan(SessionLocal(), who())), "Premium shu sahifadan qo'shiladi")
+for x in (vip, me.id):
+    ok(admin.get(f"/admin/foydalanuvchilar/{x}").status_code == 200, "boshqa rollar sahifasi")
+
 print(f"\nNatija: {passed} o'tdi, {failed} xato")
 sys.exit(1 if failed else 0)

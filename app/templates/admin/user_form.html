@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% from "admin/_ui.html" import field %}
+{% block title %}{{ u.full_name }}{% endblock %}
+{% block topleft %}<a href="/admin/foydalanuvchilar?rol={{ u.role }}" class="back" aria-label="Orqaga">{{ icon('back', 20, 2) }}</a><div class="grow b">Foydalanuvchilar</div>{% endblock %}
+{% block content %}
+{% macro v(k) %}{{ old[k] if k in old else (u[k] or '') }}{% endmacro %}
+{% set P = '/admin/foydalanuvchilar/' ~ u.id %}
+<div class="a-hero"><div class="row"><span class="av">{{ u.initials }}</span><div><h1>{{ u.full_name }}</h1><p>{{ ROLE_NAMES[u.role] }} · ro'yxatdan o'tgan: {{ u.created_at.strftime('%d.%m.%Y') }}{% if u.telegram_id %} · Telegram ulangan{% endif %}{% if u.is_blocked %} <span class="chip c-err">Bloklangan</span>{% endif %}</p></div></div></div>
+<div class="a-two"><div class="a-col">
+  <form method="post" action="{{ P }}/tahrir" class="a-col" autocomplete="off">
+    <section class="a-card"><h2>{{ icon('user', 20) }} Ma'lumotlari</h2><div class="a-form">
+      {{ field('Ismi', 'first_name', v('first_name'), req=true, extra='maxlength=60') }}
+      {{ field('Familiyasi', 'last_name', v('last_name'), extra='maxlength=60') }}
+      {{ field('Telefon raqami', 'phone', old.phone if 'phone' in old else pretty_phone(u.phone), 'tel', req=true) }}
+      {{ field("Tug'ilgan sana", 'birth_date', v('birth_date'), extra='maxlength=20') }}
+      <label class="f1">Tuman<select class="in" name="district">{% set cur = v('district')|string %}{% if cur not in districts %}<option value="">Tanlanmagan</option>{% endif %}{% for d in districts %}<option {{ 'selected' if d == cur }}>{{ d }}</option>{% endfor %}</select></label>
+      {{ field('Manzili', 'address', v('address'), extra='maxlength=200') }}</div></section>
+    <section class="a-card"><h2>{{ icon('lock', 20) }} Kirish</h2><div class="a-form">
+      {{ field('Login', 'username', v('username'), extra='autocapitalize=none autocomplete=off maxlength=30') }}
+      {{ field('Yangi parol', 'password', '', ph="bo'sh qolsa o'zgarmaydi", extra='autocomplete=new-password minlength=6', hint="Kamida 6 belgi. Eskisini ko'rib bo'lmaydi, faqat yangisini qo'yasiz.") }}</div>
+      <p class="small muted mt12">Parol o'zgarsa, u barcha qurilmalarda qaytadan kiradi. Yangi parolni o'ziga o'zingiz ayting.{% if not u.password_hash %} <b>Hozir paroli yo'q.</b>{% endif %}</p></section>
+    <div class="a-sticky"><button class="btn bp lg">{{ icon('check', 18, 2.4) }} Saqlash</button></div>
+  </form>
+</div><div class="a-col">
+  {% if u.role == 'client' %}<section class="a-card"><h2>{{ icon('crown', 20) }} Premium</h2>
+    <p style="margin:0 0 12px">{% if sub %}{{ {'premium':'Premium','trial':'Bepul sinov'}.get(sub.plan, 'Obuna') }}: <b>{{ sub.expires_at.strftime('%d.%m.%Y') }}</b> gacha{% else %}<span class="muted">Obunasi yo'q</span>{% endif %}</p>
+    <form method="post" action="{{ P }}/premium"><input type="hidden" name="back" value="1">{{ field("Necha kun qo'shilsin", 'days', 30, 'number', req=true, extra='min=1 max=365') }}<button class="btn bs full mt12">Premium qo'shish</button></form></section>{% endif %}
+  <section class="a-card stack s10"><h2 style="margin:0">{{ icon('shield', 20) }} Hisob</h2>
+    {% if place %}<a class="btn bg full" href="{{ place[0] }}">{{ place[1] }}</a>{% endif %}
+    <a class="btn bg full" href="/admin/yozishmalar?u={{ u.id }}">Xabar yozish</a>
+    <form method="post" action="{{ P }}/blok"><input type="hidden" name="back" value="1"><button class="btn {{ 'bok' if u.is_blocked else 'bg' }} full">{{ 'Blokdan chiqarish' if u.is_blocked else 'Bloklash' }}</button></form></section>
+</div></div>
+{% endblock %}

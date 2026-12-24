@@ -561,9 +561,59 @@ def users(request: Request, f: str = "", q: str = "", rol: str = "client", db: S
                   roles={k: v for k, v in m.ROLE_NAMES.items() if k != m.MASTER}, now=datetime.now())
 
 
+@router.get("/foydalanuvchilar/{uid}")
+def user_edit(uid: int, request: Request, db: Session = Depends(get_db), user=Depends(A)):
+    u = db.get(m.User, uid)
+    if not u or u.role == m.ADMIN:  # admin paroli serverdagi sozlamada
+        return redirect("/admin/foydalanuvchilar")
+    salon, old = sv.owner_salon(db, uid), request.session.pop("user_form", {})
+    place = ((f"/admin/salonlar/{salon.id}", f"Saloni: {salon.name}") if u.role == m.SALON_OWNER and salon
+             else (f"/admin/dokonlar/{u.shop.id}", f"Do'koni: {u.shop.name}") if u.role == m.SELLER and u.shop else None)
+    return render(request, "admin/user_form.html", db, user, "foydalanuvchilar", u=u, old=old if old.get("id") == uid else {},
+                  districts=list(sv.DISTRICT_REGION), place=place, sub=sv.active_subscription(db, u))
+
+
+@router.post("/foydalanuvchilar/{uid}/tahrir")
+def user_save(uid: int, request: Request, first_name: str = Form(""), last_name: str = Form(""), phone: str = Form(""),
+              birth_date: str = Form(""), district: str = Form(""), address: str = Form(""), username: str = Form(""),
+              password: str = Form(""), db: Session = Depends(get_db), user=Depends(A)):
+    u = db.get(m.User, uid)
+    if not u or u.role == m.ADMIN:
+        return redirect("/admin/foydalanuvchilar")
+    first_name, ph, login = first_name.strip()[:60], sv.normalize_phone(phone), username.strip().lstrip("@").lower()
+    problem = ""
+    if not first_name:
+        problem = "Ismini kiriting"
+    elif ph != u.phone and len(ph) != 13:
+        problem = "Telefon raqamni to'liq kiriting: +998 XX XXX XX XX"
+    elif db.scalar(select(m.User.id).where(m.User.phone == ph, m.User.id != uid)):
+        problem = "Bu raqam boshqa foydalanuvchida bor"
+    elif login and login != u.username:
+        problem = _username_problem(db, login)
+    if not problem and password and len(password) < 6:
+        problem = "Parol kamida 6 belgidan iborat bo'lsin"
+    if not problem and not login and (u.username or password):
+        problem = "Loginni kiriting"
+    if problem:
+        request.session["user_form"] = dict(id=uid, first_name=first_name, last_name=last_name[:60], phone=phone[:30], birth_date=birth_date[:20],
+                                            district=district[:60], address=address[:200], username=username[:40])
+        flash(request, problem, "err")
+        return redirect(f"/admin/foydalanuvchilar/{uid}")
+    u.first_name, u.last_name, u.phone, u.username = first_name, last_name.strip()[:60], ph, login or None
+    u.birth_date, u.address = birth_date.strip()[:20], address.strip()[:200]
+    if district in sv.DISTRICT_REGION:
+        u.district, u.region = district, sv.DISTRICT_REGION[district]
+    if password:
+        u.password_hash, u.session_ver = sv.hash_password(password), u.session_ver + 1
+        sv.notify(db, uid, "Parolingiz admin tomonidan o'zgartirildi. Buni siz so'ramagan bo'lsangiz, adminga yozing.")
+    db.commit()
+    flash(request, "Saqlandi" + (". Yangi parol ishlaydi, eski kirishlar yopildi" if password else ""), "ok")
+    return redirect(f"/admin/foydalanuvchilar/{uid}")
+
+
 @router.post("/foydalanuvchilar/{uid}/{action}")
 def user_action(uid: int, action: str, request: Request, days: int = Form(7), role: str = Form(""), name: str = Form(""),
-                db: Session = Depends(get_db), user=Depends(A)):
+                back: str = Form(""), db: Session = Depends(get_db), user=Depends(A)):
     u = db.get(m.User, uid)
     if not u or u.role == m.ADMIN:
         return redirect("/admin/foydalanuvchilar")
@@ -580,7 +630,7 @@ def user_action(uid: int, action: str, request: Request, days: int = Form(7), ro
         sv.notify(db, u.id, f"Sizga {days} kun Premium sovg'a qilindi")
     db.commit()
     flash(request, "Saqlandi", "ok")
-    return redirect(f"/admin/foydalanuvchilar?rol={u.role}")
+    return redirect(f"/admin/foydalanuvchilar/{uid}" if back else f"/admin/foydalanuvchilar?rol={u.role}")
 
 
 # ---------------- To'lovlar ----------------

@@ -35,6 +35,7 @@ class User(Base):
     notify_promos: Mapped[bool] = mapped_column(Boolean, default=True)
     hide_photo: Mapped[bool] = mapped_column(Boolean, default=True)
     is_blocked: Mapped[bool] = mapped_column(Boolean, default=False)
+    session_ver: Mapped[int] = mapped_column(Integer, default=0)  # oshsa, ochiq sessiyalar yopiladi
     no_show_count: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
 
