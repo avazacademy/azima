@@ -123,8 +123,7 @@ def salon_page(sid: int, request: Request, tab: str = "xizmatlar", db: Session =
     for x in s.services:
         if x.active:
             pct = sv.member_pct(plan, s, x)
-            free = x.free_for_premium and sv.has_premium(plan)
-            groups.setdefault(x.category, []).append(dict(x=x, pct=pct, member=x.price - round(x.price * pct / 100 / 1000) * 1000, free=free))
+            groups.setdefault(x.category, []).append(dict(x=x, pct=pct, member=x.price - round(x.price * pct / 100 / 1000) * 1000))
     rating, cnt = salon_rating(db, sid)
     reviews = db.scalars(select(m.Review).where(m.Review.salon_id == sid, m.Review.hidden == False)  # noqa
                          .order_by(m.Review.id.desc()).limit(20)).all()
@@ -193,7 +192,7 @@ def booking_create(service_id: int, request: Request, d: str = Form(...),
     qt = sv.price_quote(db, user, x, ms.id, day, start, bool(bonus))
     b = m.Booking(client_id=user.id, salon_id=salon.id, master_id=ms.id, service_id=x.id, day=day, start=start,
                   end=sv.add_minutes(start, x.duration), price=qt["price"], discount=qt["discount"],
-                  bonus_used=qt["bonus"], final_price=qt["final"], is_free_premium=qt["free"], note=note.strip(),
+                  bonus_used=qt["bonus"], final_price=qt["final"], note=note.strip(),
                   promo_id=qt["promo"].id if qt["promo"] else None,
                   status="confirmed" if salon.auto_confirm else "pending")
     with sv.booking_lock:

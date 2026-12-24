@@ -21,7 +21,7 @@
       {% for x in items %}
       <div class="o-item {{ 'off' if not x.active }}">
         <span class="o-av sq">{% if x.photo %}<img src="{{ x.photo }}" alt="">{% else %}{{ ico(x.name ~ ' ' ~ cat) }}{% endif %}</span>
-        <div class="grow"><b>{{ x.name }}</b>{% if x.free_for_premium %} <em class="s-st ok">{{ icon('crown', 14) }} Premium: bepul 1×/oy</em>{% endif %}
+        <div class="grow"><b>{{ x.name }}</b>
           <small class="o-meta"><span>{{ icon('clock', 14) }} {{ duration_text(x.duration) }}</span><span class="pct">{{ icon('tag', 14) }} −{{ x.member_discount }}%</span></small></div>
         <em class="o-price">{{ money(x.price) }} so'm</em>
         <button type="button" class="o-edit" aria-label="Tahrirlash" aria-expanded="false" data-edit><span>{{ icon('edit', 18) }}</span></button>
@@ -33,7 +33,6 @@
           <label>Narxi (so'm)<input name="price" type="number" min="1000" step="1000" required value="{{ x.price }}"></label>
           <label>Davomiyligi (daqiqa)<input name="duration" type="number" min="5" max="600" step="5" required value="{{ x.duration }}"></label>
           <label>A'zo chegirmasi (%)<input name="discount" type="number" min="0" max="50" value="{{ x.member_discount }}"></label>
-          <label class="wide o-check"><input type="checkbox" name="free" value="1" {{ 'checked' if x.free_for_premium }}> Premium a'zolarga oyiga 1 marta bepul</label>
           {{ upload('Rasmni almashtirish' if x.photo else 'Rasm yuklash') }}
           </div>
           <div class="o-editacts"><button class="wine-btn">{{ icon('check', 18, 2) }} Saqlash</button><button type="button" class="soft-btn" data-cancel>Bekor</button><button class="o-del" formnovalidate formaction="/salon/xizmatlar/{{ x.id }}/ochir" onclick="return confirm('Xizmat o\'chirilsinmi?')">{{ icon('trash', 17) }} O'chirish</button></div>
@@ -60,7 +59,6 @@
       <label>Davomiyligi<select name="duration">{% for d in [15,20,30,40,45,60,90,120,150,180,240] %}<option value="{{ d }}" {{ 'selected' if d == 60 }}>{{ duration_text(d) }}</option>{% endfor %}</select></label>
       <label>Narxi (so'm)<input name="price" type="number" min="1000" step="1000" required placeholder="120000"></label>
       <label>A'zo chegirmasi<select name="discount">{% for p in [20,15,10,5,0] %}<option value="{{ p }}">{{ p }}%</option>{% endfor %}</select></label>
-      <label class="wide o-check"><input type="checkbox" name="free" value="1"> Premium a'zolarga oyiga 1 marta bepul</label>
       {{ upload('Xizmat rasmi (ixtiyoriy)') }}
       <button class="wine-btn wide">{{ icon('check', 18, 2) }} Saqlash</button>
     </form>

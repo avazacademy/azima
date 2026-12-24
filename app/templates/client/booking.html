@@ -36,8 +36,8 @@
       <div class="row between small"><span class="muted">Salon</span><b>{{ x.salon.name }}</b></div>
       <div class="row between small"><span class="muted">Sana va vaqt</span><b>{{ dayname(day) }}, {{ t }}</b></div>
       <div class="row between small"><span class="muted">Narx</span><span>{% if quote.discount %}<s class="muted">{{ money(quote.price) }}</s> {% endif %}<b>{{ money(quote.price - quote.discount) }} so'm</b></span></div>
-      {% if quote.free %}<div class="chip c-ok">Premium: oylik bepul xizmat</div>{% elif quote.promo %}<div class="chip c-warn">Aksiya −{{ quote.promo.pct }}%</div>{% elif quote.pct %}<div class="chip c-plum">A'zo chegirmasi −{{ quote.pct }}%</div>{% endif %}
-      {% if user.bonus and not quote.free %}
+      {% if quote.promo %}<div class="chip c-warn">Aksiya −{{ quote.promo.pct }}%</div>{% elif quote.pct %}<div class="chip c-plum">A'zo chegirmasi −{{ quote.pct }}%</div>{% endif %}
+      {% if user.bonus %}
       <label class="check"><input type="checkbox" name="bonus" value="1" {{ 'checked' if bonus }} onchange="location.href='?d={{ day.isoformat() }}&t={{ t }}&bonus='+(this.checked?1:0)"> Bonus bilan to'lash (mavjud {{ money(user.bonus) }})</label>
       {% if quote.bonus %}<div class="row between small"><span class="muted">Bonus</span><b class="ok">−{{ money(quote.bonus) }}</b></div>{% endif %}
       {% endif %}

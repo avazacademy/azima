@@ -208,7 +208,7 @@ class Service(Base):
     duration: Mapped[int] = mapped_column(Integer, default=60)  # daqiqa
     price: Mapped[int] = mapped_column(Integer)
     member_discount: Mapped[int] = mapped_column(Integer, default=20)
-    free_for_premium: Mapped[bool] = mapped_column(Boolean, default=False)
+    free_for_premium: Mapped[bool] = mapped_column(Boolean, default=False)  # ishlatilmaydi (eski bazada ustun bor)
     master_ids: Mapped[str] = mapped_column(String(100), default="")  # "1,2"
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     archived: Mapped[bool] = mapped_column(Boolean, default=False)  # o'chirilgan, lekin eski yozilishlarda bor
@@ -237,7 +237,7 @@ class Booking(Base):
     discount: Mapped[int] = mapped_column(Integer, default=0)
     bonus_used: Mapped[int] = mapped_column(Integer, default=0)
     final_price: Mapped[int] = mapped_column(Integer)
-    is_free_premium: Mapped[bool] = mapped_column(Boolean, default=False)
+    is_free_premium: Mapped[bool] = mapped_column(Boolean, default=False)  # faqat eski yozilishlar uchun
     source: Mapped[str] = mapped_column(String(10), default="azima")  # azima/manual
     kind: Mapped[str] = mapped_column(String(10), default="normal")  # normal/wedding
     note: Mapped[str] = mapped_column(String(300), default="")

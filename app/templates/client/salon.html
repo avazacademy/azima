@@ -49,11 +49,10 @@
           {% if it.x.photo %}<img src="{{ it.x.photo }}" alt="" loading="lazy">{% endif %}
           <div class="grow">
             <b>{{ it.x.name }}</b>
-            <small>{{ icon('clock', 14) }} {{ duration_text(it.x.duration) }}{% if it.x.free_for_premium %} · <em>Premium: oyiga 1 marta bepul</em>{% endif %}</small>
+            <small>{{ icon('clock', 14) }} {{ duration_text(it.x.duration) }}</small>
           </div>
           <div class="sd-price">
-            {% if it.free %}<s>{{ money(it.x.price) }} so'm</s><b class="free">Bepul</b>
-            {% elif it.pct %}<s>{{ money(it.x.price) }} so'm</s><b>{{ money(it.member) }} so'm</b>
+            {% if it.pct %}<s>{{ money(it.x.price) }} so'm</s><b>{{ money(it.member) }} so'm</b>
             {% else %}<b>{{ money(it.x.price) }} so'm</b>{% endif %}
           </div>
           <a href="/app/yozilish/{{ it.x.id }}" class="sd-pick" aria-label="{{ it.x.name }} — tanlash">Tanlash</a>
@@ -135,7 +134,7 @@
     {% if not is_premium %}
     <a href="/app/obuna" class="dark" style="text-decoration:none">
       <div class="b" style="font-size:15px;margin-bottom:6px">Premium bilan −{{ s.member_discount }}% chegirma</div>
-      <div class="small muted">Har oy bitta xizmat bepul va barcha salonlarda chegirma</div>
+      <div class="small muted">80% gacha aksiyalar va hamkor salonlarda chegirma</div>
       <span class="chip c-warn" style="margin-top:12px;display:inline-flex">Obuna bo'lish →</span>
     </a>
     {% endif %}

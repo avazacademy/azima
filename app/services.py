@@ -219,13 +219,6 @@ def member_pct(plan: str, salon: m.Salon, service: m.Service) -> int:
     return 0
 
 
-def free_premium_used(db: Session, user: m.User) -> bool:
-    start = date.today().replace(day=1)
-    return bool(db.scalar(select(func.count(m.Booking.id)).where(
-        m.Booking.client_id == user.id, m.Booking.is_free_premium == True,  # noqa: E712
-        m.Booking.day >= start, m.Booking.status.notin_(["cancelled", "rejected"]))))
-
-
 def promo_for(db: Session, salon_id: int, master_id: int, service_id: int, day: date, start: time):
     q = select(m.Promotion).where(m.Promotion.salon_id == salon_id, m.Promotion.active == True,  # noqa
                                   m.Promotion.kind == "free_slot", m.Promotion.day == day)
@@ -249,12 +242,11 @@ def price_quote(db: Session, user: m.User, service: m.Service, master_id: int, d
     promo = promo_for(db, salon.id, master_id, service.id, day, start) if plan == "premium" else None
     if promo and promo.pct > pct:
         pct = promo.pct
-    free = service.free_for_premium and has_premium(plan) and not free_premium_used(db, user)
-    discount = service.price if free else round(service.price * pct / 100 / 1000) * 1000
+    discount = round(service.price * pct / 100 / 1000) * 1000
     after = service.price - discount
-    bonus = min(user.bonus, 5000, after) if use_bonus and not free else 0
+    bonus = min(user.bonus, 5000, after) if use_bonus else 0
     return dict(price=service.price, pct=pct, discount=discount, bonus=bonus, final=after - bonus,
-                free=free, promo=promo, plan=plan)
+                promo=promo, plan=plan)
 
 
 # ---------- bo'sh vaqtlar ----------
@@ -469,7 +461,6 @@ def fill_service(x: m.Service, f) -> str:
     x.name, x.category, x.price = name, cat, price
     x.duration = to_int(f.get("duration"), 60, 5, 600)
     x.member_discount = to_int(f.get("discount"), 0, 0, 50)
-    x.free_for_premium = bool(f.get("free"))
     return ""
 
 

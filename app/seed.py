@@ -102,9 +102,9 @@ def run(reset=True):
     k2 = master(mal, "Shirin Olimova", "Manikyur", 2, 35, start="10:00", end="20:00")
 
     # --- Xizmatlar ---
-    def svc(s, cat, name, dur, price, masters, disc=20, free=False):
+    def svc(s, cat, name, dur, price, masters, disc=20):
         x = m.Service(salon_id=s.id, category=cat, name=name, duration=dur, price=price, member_discount=disc,
-                      free_for_premium=free, master_ids=",".join(str(mm.id) for mm in masters))
+                      master_ids=",".join(str(mm.id) for mm in masters))
         db.add(x)
         db.flush()
         return x
@@ -114,7 +114,7 @@ def run(reset=True):
         pedi=svc(lola, "Manikyur", "Pedikyur", 60, 90000, [md]),
         soch=svc(lola, "Soch", "Soch turmagi", 60, 100000, [nl], 15),
         bo=svc(lola, "Soch", "Soch bo'yash", 120, 250000, [nl], 15),
-        qosh=svc(lola, "Qosh-kiprik", "Qosh to'g'rilash + bo'yash", 40, 50000, [sw], 20, True),
+        qosh=svc(lola, "Qosh-kiprik", "Qosh to'g'rilash + bo'yash", 40, 50000, [sw], 20),
         kip=svc(lola, "Qosh-kiprik", "Kiprik laminatsiya", 60, 120000, [sw]),
         kelin=svc(lola, "Kelin bezash", "Kelin soch turmagi", 120, 350000, [nl], 15),
         mak=svc(lola, "Makiyaj", "Kelin makiyaji", 90, 300000, [nl], 15),
@@ -130,7 +130,7 @@ def run(reset=True):
         sinov=svc(gul, "Makiyaj", "Sinov makiyaji (to'ydan oldin)", 60, 120000, [g2], 15),
     )
     K = dict(
-        qosh=svc(mal, "Qosh-kiprik", "Qosh to'g'rilash", 40, 60000, [k1], 10, True),
+        qosh=svc(mal, "Qosh-kiprik", "Qosh to'g'rilash", 40, 60000, [k1], 10),
         kip=svc(mal, "Qosh-kiprik", "Kiprik uzaytirish", 90, 150000, [k1], 10),
         mak=svc(mal, "Makiyaj", "Kechki makiyaj", 60, 120000, [k1], 10),
         mani=svc(mal, "Manikyur", "Manikyur", 60, 60000, [k2], 10),
@@ -188,8 +188,7 @@ def run(reset=True):
     bk(clients[1], L["mani"], md, t1, "11:00", "pending")
     bk(clients[6], L["soch"], nl, today + timedelta(days=2), "14:00", "pending")
     bk(madina, L["mani"], md, t1, "15:30", "confirmed")
-    b_free = bk(madina, K["qosh"], k1, today + timedelta(days=5), "11:00", "pending")
-    b_free.discount, b_free.final_price, b_free.is_free_premium = b_free.price, 0, True
+    bk(madina, K["qosh"], k1, today + timedelta(days=5), "11:00", "pending")
     bk(clients[10], L["mani"], md, today, "17:30", "confirmed")
     # Madinaning o'tgan yozilishlari
     for i, (x, mm, ago) in enumerate([(G["soch"], g1, 7), (L["mani"], md, 12), (L["qosh"], sw, 30), (L["mani"], md, 40)]):
