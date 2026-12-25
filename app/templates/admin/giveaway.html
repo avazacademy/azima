@@ -10,11 +10,11 @@
     {{ field('Necha kishi yutadi', 'places', old.places or 1, 'number', wide=true, req=true, extra='min=1 max=1000', hint='Har biriga shu sovg\'adan bittadan beriladi.') }}
     {{ field('O\'yin kuni', 'draw_on', old.draw_on, 'date', req=true, extra='min=' ~ today) }}
     {{ field('Soati', 'draw_time', old.draw_time or '18:00', 'time', req=true) }}
-    <div class="wide">{{ file('Sovg\'a rasmi (ixtiyoriy)', 'photo') }}</div></div>
+    <div class="wide">{{ file('Sovg\'a rasmi, xabarda va slayderda chiqadi', 'photo') }}</div></div>
     <button class="btn bp mt12">E'lon qilish</button></form>
 </div><div class="a-col">
   <section class="a-card"><h2>{{ icon('clock', 20) }} Hozirgi o'yinlar <span class="a-n r">{{ games|length }}</span></h2>
-  {% for g in games %}<div class="a-line" style="flex-wrap:wrap"><span class="grow"><b>{{ g.prize }}</b><small>{{ dayname(g.draw_on) }}, {{ g.draw_time }} · {{ g.places }} kishi yutadi</small>{% if g.message %}<small style="white-space:pre-line">{{ g.message }}</small>{% endif %}
+  {% for g in games %}<div class="a-line" style="flex-wrap:wrap">{% if g.photo %}<img src="{{ g.photo }}" alt="" style="width:54px;height:54px;border-radius:12px;object-fit:cover">{% endif %}<span class="grow"><b>{{ g.prize }}</b><small>{{ dayname(g.draw_on) }}, {{ g.draw_time }} · {{ g.places }} kishi yutadi</small>{% if g.message %}<small style="white-space:pre-line">{{ g.message }}</small>{% endif %}
     {% if g.draw_at <= now %}<small class="err">{{ 'Vaqti keldi, bir necha daqiqada o\'zi o\'ynaladi.' if members and not g.warned else 'Vaqti kelganda Premium a\'zo bo\'lmagan.' if members else 'Premium a\'zo yo\'q, o\'ynab bo\'lmaydi.' }}</small>{% endif %}</span>
     {% if g.draw_at <= now and members %}<form method="post" action="/admin/sovga/{{ g.id }}/golib"><button class="btn bp sm">O'ynatish</button></form>{% endif %}
     <form method="post" action="/admin/sovga/{{ g.id }}/bekor"><button class="btn bg sm" onclick="return confirm('O\'yin bekor qilinsinmi? Mijozlarga bu haqda xabar bormaydi.')">Bekor qilish</button></form></div>
@@ -22,6 +22,6 @@
   <p class="small muted mt12" style="margin-bottom:0">Vaqti kelganda yutganlar o'zi, tasodifiy tanlanadi va ularga xabar boradi.</p></section>
   <section class="a-card"><h2>{{ icon('list', 20) }} Yutganlar</h2>
   {% for g in past %}<div class="a-line" style="align-items:flex-start"><span class="grow"><b>{{ g.prize }}</b><small>{{ g.drawn_at.strftime('%d.%m.%Y %H:%M') }} · {{ g.entrants }} kishi qatnashdi</small>
-    {% for w in g.winners %}<small><a href="/admin/foydalanuvchilar/{{ w.id }}">{{ w.full_name }}</a> · {{ pretty_phone(w.phone) }}</small>{% endfor %}</span></div>
+    {% for w in g.winners %}<small><a href="/admin/foydalanuvchilar/{{ w.id }}">{{ w.full_name }}</a> · {{ pretty_phone(w.phone) if user.role == 'admin' else masked_phone(w.phone) }}</small>{% endfor %}</span></div>
   {% else %}<p class="muted" style="margin:0">Hali o'yin bo'lmagan.</p>{% endfor %}</section></div></div>
 {% endblock %}

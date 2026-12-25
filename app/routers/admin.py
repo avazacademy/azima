@@ -761,11 +761,13 @@ async def giveaway_new(request: Request, db: Session = Depends(get_db), user=Dep
         problem = "O'yin vaqti hozirdan keyin bo'lsin"
     elif any((x.prize, x.draw_at) == (prize, g.draw_at) for x in sv.open_giveaways(db)):  # tugma ikki marta bosilsa
         problem = "Bu o'yin allaqachon e'lon qilingan"
+    elif getattr(f.get("photo"), "filename", ""):
+        g.photo = await sv.save_upload(f.get("photo")) if not f.get("photo").filename.lower().endswith((".pdf", ".gif")) else ""
+        problem = "" if g.photo else "Rasm saqlanmadi. JPG, PNG yoki WEBP rasm tanlang, 8 MB gacha"
     if problem:
         request.session["game_form"] = dict(prize=prize, message=message, draw_on=get("draw_on")[:10], draw_time=get("draw_time")[:5], places=get("places")[:4])
         flash(request, problem, "err")
         return redirect("/admin/sovga")
-    g.photo = await sv.save_upload(f.get("photo")) if getattr(f.get("photo"), "filename", "") else ""
     db.add(g)
     n = sv.announce_giveaway(db, g)
     db.commit()

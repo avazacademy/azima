@@ -1,5 +1,5 @@
 """Telegram bot: Mini App ma'lumotini tekshirish, xabar yuborish va yozilish eslatmalari."""
-import hashlib, hmac, json, logging, queue, threading, time
+import hashlib, hmac, json, logging, os, queue, threading, time
 from datetime import datetime, timedelta
 from urllib.parse import parse_qsl
 import httpx
@@ -66,10 +66,10 @@ def set_webhook() -> str:
     return r.text
 
 
-def queue_message(db, chat_id: int, text: str, button: tuple | dict | None = None, msg_id: int | None = None):
+def queue_message(db, chat_id: int, text: str, button: tuple | dict | None = None, msg_id: int | None = None, photo: str = ""):
     """Xabar faqat tranzaksiya saqlangach ketadi. button: (matn, havola) yoki tayyor reply_markup; msg_id: holati yoziladigan AdminMessage."""
     if settings.TELEGRAM_BOT_TOKEN:
-        db.info.setdefault("tg", []).append((chat_id, text, button, msg_id))
+        db.info.setdefault("tg", []).append((chat_id, text, button, msg_id, photo))
 
 
 @event.listens_for(SessionLocal, "after_commit")
@@ -90,11 +90,31 @@ def _markup(button: tuple | dict | None) -> dict:
     return {"inline_keyboard": [[key]]}
 
 
-def _send(client: httpx.Client, chat_id: int, text: str, button: tuple | dict | None = None) -> bool:
-    body = {"chat_id": chat_id, "text": text[:4000], "reply_markup": _markup(button)}
+_photo_ids: dict[str, str] = {}  # rasm Telegramga bir marta yuklanadi, keyin shu kod bilan yuboriladi
+
+
+def _post(client: httpx.Client, chat_id: int, text: str, button, photo: str):
+    api = f"https://api.telegram.org/bot{settings.TELEGRAM_BOT_TOKEN}/"
+    if not photo:
+        return client.post(api + "sendMessage", json={"chat_id": chat_id, "text": text[:4000], "reply_markup": _markup(button)})
+    data = {"chat_id": chat_id, "caption": text[:1000], "reply_markup": json.dumps(_markup(button))}
+    if photo in _photo_ids:
+        return client.post(api + "sendPhoto", data={**data, "photo": _photo_ids[photo]})
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), photo.lstrip("/")), "rb") as f:
+        r = client.post(api + "sendPhoto", data=data, files={"photo": (os.path.basename(photo), f)}, timeout=60)
+    if r.status_code == 200:
+        _photo_ids[photo] = r.json()["result"]["photo"][-1]["file_id"]
+    return r
+
+
+def _send(client: httpx.Client, chat_id: int, text: str, button: tuple | dict | None = None, photo: str = "") -> bool:
     for attempt in range(4):
         try:
-            r = client.post(f"https://api.telegram.org/bot{settings.TELEGRAM_BOT_TOKEN}/sendMessage", json=body)
+            r = _post(client, chat_id, text, button, photo)
+        except OSError as e:  # rasm fayli yo'q
+            log.warning("Xabar rasmi ochilmadi: %s", type(e).__name__)
+            photo = ""
+            continue
         except httpx.HTTPError as e:
             log.warning("Telegram ulanmadi (%s), %s-urinish", type(e).__name__, attempt + 1)
             time.sleep(2 * (attempt + 1))
@@ -105,6 +125,10 @@ def _send(client: httpx.Client, chat_id: int, text: str, button: tuple | dict | 
             time.sleep(r.json().get("parameters", {}).get("retry_after", 3))
         elif r.status_code >= 500:
             time.sleep(2 * (attempt + 1))
+        elif photo and r.status_code in (400, 413):  # rasm yaramasa matnning o'zi ketsin
+            log.warning("Telegram rasmni qabul qilmadi: %s", r.text[:200])
+            _photo_ids.pop(photo, None)
+            photo = ""
         else:  # 403 — foydalanuvchi botni to'xtatgan
             log.warning("Telegram xabarni qabul qilmadi: %s", r.status_code)
             return False
@@ -124,9 +148,9 @@ def _mark(msg_id: int, ok: bool):
 def _sender():
     with httpx.Client(timeout=15, transport=httpx.HTTPTransport(local_address="0.0.0.0")) as client:
         while True:
-            chat_id, text, button, msg_id = _outbox.get()
+            chat_id, text, button, msg_id, photo = _outbox.get()
             try:
-                ok = _send(client, chat_id, text, button)
+                ok = _send(client, chat_id, text, button, photo)
                 if msg_id:
                     _mark(msg_id, ok)
             except Exception as e:

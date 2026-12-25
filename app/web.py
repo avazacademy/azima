@@ -12,7 +12,7 @@ TEMPLATES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "templa
 templates = Jinja2Templates(directory=TEMPLATES_DIR)
 templates.env.globals.update(
     money=sv.money, mln=sv.mln, dayname=sv.dayname, hm=sv.hm, duration_text=sv.duration_text,
-    pretty_phone=sv.pretty_phone, WEEKDAYS=sv.WEEKDAYS, ROLE_NAMES=m.ROLE_NAMES, SITE=settings.SITE_NAME,
+    pretty_phone=sv.pretty_phone, masked_phone=sv.masked_phone, WEEKDAYS=sv.WEEKDAYS, ROLE_NAMES=m.ROLE_NAMES, SITE=settings.SITE_NAME,
     MONTHS=sv.MONTHS, card_methods=pay.card_methods, PAY_NAMES=pay.NAMES, test_pay=lambda: settings.PAYMENT_MODE == "test",
 )
 

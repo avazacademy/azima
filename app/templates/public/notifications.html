@@ -5,7 +5,7 @@
 <div class="card padx list">
   {% for n in rows %}
   <div class="li"><span class="qi" style="width:38px;height:38px;{{ '' if not n.read else 'background:var(--soft);color:var(--ink3)' }}">{{ icon('bell', 18) }}</span>
-    <div class="grow"><div class="{{ 'b' if not n.read }}" style="white-space:pre-line;overflow-wrap:anywhere">{{ n.text }}</div><div class="xs muted">{{ n.created_at.strftime('%d.%m.%Y %H:%M') }}</div></div></div>
+    <div class="grow"><div class="{{ 'b' if not n.read }}" style="white-space:pre-line;overflow-wrap:anywhere">{{ n.text }}</div>{% if n.image %}<img src="{{ n.image }}" alt="" loading="lazy" style="display:block;width:100%;max-width:340px;max-height:260px;object-fit:cover;border-radius:14px;margin:10px 0 6px">{% endif %}<div class="xs muted">{{ n.created_at.strftime('%d.%m.%Y %H:%M') }}</div></div></div>
   {% else %}<div class="empty">Hozircha xabar yo'q</div>{% endfor %}
 </div>
 {% endblock %}

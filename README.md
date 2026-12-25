@@ -106,3 +106,9 @@ tests/
 `android/` — saytni ilova ko'rinishida ochadigan yengil APK (`uz.azima.app`, Android 7 va yangisi). Sayt yangilansa ilovada ham yangilanadi, APK ni faqat `android/` o'zgarganda qayta yig'ish kerak.
 
 `android/yig.sh` → `android/chiqish/azima-<versiya>.apk`. Yangi versiyada skriptdagi `KOD` ni oshiring. Imzo kaliti git'da yo'q: `~/azima-android-kalit/` (nusxasini saqlang, kalitsiz yangilanish chiqarib bo'lmaydi).
+
+## Windows dasturi
+
+`windows/` — C# (.NET Framework 4.8, WinForms + WebView2) dastur, bitta `Azima.exe`. Windows 10/11 da qo'shimcha hech narsa kerak emas. Yig'ish: `dotnet build windows -c Release` → `windows/bin/Release/net48/Azima.exe`.
+
+Saytda beriladigan fayllar: `app/static/ilova/azima.apk` va `Azima.exe`. Yangi yig'ilganini shu yerga ko'chiring. Yuklab olish sahifasi `/ilova`, taklif Android va Windows brauzerlarida chiqadi (`app_offer` in `app/web.py`).

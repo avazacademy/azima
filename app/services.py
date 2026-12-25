@@ -680,16 +680,16 @@ def bonus_level(total_earned: int):
 
 
 # ---------- xabarnomalar ----------
-def notify(db: Session, user_id: int | None, text: str, button: tuple | None = None):
+def notify(db: Session, user_id: int | None, text: str, button: tuple | None = None, image: str = ""):
     """Ichki xabar + foydalanuvchi Telegramini ulagan bo'lsa, bot orqali ham."""
     if not user_id:
         return
-    db.add(m.Notification(user_id=user_id, text=text[:1000]))
+    db.add(m.Notification(user_id=user_id, text=text[:1000], image=image))
     log.info("[XABAR -> %s]", user_id)  # matnda shaxsiy yozishma bo'lishi mumkin
     u = db.get(m.User, user_id)
     chat = u and (u.telegram_id or u.notify_tg)
     if chat and not u.is_blocked:
-        tg.queue_message(db, chat, text, button)
+        tg.queue_message(db, chat, text, button, photo=image)
 
 
 def can_admin(u: m.User) -> bool:
@@ -766,6 +766,14 @@ def announce_promo(db: Session, p: m.Promotion) -> int:
     return len(people)
 
 
+GIFT_IMG = "/static/img/premium/sovga.jpg"  # o'yinga rasm qo'yilmagan bo'lsa
+
+
+def masked_phone(p: str) -> str:
+    """+998901234567 -> +998 90 *** ** 67. Boshqalarga raqam to'liq ko'rinmaydi."""
+    return f"{p[:4]} {p[4:6]} *** ** {p[-2:]}" if len(p) == 13 else "***"
+
+
 def open_giveaways(db: Session) -> list[m.Giveaway]:
     return db.scalars(select(m.Giveaway).where(m.Giveaway.status == "open")
                       .order_by(m.Giveaway.draw_on, m.Giveaway.draw_time, m.Giveaway.id)).all()
@@ -777,7 +785,7 @@ def announce_giveaway(db: Session, g: m.Giveaway) -> int:
     text = (f"🎁 {g.prize}\n{g.message}\n\nO'yin: {dayname(g.draw_on)}, soat {g.draw_time}. {g.places} kishi yutadi. "
             "Faqat Premium a'zolar qatnashadi.")
     for u in people:
-        notify(db, u.id, text)
+        notify(db, u.id, text, image=g.photo or GIFT_IMG)
     return len(people)
 
 
@@ -794,21 +802,23 @@ def draw_giveaway(db: Session, g: m.Giveaway) -> list[m.User]:
         return []
     ids = {u.id for u in won}
     db.add_all(m.GiveawayWinner(giveaway_id=g.id, user_id=i) for i in ids)
-    names = ", ".join(u.first_name for u in won[:10]) + (f" va yana {len(won) - 10} kishi" if len(won) > 10 else "")
+    names = ", ".join(f"{u.first_name} ({masked_phone(u.phone)})" for u in won[:10]) + (f" va yana {len(won) - 10} kishi" if len(won) > 10 else "")
     for u in people:
         notify(db, u.id, f"🎉 Tabriklaymiz! Siz «{g.prize}» yutdingiz. Admin siz bilan bog'lanadi." if u.id in ids
-               else f"«{g.prize}» o'yini yakunlandi. Yutganlar: {names}. Keyingi o'yinda ham qatnashasiz!")
-    _tell_admins(db, f"«{g.prize}» o'yini o'ynaldi, {len(people)} kishi qatnashdi. Yutganlar:\n"
-                 + "\n".join(f"{u.full_name}, {pretty_phone(u.phone)}" for u in won))
+               else f"«{g.prize}» o'yini yakunlandi. Yutganlar: {names}. Keyingi o'yinda ham qatnashasiz!", image=g.photo or GIFT_IMG)
+    head = f"«{g.prize}» o'yini o'ynaldi, {len(people)} kishi qatnashdi. Yutganlar:\n"
+    _tell_admins(db, head + "\n".join(f"{u.full_name}, {masked_phone(u.phone)}" for u in won),
+                 head + "\n".join(f"{u.full_name}, {pretty_phone(u.phone)}" for u in won))
     db.commit()
     db.refresh(g)
     return won
 
 
-def _tell_admins(db: Session, text: str):
+def _tell_admins(db: Session, text: str, main: str = ""):
+    """main: faqat asosiy adminga boradigan to'liq matn (raqamlar bilan)."""
     button = ("O'yinlarni ochish", f"{settings.PUBLIC_URL.rstrip('/')}/admin/sovga")
     for aid in admin_ids(db):
-        notify(db, aid, text, button)
+        notify(db, aid, main if main and db.get(m.User, aid).role == m.ADMIN else text, button)
 
 
 def run_giveaways(db: Session) -> int:

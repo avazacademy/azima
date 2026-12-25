@@ -462,13 +462,42 @@ post(admin, "/admin/sovga", prize="Samsung planshet", **SV)
 g = get(m.Giveaway)
 t = notes(sabo).text
 ok(n_notes(sabo) == before + 1 and "Samsung planshet" in t and "Yangi yil" in t and "2 kishi" in t, "e'lon hammaga bir marta boradi")
-post(admin, "/admin/sovga", prize="AirPods", **{**SV, "places": "50"})
+ok(notes(sabo).image == sv.GIFT_IMG and sv.GIFT_IMG in nt.get("/xabarlar").text, "rasmsiz o'yin xabarida sovg'a rasmi chiqadi")
+up = lambda name: admin.post("/admin/sovga", data={**SV, "prize": "AirPods", "places": "50"}, files={"photo": (name, base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="), "image/png")}, follow_redirects=False)
+for bad in ("a.heic", "a.pdf"):
+    up(bad)
+ok(get(m.Giveaway).id == g.id and "Rasm saqlanmadi" in admin.get("/admin/sovga").text, "yaroqsiz rasm jimgina tashlab yuborilmaydi")
+up("a.png")
+ph = get(m.Giveaway).photo
+ok(ph.endswith(".png") and notes(sabo).image == ph and ph in nt.get("/xabarlar").text and ph in nt.get("/app").text, "o'yin rasmi xabarda va slayderda")
+
+
+class FakeTg:
+    """Telegram o'rnida: rasm bir marta yuklanadi, keyin file_id bilan ketadi."""
+    def __init__(self, code=200): self.calls, self.code = [], code
+
+    def post(self, url, **kw):
+        kind = url.rsplit("/", 1)[1]
+        self.calls.append((kind, "files" in kw))
+        import httpx
+        return httpx.Response(self.code if kind == "sendPhoto" else 200, json={"result": {"photo": [{"file_id": "F1"}]}})
+
+
+f1, f2 = FakeTg(), FakeTg(400)
+ok(tg._send(f1, 1, "x", None, ph) and tg._send(f1, 2, "x", None, ph) and f1.calls == [("sendPhoto", True), ("sendPhoto", False)], "Telegramga rasm bilan ketadi")
+ok(tg._send(f2, 1, "x", None, ph) and f2.calls[-1][0] == "sendMessage" and tg._send(FakeTg(), 1, "x", None, "/static/yoq.png"), "rasm o'tmasa matn yetib boradi")
+os.remove("app" + ph)
 g2 = get(m.Giveaway)
 h1, h2 = nt.get("/app").text, lp.get("/app").text
 ok(all(p in h for p in ("Samsung planshet", "AirPods") for h in (h1, h2)) and h2.count('class="pr-slide"') == 2 and h1.count('class="pr-slide"') == 6
    and "Siz qatnashyapsiz" in h2, "ikkala o'yin slayderda")
 post(admin, f"/admin/sovga/{g.id}/golib")
 G1 = lambda: get(m.Giveaway, m.Giveaway.id == g.id)
+deputy = me.id  # huquq berilgan admin
+with SessionLocal() as s:
+    s.get(m.User, deputy).is_admin = True
+    s.commit()
 with SessionLocal() as s:
     ok(sv.run_giveaways(s) == 0 and G1().status == "open", "vaqtidan oldin g'olib aniqlanmaydi")
     s.get(m.Giveaway, g.id).draw_on = date.today() - timedelta(days=1)
@@ -482,6 +511,11 @@ with SessionLocal() as s:
     ok(len(won) == 2 and len(ppl) == 3 and set(won) <= set(ppl) and x.entrants == 3, "aytilgancha odam yutdi")
     ok(all(("Tabriklaymiz" in notes(i).text) == (i in won) for i in ppl) and "Yutganlar" in notes(get(m.User, m.User.role == "admin").id).text,
        "yutganlarga, qolganlarga va adminga xabar bordi")
+    full = [sv.pretty_phone(s.get(m.User, i).phone) for i in won]
+    lose = notes(next(i for i in ppl if i not in won)).text
+    boss, dep = notes(get(m.User, m.User.role == "admin").id).text, notes(deputy).text
+    ok(all(p in boss and p not in lose and p not in dep and sv.masked_phone(p.replace(" ", "")) in lose for p in full) and "Yutganlar" in dep,
+       "yutganlar raqami to'liq faqat asosiy adminga, boshqalarga yarim yashirin")
     ok(s.get(m.Giveaway, g2.id).status == "open", "ikkinchi o'yin davom etadi")
     s.get(m.Giveaway, g2.id).draw_on = date.today() - timedelta(days=1)
     s.commit()
@@ -500,6 +534,11 @@ with SessionLocal() as s:
     s.get(m.Subscription, sub.id).expires_at = till
     s.commit()
 ok("O'ynatish" in admin.get("/admin/sovga").text.replace("&#39;", "'") and post(admin, f"/admin/sovga/{get(m.Giveaway).id}/bekor"), "admin o'zi o'ynatadi yoki bekor qiladi")
+pg = login("nargiza").get("/admin/sovga").text
+ok("*** **" in pg and full[0] not in pg and full[0] in admin.get("/admin/sovga").text, "admin sahifasida ham")
+with SessionLocal() as s:
+    s.get(m.User, deputy).is_admin = False
+    s.commit()
 ok("Oxirgi yut" in nt.get("/app").text and admin.get("/admin/sovga").status_code == 200, "g'olib slayderda")
 adm = lambda: len([1 for x in admin_notes() if "Premium so'rayapti" in x])
 
