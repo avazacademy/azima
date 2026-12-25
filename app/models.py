@@ -1,3 +1,4 @@
+import secrets
 from datetime import datetime, date, time
 from sqlalchemy import (BigInteger, Integer, String, Text, Boolean, DateTime, Date, Time, ForeignKey, Float)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -6,6 +7,7 @@ from .db import Base  # noqa: F401 (services Base ni shu yerdan oladi)
 # Rollar
 CLIENT, SALON_OWNER, SELLER, ADMIN = "client", "salon", "seller", "admin"
 MASTER = "master"  # faqat ichki: ustalar alohida login qilmaydi
+DELETED = "deleted"  # bitta nomsiz yozuv: o'chirilganlarning hisob-kitobda qolgan buyurtma va to'lovlari shunga o'tadi
 ROLE_NAMES = {CLIENT: "Mijoz", SALON_OWNER: "Salonchi", SELLER: "Sotuvchi", ADMIN: "Admin", MASTER: "Usta"}
 
 
@@ -38,7 +40,8 @@ class User(Base):
     notify_promos: Mapped[bool] = mapped_column(Boolean, default=True)
     hide_photo: Mapped[bool] = mapped_column(Boolean, default=True)
     is_blocked: Mapped[bool] = mapped_column(Boolean, default=False)
-    session_ver: Mapped[int] = mapped_column(Integer, default=0)  # oshsa, ochiq sessiyalar yopiladi
+    session_ver: Mapped[int] = mapped_column(Integer, default=lambda: secrets.randbelow(2 ** 30))  # oshsa, ochiq sessiyalar yopiladi.
+    # Tasodifiy: SQLite o'chirilgan id ni qayta beradi, eski cookie yangi odamning hisobini ochmasin
     no_show_count: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
 

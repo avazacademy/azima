@@ -461,7 +461,7 @@ def hours_problem(v: str) -> bool:
     return not (a < 24 and c <= 24 and b < 60 and e < 60 and (a, b) < (c, e))
 
 
-def delete_salon(db: Session, s: m.Salon):
+def delete_salon(db: Session, s: m.Salon, commit: bool = True):
     """Tarixi yo'q salon butunlay o'chadi; yozilishlari bor salon yashiriladi (mijozlar tarixi saqlanadi)."""
     from sqlalchemy import delete
     owner = db.get(m.User, s.owner_id)
@@ -485,7 +485,8 @@ def delete_salon(db: Session, s: m.Salon):
         db.execute(delete(m.Salon).where(m.Salon.id == s.id).execution_options(synchronize_session=False))
     if owner and owner.role == m.SALON_OWNER:
         owner.role = m.CLIENT
-    db.commit()
+    if commit:
+        db.commit()
 
 
 def fill_service(x: m.Service, f) -> str:
@@ -1160,6 +1161,127 @@ async def save_upload(file) -> str:
     with open(os.path.join(UPLOAD_DIR, name), "wb") as f:
         f.write(data)
     return "/static/uploads/" + name
+
+
+def drop_uploads(paths):
+    """Yuklangan fayllarni diskdan o'chiradi; tizimning o'z rasmlariga tegmaydi."""
+    for p in {p for p in paths if p and p.startswith("/static/uploads/")}:
+        try:
+            os.remove(os.path.join(UPLOAD_DIR, os.path.basename(p)))
+        except OSError:
+            pass
+
+
+# ---------- foydalanuvchini butunlay o'chirish ----------
+OPEN_ORDER = ("new", "accepted", "shipping")
+
+
+def delete_problem(db: Session, u: m.User) -> str:
+    """Pul yoki yo'ldagi buyurtma bo'lsa o'chirib bo'lmaydi: kimdir pulsiz yoki mahsulotsiz qolmasin."""
+    if db.scalar(select(m.Order.id).where(or_(m.Order.client_id == u.id, m.Order.seller_id == u.id), m.Order.refund == "due").limit(1)):
+        return "Karta puli qaytarilmagan buyurtma bor. Avval To'lovlar bo'limida uni yoping."
+    if db.scalar(select(m.Order.id).where(m.Order.client_id == u.id, m.Order.status.in_(OPEN_ORDER),
+                                          or_(m.Order.paid == True, m.Order.status == "shipping")).limit(1)):  # noqa: E712
+        return "To'langan yoki yo'ldagi buyurtmasi bor. Avval u yetkazilsin yoki bekor qilinsin."
+    if u.shop:
+        if db.scalar(select(m.Order.id).where(m.Order.seller_id == u.id, m.Order.status.in_(OPEN_ORDER)).limit(1)):
+            return "Do'konida yopilmagan buyurtma bor. Avval ular yetkazilsin yoki bekor qilinsin."
+        left = shop_balance(db, u.shop)
+        if left:
+            return f"Do'kon bilan hisob yopilmagan ({money(abs(left))} so'm). Avval do'kon sahifasida hisob-kitobni yoping."
+    return ""
+
+
+def _nobody(db: Session) -> m.User:
+    x = db.scalar(select(m.User).where(m.User.role == m.DELETED))
+    if not x:
+        x = m.User(phone="-", role=m.DELETED, first_name="O'chirilgan", last_name="foydalanuvchi", shop_name="Yopilgan do'kon",
+                   is_blocked=True)
+        db.add(x)
+        db.flush()
+    return x
+
+
+def delete_user(db: Session, u: m.User):
+    """Foydalanuvchi va uning barcha ma'lumotini bazadan o'chiradi. Boshqalarning hisobiga kiradigan yozuvlar
+    (yakunlangan buyurtma, to'langan to'lov, salondagi yozilish) ism va raqamsiz qoladi. Oldin delete_problem tekshiriladi."""
+    uid, phone, files, today = u.id, u.phone, [], date.today()
+    nobody = _nobody(db).id
+
+    def run(stmt):
+        db.flush()
+        return db.execute(stmt.execution_options(synchronize_session=False))
+
+    def wipe(model, *where):
+        run(delete(model).where(*where))
+
+    # mijoz sifatida
+    for b in db.scalars(select(m.Booking).where(m.Booking.client_id == uid, m.Booking.day >= today,
+                                                m.Booking.status.in_(["pending", "confirmed"]))).all():
+        if move_booking(db, b, ("pending", "confirmed"), "cancelled") and b.salon.owner_id != uid:
+            notify(db, b.salon.owner_id, f"{dayname(b.day)} {hm(b.start)} dagi yozilish bekor bo'ldi: mijoz hisobi o'chirildi")
+    for o in db.scalars(select(m.Order).where(m.Order.client_id == uid, m.Order.status.in_(("new", "accepted")))).all():
+        if cancel_order(db, o, ("new", "accepted")):
+            notify(db, o.seller_id, f"Buyurtma #{o.id} bekor bo'ldi: mijoz hisobi o'chirildi")
+    wipe(m.Complaint, m.Complaint.author_id == uid)
+    run(update(m.Complaint).where(m.Complaint.review_id.in_(select(m.Review.id).where(m.Review.client_id == uid))).values(review_id=None))
+    wipe(m.Review, m.Review.client_id == uid)
+    run(update(m.Booking).where(m.Booking.client_id == uid).values(client_id=None, client_name="O'chirilgan mijoz", client_phone="", note=""))
+    run(update(m.Order).where(m.Order.client_id == uid).values(client_id=nobody, address=""))
+    files += db.scalars(select(m.ChatMessage.image).where(m.ChatMessage.client_id == uid)).all()
+    wipe(m.ChatMessage, m.ChatMessage.client_id == uid)
+    run(update(m.ChatMessage).where(m.ChatMessage.author_id == uid).values(author_id=None))
+    run(update(m.Master).where(m.Master.user_id == uid).values(user_id=None))
+
+    # saloni
+    for s in db.scalars(select(m.Salon).where(m.Salon.owner_id == uid)).all():
+        sid, crew = s.id, select(m.Master.id).where(m.Master.salon_id == s.id)
+        files += [s.logo, s.cover]
+        for col, cond in ((m.SalonPhoto.path, m.SalonPhoto.salon_id == sid), (m.Master.photo, m.Master.salon_id == sid),
+                          (m.Service.photo, m.Service.salon_id == sid), (m.MasterWork.path, m.MasterWork.master_id.in_(crew))):
+            files += db.scalars(select(col).where(cond)).all()
+        delete_salon(db, s, commit=False)
+        # yozilishlari borligi uchun qolgan bo'lsa: egasiz, aloqa va rasmlarsiz
+        wipe(m.SalonPhoto, m.SalonPhoto.salon_id == sid)
+        wipe(m.MasterWork, m.MasterWork.master_id.in_(crew))
+        run(update(m.Master).where(m.Master.salon_id == sid).values(name="Usta", phone="", photo=""))
+        run(update(m.Service).where(m.Service.salon_id == sid).values(photo=""))
+        run(update(m.Salon).where(m.Salon.id == sid).values(owner_id=nobody, phone="", instagram="", telegram="", about="", logo="", cover=""))
+
+    # do'koni
+    mine, sold = select(m.Product.id).where(m.Product.seller_id == uid), select(m.OrderItem.product_id)
+    gone = mine.where(m.Product.id.not_in(sold))
+    files += db.scalars(select(m.Product.certificate).where(m.Product.seller_id == uid)).all()
+    files += db.scalars(select(m.Product.image).where(m.Product.id.in_(gone))).all()
+    files += db.scalars(select(m.ProductImage.path).where(m.ProductImage.product_id.in_(gone))).all()
+    run(update(m.ChatMessage).where(m.ChatMessage.product_id.in_(mine)).values(product_id=None))
+    wipe(m.ProductImage, m.ProductImage.product_id.in_(gone))
+    wipe(m.Product, m.Product.id.in_(gone))
+    run(update(m.Product).where(m.Product.seller_id == uid).values(seller_id=nobody, status="hidden", certificate=""))
+    run(update(m.Order).where(m.Order.seller_id == uid).values(seller_id=nobody))
+    if u.shop:
+        files.append(u.shop.logo)
+        # platforma daromadi hisobida qoladi; 0 — id qayta berilsa, yangi do'kon daftariga tushib qolmasin
+        run(update(m.ShopEntry).where(m.ShopEntry.shop_id == u.shop.id).values(shop_id=0, note=""))
+        wipe(m.Shop, m.Shop.owner_id == uid)
+
+    # pul: tugagan yoki tizimga borgan to'lov qoladi, qolgani o'chadi
+    kept = or_(m.Payment.status.in_(["paid", "processing", "refunded"]), m.Payment.id.in_(select(m.PaymentTx.payment_id)))
+    run(update(m.Payment).where(m.Payment.user_id == uid, kept).values(user_id=nobody))
+    wipe(m.Payment, m.Payment.user_id == uid)
+
+    # hisobning o'zi
+    for model in (m.Subscription, m.BonusTx, m.Notification, m.AdminMessage, m.GiveawayWinner):
+        wipe(model, model.user_id == uid)
+    wipe(m.Signup, or_(m.Signup.user_id == uid, m.Signup.phone == phone))
+    wipe(m.SmsCode, m.SmsCode.phone == phone)
+    wipe(m.Setting, m.Setting.key == f"premium_ask:{uid}")
+    run(update(m.User).where(m.User.referred_by_id == uid).values(referred_by_id=None))
+    run(update(m.User).where(m.User.cosmet_id == uid).values(cosmet_id=None))
+    wipe(m.User, m.User.id == uid)
+    db.commit()
+    db.expunge_all()
+    drop_uploads(files)
 
 
 # ---------- admin va rollar ----------

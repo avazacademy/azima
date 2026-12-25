@@ -12,6 +12,14 @@ from .public import _username_problem
 router = APIRouter(prefix="/admin")
 A = require(m.ADMIN)
 GOAL = 4000
+PAGE = 25
+
+
+def M(user=Depends(A)):
+    """Faqat asosiy admin."""
+    if user.role != m.ADMIN:
+        raise Forbidden("/admin")
+    return user
 
 
 def paying_users(db):
@@ -529,44 +537,50 @@ def salon_action(sid: int, action: str, request: Request, note: str = Form(""), 
 
 # ---------------- Foydalanuvchilar ----------------
 @router.get("/foydalanuvchilar")
-def users(request: Request, f: str = "", q: str = "", rol: str = "client", db: Session = Depends(get_db), user=Depends(A)):
-    query = select(m.User).where(or_(m.User.role == m.ADMIN, m.User.is_admin == True) if rol == m.ADMIN else m.User.role == rol)  # noqa: E712
+def users(request: Request, f: str = "", q: str = "", rol: str = "", sahifa: int = 1, db: Session = Depends(get_db), user=Depends(A)):
+    now, U, q = datetime.now(), m.User, q.strip()[:60]
+    base = U.role.not_in([m.MASTER, m.DELETED])
+    live_subs = select(m.Subscription).where(m.Subscription.expires_at > now).order_by(m.Subscription.expires_at)
+    subs = {s.user_id: s for s in db.scalars(live_subs).all()}  # eng uzog'i qoladi, sv.active_subscription kabi
+    by_plan = lambda *plans: [i for i, s in subs.items() if s.plan in plans]  # noqa: E731
+    roles = {"": ("Hammasi", base), m.CLIENT: ("Mijozlar", U.role == m.CLIENT), m.SALON_OWNER: ("Salonchilar", U.role == m.SALON_OWNER),
+             m.SELLER: ("Sotuvchilar", U.role == m.SELLER), "kosmetolog": ("Kosmetologlar", U.is_cosmet == True),  # noqa: E712
+             m.ADMIN: ("Adminlar", or_(U.role == m.ADMIN, U.is_admin == True))}  # noqa: E712
+    filters = {"": ("Hammasi", base), "premium": ("Premium", U.id.in_(by_plan("premium", "oddiy"))),
+               "sinov": ("Sinov davrida", U.id.in_(by_plan("trial"))),
+               "obunasiz": ("Obunasiz", U.id.not_in(list(subs)) & (U.role != m.ADMIN)),
+               "yangi": ("Shu haftada qo'shilgan", U.created_at >= now - timedelta(days=7)), "blok": ("Bloklangan", U.is_blocked == True)}  # noqa: E712
+    rol, f = rol if rol in roles else "", f if f in filters else ""
+    count = lambda *w: db.scalar(select(func.count(U.id)).where(base, *w)) or 0  # noqa: E731
+    where = [base, roles[rol][1], filters[f][1]]
     if q:
-        like = f"%{q}%"
-        digits = "".join(ch for ch in q if ch.isdigit())
-        conds = [m.User.first_name.ilike(like), m.User.last_name.ilike(like), m.User.username.ilike(like),
-                 m.User.mahalla.ilike(like), m.User.district.ilike(like), m.User.shop_name.ilike(like)]
+        like, digits = f"%{q}%", "".join(ch for ch in q if ch.isdigit())
+        conds = [(U.first_name + " " + U.last_name).ilike(like), U.username.ilike(like), U.mahalla.ilike(like),
+                 U.district.ilike(like), U.shop_name.ilike(like)]
         if len(digits) >= 3:
-            conds.append(m.User.phone.ilike(f"%{digits}%"))
-        query = query.where(or_(*conds))
-    rows = db.scalars(query.order_by(m.User.id.desc())).all()
-    items = []
-    for u in rows:
-        plan = sv.user_plan(db, u) if rol == m.CLIENT else ""
-        sub = sv.active_subscription(db, u) if rol == m.CLIENT else None
-        failed = db.scalar(select(func.count(m.Payment.id)).where(m.Payment.user_id == u.id, m.Payment.status == "failed",
-                                                                  m.Payment.purpose == "subscription"))
-        visits = db.scalar(select(func.count(m.Booking.id)).where(m.Booking.client_id == u.id))
-        invited = db.scalar(select(func.count(m.User.id)).where(m.User.referred_by_id == u.id))
-        state = plan or ("unpaid" if failed else "none")
-        items.append(dict(u=u, plan=plan, state=state, sub=sub, failed=failed, visits=visits, invited=invited))
-    if f == "premium":
-        items = [i for i in items if i["plan"] == "premium"]
-    elif f == "oddiy":
-        items = [i for i in items if i["plan"] == "oddiy"]
-    elif f == "sinov":
-        items = [i for i in items if i["plan"] == "trial"]
-    elif f == "tolamagan":
-        items = [i for i in items if i["state"] in ("unpaid", "none")]
-    total = db.scalar(select(func.count(m.User.id)).where(m.User.role == m.CLIENT))
-    return render(request, "admin/users.html", db, user, "foydalanuvchilar", items=items, f=f, q=q, rol=rol,
-                  total=total, paid=sum(1 for i in items if i["plan"] in ("oddiy", "premium")) if not f else None,
-                  roles={k: v for k, v in m.ROLE_NAMES.items() if k != m.MASTER}, now=datetime.now())
+            conds.append(U.phone.ilike(f"%{digits}%"))
+        where.append(or_(*conds))
+    found = count(*where)
+    pages = max(1, -(-found // PAGE))
+    sahifa = max(1, min(sahifa, pages))
+    rows = db.scalars(select(U).where(*where).order_by(U.id.desc()).limit(PAGE).offset((sahifa - 1) * PAGE)).all()
+    ids = [u.id for u in rows]
+    per = lambda col, *w: dict(db.execute(select(col, func.count()).where(col.in_(ids), *w).group_by(col)).all())  # noqa: E731
+    visits, invited = per(m.Booking.client_id), per(U.referred_by_id)
+    failed = per(m.Payment.user_id, m.Payment.status == "failed", m.Payment.purpose == "subscription")
+    salons = dict(db.execute(select(m.Salon.owner_id, m.Salon.name).where(m.Salon.owner_id.in_(ids), m.Salon.status != "deleted")).all())
+    items = [dict(u=u, sub=subs.get(u.id), failed=failed.get(u.id, 0), visits=visits.get(u.id, 0), invited=invited.get(u.id, 0),
+                  place=salons.get(u.id, "") if u.role == m.SALON_OWNER else u.shop_name if u.role == m.SELLER else "",
+                  may=_may_edit(user, u)) for u in rows]
+    return render(request, "admin/users.html", db, user, "foydalanuvchilar", items=items, f=f, q=q, rol=rol, now=now,
+                  roles={k: (t, count(w)) for k, (t, w) in roles.items()}, filters={k: t for k, (t, _) in filters.items()},
+                  kpi={k: count(filters[k][1]) for k in ("", "premium", "sinov", "yangi")}, found=found, sahifa=sahifa, pages=pages,
+                  first=(sahifa - 1) * PAGE + 1)
 
 
 def _may_edit(actor: m.User, u: m.User | None) -> bool:
     """Asosiy adminni hech kim (paroli serverdagi sozlamada), huquq berilgan adminni faqat asosiy admin o'zgartiradi."""
-    return bool(u) and u.role != m.ADMIN and (not u.is_admin or actor.role == m.ADMIN)
+    return bool(u) and u.role not in (m.ADMIN, m.DELETED) and (not u.is_admin or actor.role == m.ADMIN)
 
 
 @router.get("/foydalanuvchilar/{uid}")
@@ -579,6 +593,7 @@ def user_edit(uid: int, request: Request, db: Session = Depends(get_db), user=De
              else (f"/admin/dokonlar/{u.shop.id}", f"Do'koni: {u.shop.name}") if u.role == m.SELLER and u.shop else None)
     return render(request, "admin/user_form.html", db, user, "foydalanuvchilar", u=u, old=old if old.get("id") == uid else {},
                   districts=list(sv.DISTRICT_REGION), place=place, sub=sv.active_subscription(db, u),
+                  salon=salon, blocker=sv.delete_problem(db, u) if user.role == m.ADMIN else "",
                   revoked=db.scalars(select(m.Subscription).where(m.Subscription.user_id == uid, m.Subscription.revoked_at.is_not(None))
                                      .order_by(m.Subscription.revoked_at.desc()).limit(5)).all())
 
@@ -673,6 +688,22 @@ def grant_cosmet(uid: int, request: Request, berish: int = Form(0), db: Session 
     return redirect(f"/admin/foydalanuvchilar/{uid}")
 
 
+@router.post("/foydalanuvchilar/{uid}/ochirish")
+def user_delete(uid: int, request: Request, raqam: str = Form(""), db: Session = Depends(get_db), user=Depends(M)):
+    """Butunlay o'chirish: qaytarib bo'lmaydi, shuning uchun telefonning oxirgi 4 raqami so'raladi."""
+    u = db.get(m.User, uid)
+    if not _may_edit(user, u):
+        return redirect("/admin/foydalanuvchilar")
+    problem = "Telefon raqamining oxirgi 4 raqami to'g'ri kelmadi" if raqam.strip() != u.phone[-4:] else sv.delete_problem(db, u)
+    if problem:
+        flash(request, problem, "err")
+        return redirect(f"/admin/foydalanuvchilar/{uid}#ochirish")
+    name = u.full_name
+    sv.delete_user(db, u)
+    flash(request, f"{name} bazadan butunlay o'chirildi", "ok")
+    return redirect("/admin/foydalanuvchilar")
+
+
 @router.post("/foydalanuvchilar/{uid}/{action}")
 def user_action(uid: int, action: str, request: Request, days: int = Form(7), role: str = Form(""), name: str = Form(""),
                 back: str = Form(""), db: Session = Depends(get_db), user=Depends(A)):
@@ -681,10 +712,10 @@ def user_action(uid: int, action: str, request: Request, days: int = Form(7), ro
         return redirect("/admin/foydalanuvchilar")
     if action == "rol":
         if role not in (m.CLIENT, m.SALON_OWNER, m.SELLER):
-            return redirect(f"/admin/foydalanuvchilar?rol={u.role}")
+            return redirect(f"/admin/foydalanuvchilar/{uid}")
         sv.set_user_role(db, u, role, name)
         flash(request, f"{u.full_name}: {m.ROLE_NAMES[u.role]} roli berildi", "ok")
-        return redirect(f"/admin/foydalanuvchilar?rol={u.role}&q={u.phone[-9:]}")
+        return redirect(f"/admin/foydalanuvchilar/{uid}")
     if action == "blok":
         u.is_blocked = not u.is_blocked
     elif action == "premium":
@@ -692,7 +723,7 @@ def user_action(uid: int, action: str, request: Request, days: int = Form(7), ro
         sv.notify(db, u.id, f"Sizga {days} kun Premium sovg'a qilindi")
     db.commit()
     flash(request, "Saqlandi", "ok")
-    return redirect(f"/admin/foydalanuvchilar/{uid}" if back else f"/admin/foydalanuvchilar?rol={u.role}")
+    return redirect(f"/admin/foydalanuvchilar/{uid}" if back else "/admin/foydalanuvchilar")
 
 
 # ---------------- To'lovlar ----------------
@@ -873,10 +904,10 @@ def messages(request: Request, u: int = 0, db: Session = Depends(get_db), user=D
     last_ids = select(func.max(M.id)).group_by(M.user_id)
     threads = db.scalars(select(M).where(M.id.in_(last_ids)).order_by(M.id.desc())).all()
     people = {t.user_id: db.get(m.User, t.user_id) for t in threads}
-    new = db.scalars(select(m.User).where(m.User.role != m.ADMIN, m.User.role != m.MASTER, m.User.id.not_in(list(people)))
+    new = db.scalars(select(m.User).where(m.User.role.not_in([m.ADMIN, m.MASTER, m.DELETED]), m.User.id.not_in(list(people)))
                      .order_by(m.User.id.desc()).limit(10)).all()
     cur = db.get(m.User, u) if u else None
-    if cur and cur.role == m.ADMIN:
+    if cur and cur.role in (m.ADMIN, m.DELETED):
         cur = None
     msgs = []
     if cur:
@@ -894,7 +925,7 @@ def messages(request: Request, u: int = 0, db: Session = Depends(get_db), user=D
 @router.post("/yozishmalar/{uid}")
 def message_send(uid: int, request: Request, text: str = Form(""), db: Session = Depends(get_db), user=Depends(A)):
     u, text = db.get(m.User, uid), text.strip()[:3500]
-    if not u or u.role == m.ADMIN:
+    if not u or u.role in (m.ADMIN, m.DELETED):
         return redirect("/admin/yozishmalar")
     if text:
         sv.admin_write(db, u, text)
@@ -917,12 +948,6 @@ def unlink_telegram(request: Request, db: Session = Depends(get_db), user=Depend
 
 
 # ---------------- Ilovalar: yangi versiyani faqat asosiy admin tarqatadi ----------------
-def M(user=Depends(A)):
-    if user.role != m.ADMIN:
-        raise Forbidden("/admin")
-    return user
-
-
 @router.get("/ilovalar")
 def app_releases(request: Request, db: Session = Depends(get_db), user=Depends(M)):
     rows = db.scalars(select(m.AppRelease).order_by(m.AppRelease.code.desc())).all()

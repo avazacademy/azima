@@ -1,12 +1,12 @@
 {% extends "base.html" %}
 {% from "admin/_ui.html" import field %}
 {% block title %}{{ u.full_name }}{% endblock %}
-{% block topleft %}<a href="/admin/foydalanuvchilar?rol={{ u.role }}" class="back" aria-label="Orqaga">{{ icon('back', 20, 2) }}</a><div class="grow b">Foydalanuvchilar</div>{% endblock %}
+{% block topleft %}<a href="/admin/foydalanuvchilar" class="back" aria-label="Orqaga">{{ icon('back', 20, 2) }}</a><div class="grow b">Foydalanuvchilar</div>{% endblock %}
 {% block content %}
 {% macro v(k) %}{{ old[k] if k in old else (u[k] or '') }}{% endmacro %}
 {% set P = '/admin/foydalanuvchilar/' ~ u.id %}
 <div class="a-hero"><div class="row"><span class="av">{{ u.initials }}</span><div><h1>{{ u.full_name }}</h1><p>{{ ROLE_NAMES[u.role] }} · ro'yxatdan o'tgan: {{ u.created_at.strftime('%d.%m.%Y') }}{% if u.telegram_id %} · Telegram ulangan{% endif %}{% if u.is_admin %} <span class="chip c-plum">Admin</span>{% endif %}{% if u.is_blocked %} <span class="chip c-err">Bloklangan</span>{% endif %}</p></div></div></div>
-<div class="a-two"><div class="a-col">
+<div class="a-two u-page"><div class="a-col">
   <form method="post" action="{{ P }}/tahrir" class="a-col" autocomplete="off">
     <section class="a-card"><h2>{{ icon('user', 20) }} Ma'lumotlari</h2><div class="a-form">
       {{ field('Ismi', 'first_name', v('first_name'), req=true, extra='maxlength=60') }}
@@ -21,6 +21,19 @@
       <p class="small muted mt12">Parol o'zgarsa, u barcha qurilmalarda qaytadan kiradi. Yangi parolni o'ziga o'zingiz ayting.{% if not u.password_hash %} <b>Hozir paroli yo'q.</b>{% endif %}</p></section>
     <div class="a-sticky"><button class="btn bp lg">{{ icon('check', 18, 2.4) }} Saqlash</button></div>
   </form>
+  <section class="a-card" id="rol"><h2>{{ icon('users', 20) }} Roli</h2>
+    <form method="post" action="{{ P }}/rol" class="stack s10 rolef">
+      <label class="a-f">Rol<select class="in" name="role">{% for k, t in [('client','Mijoz'),('salon','Salonchi'),('seller','Sotuvchi')] %}<option value="{{ k }}" {{ 'selected' if u.role == k }}>{{ t }}</option>{% endfor %}</select></label>
+      <label class="a-f nm"><span>Nomi</span><input class="in" name="name" maxlength="80" placeholder="bo'sh qolsa ismi bilan ochiladi"></label>
+      <p class="small muted" style="margin:0">Salonchi va sotuvchi mijoz bo'limidan ham foydalanaveradi. Roli olinsa, saloni yoki do'koni mijozlarga ko'rinmaydi.</p>
+      <button class="btn bs full">Rolni saqlash</button></form></section>
+  {% if user.role == 'admin' %}<section class="a-card a-danger" id="ochirish"><h2>{{ icon('trash', 20) }} Butunlay o'chirish</h2>
+    {% if blocker %}<p class="small" style="margin:0"><b>Hozir o'chirib bo'lmaydi.</b> {{ blocker }}</p>
+    {% else %}<p class="small" style="margin:0 0 8px">Hisobi, obunasi, bonuslari, yozishmalari, sharhlari va rasmlari bazadan o'chadi{% if salon %}, <b>«{{ salon.name }}» saloni yopiladi</b>{% endif %}{% if u.shop %}, <b>«{{ u.shop.name }}» do'koni mahsulotlari bilan yopiladi</b>{% endif %}. Kutilayotgan yozilishlari bekor bo'ladi.</p>
+    <p class="small muted" style="margin:0 0 12px">Tugagan buyurtma, to'lov va yozilishlar hisob-kitob uchun ismsiz, raqamsiz qoladi. Bu raqam bilan keyin qayta ro'yxatdan o'tsa bo'ladi. <b>Qaytarib bo'lmaydi.</b> Vaqtincha to'xtatish uchun «Bloklash» yetarli.</p>
+    <form method="post" action="{{ P }}/ochirish" autocomplete="off" onsubmit="return confirm('Bu odam bazadan butunlay o\'chirilsinmi? Qaytarib bo\'lmaydi.')">
+      <label class="a-f">Tasdiqlash: telefon raqamining oxirgi 4 raqami<input class="in" name="raqam" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required placeholder="····"></label>
+      <button class="btn del full mt12">{{ icon('trash', 16) }} Butunlay o'chirish</button></form>{% endif %}</section>{% endif %}
 </div><div class="a-col">
   {% if u.role == 'client' or sub or revoked %}<section class="a-card" id="premium"><h2>{{ icon('crown', 20) }} Premium</h2>
     <p style="margin:0 0 12px">{% if sub %}{{ {'premium':'Premium','trial':'Bepul sinov'}.get(sub.plan, 'Obuna') }}: <b>{{ sub.expires_at.strftime('%d.%m.%Y') }}</b> gacha{% else %}<span class="muted">Obunasi yo'q</span>{% endif %}</p>
@@ -41,4 +54,14 @@
     <p class="small muted" style="margin:0 0 12px">{% if u.is_admin %}U admin panelga kira oladi.{% else %}Admin panelni to'liq ochadi: salonlar, do'konlar, foydalanuvchilar, to'lovlar va xabarlar. Hozirgi roli o'zgarmaydi. Boshqalarga adminlik bera olmaydi.{% endif %}</p>
     <form method="post" action="{{ P }}/admin"><input type="hidden" name="berish" value="{{ 0 if u.is_admin else 1 }}"><button class="btn {{ 'bg' if u.is_admin else 'bs' }} full" onclick="return confirm('{{ 'Adminlik huquqi olib qo\'yilsinmi?' if u.is_admin else 'Bu odam admin paneldagi hamma narsani ko\'radi va o\'zgartira oladi. Huquq berilsinmi?' }}')">{{ 'Adminlikni olib qo\'yish' if u.is_admin else 'Admin qilish' }}</button></form></section>{% endif %}
 </div></div>
+<script>
+(function () {
+  var f = document.querySelector('.rolef'), s = f.querySelector('select'), n = f.querySelector('.nm');
+  function sync() { n.hidden = s.value === 'client'; n.firstElementChild.textContent = s.value === 'seller' ? "Do'kon nomi" : 'Salon nomi'; }
+  s.addEventListener('change', sync); sync();
+  f.addEventListener('submit', function (e) {
+    if (!confirm('Roli "' + s.options[s.selectedIndex].text + '" bo\'lsinmi?')) e.preventDefault();
+  });
+})();
+</script>
 {% endblock %}

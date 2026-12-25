@@ -13,7 +13,7 @@
 <link rel="stylesheet" href="/static/css/pages.css?v=14">{% endif %}
 {% if user and ui_role in ('seller', 'salon') %}<link rel="stylesheet" href="/static/css/seller.css?v=8">{% endif %}
 {% if user and ui_role == 'salon' %}<link rel="stylesheet" href="/static/css/owner.css?v=9">{% endif %}
-{% if user and ui_role == 'admin' %}<link rel="stylesheet" href="/static/css/admin.css?v=2">{% endif %}
+{% if user and ui_role == 'admin' %}<link rel="stylesheet" href="/static/css/admin.css?v=3">{% endif %}
 </head>
 <body{% if client_ui %} class="cl{{ ' sl' if ui_role == 'salon' }}"{% endif %}>
 {% if flashes %}<div class="flash">{% for k, t in flashes %}<div class="fl-{{k}}">{{ t }}</div>{% endfor %}</div>{% endif %}

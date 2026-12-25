@@ -1,50 +1,58 @@
 {% extends "base.html" %}
 {% block title %}Foydalanuvchilar{% endblock %}
 {% block content %}
-{% set PL = {'premium': ('c-warn','Premium'), 'oddiy': ('c-gray','Oddiy'), 'trial': ('c-plum','Sinov'), 'unpaid': ('c-err',"To'lanmagan"), 'none': ('c-gray','Obunasiz')} %}
-<div class="page-h"><h1>Foydalanuvchilar</h1><span class="small muted">Jami qizlar: {{ total }}</span></div>
-<p class="small muted" style="margin:-4px 0 12px">Salonchi yoki sotuvchi bo'lmoqchi odamni "Mijoz" bo'limidan telefon yoki ismi bilan toping va "Rol" ustunidan rolini o'zgartiring. Salonchi va sotuvchi mijoz bo'limidan ham foydalanaveradi.</p>
-<div class="seg" style="margin-bottom:12px">{% for k, t in roles.items() %}<a href="?rol={{k}}" class="{{ 'on' if rol == k }}">{{ t }}</a>{% endfor %}</div>
-<div class="stack s12">
-  <form class="search" style="max-width:520px">{{ icon('search', 18, 2) }}<input name="q" value="{{ q }}" aria-label="Qidirish" placeholder="Ism, telefon, login yoki tuman"><input type="hidden" name="rol" value="{{ rol }}">{% if f %}<input type="hidden" name="f" value="{{ f }}">{% endif %}</form>
-  {% if rol == 'client' %}<div class="pills">{% for k, t in [('', 'Hammasi'),('premium','Premium'),('oddiy','Oddiy'),('sinov','Sinovda'),('tolamagan',"To'lamagan")] %}<a href="?rol=client&f={{k}}&q={{q}}" class="f {{ 'on dark' if f == k }}">{{ t }}</a>{% endfor %}</div>{% endif %}
-</div>
-<div class="card mt16 tablewrap">
-  <table class="t" style="min-width:980px">
-    <thead><tr><th scope="col" style="width:25%">Foydalanuvchi</th><th scope="col" style="width:14%">Telefon</th><th scope="col" style="width:15%">{{ 'Obuna' if rol == 'client' else "Ro'yxatdan o'tgan" }}</th><th scope="col" style="width:26%">Rol</th><th scope="col" style="width:20%">Amal</th></tr></thead>
-    <tbody>
-    {% for i in items %}{% set may = i.u.role != 'admin' and (not i.u.is_admin or user.role == 'admin') %}
-    <tr>
-      <th scope="row" style="text-align:left;font-weight:400"><div class="row"><span class="av">{{ i.u.initials }}</span><div>{% if may %}<a href="/admin/foydalanuvchilar/{{ i.u.id }}" style="color:inherit"><b>{{ i.u.full_name }}</b></a>{% else %}<b>{{ i.u.full_name }}</b>{% endif %}{% if i.u.is_admin %} <span class="chip c-plum">Admin</span>{% endif %}{% if i.u.is_blocked %} <span class="chip c-err">Bloklangan</span>{% endif %}<div class="xs muted">{% if i.u.username %}@{{ i.u.username }} · {% endif %}{{ i.u.shop_name if rol == 'seller' else (i.u.district or i.u.mahalla) }}{% if rol == 'client' %} · {{ i.visits }} yozilish{% if i.invited %} · taklif: {{ i.invited }}{% endif %}{% endif %}</div></div></div></th>
-      <td class="small">{{ pretty_phone(i.u.phone) }}</td>
-      <td>{% if rol == 'client' %}<span class="chip {{ PL[i.state][0] }}">{{ PL[i.state][1] }}</span>{% if i.sub %}<div class="xs muted mt4">{{ (i.sub.expires_at - now).days + 1 }} kun qoldi{% if may %} · <a href="/admin/foydalanuvchilar/{{ i.u.id }}#premium">Qaytarib olish</a>{% endif %}</div>{% elif i.failed %}<div class="xs err mt4">To'lov o'tmadi · {{ i.failed }} urinish</div>{% endif %}{% else %}<span class="small">{{ i.u.created_at.strftime('%d.%m.%Y') }}</span>{% endif %}</td>
-      <td>{% if may %}
-        <form method="post" action="/admin/foydalanuvchilar/{{ i.u.id }}/rol" class="rolef">
-          <select name="role" aria-label="Rol: {{ i.u.full_name }}">{% for k, t in [('client','Mijoz'),('salon','Salonchi'),('seller','Sotuvchi')] %}<option value="{{ k }}" {{ 'selected' if i.u.role == k }}>{{ t }}</option>{% endfor %}</select>
-          <input name="name" maxlength="80" aria-label="Salon yoki do'kon nomi" placeholder="Salon / do'kon nomi">
-          <button class="btn sm bok">Saqlash</button>
-        </form>{% else %}<span class="small muted">{{ 'Asosiy admin' if i.u.role == 'admin' else 'Admin' }}</span>{% endif %}</td>
-      <td><div class="row" style="gap:6px;flex-wrap:wrap">{% if may %}<a href="/admin/foydalanuvchilar/{{ i.u.id }}" class="btn bs sm">{{ icon('edit', 14) }} Tahrirlash</a><a href="/admin/yozishmalar?u={{ i.u.id }}" class="btn bp sm">Yozish</a>{% endif %}{% if rol == 'client' and may %}<form method="post" action="/admin/foydalanuvchilar/{{ i.u.id }}/premium" class="row" style="gap:4px"><input type="hidden" name="days" value="7"><button class="btn bg sm">+7 kun Premium</button></form>{% endif %}
-{% if may %}<form method="post" action="/admin/foydalanuvchilar/{{ i.u.id }}/blok"><button class="btn sm {{ 'bok' if i.u.is_blocked else 'bg' }}">{{ 'Blokdan chiqarish' if i.u.is_blocked else 'Bloklash' }}</button></form>{% endif %}</div></td>
-    </tr>
-    {% else %}<tr><td colspan="5"><div class="empty">Topilmadi</div></td></tr>{% endfor %}
-    </tbody>
-  </table>
-</div>
-<style>
-.rolef{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-.rolef select,.rolef input{height:34px;padding:0 10px;border:1px solid var(--line,#e3d6d9);border-radius:9px;background:#fff;font:inherit;font-size:13px;color:inherit}
-.rolef select{min-width:104px}
-.rolef input{flex:1;min-width:120px}
-</style>
+{% set RC = {'client': 'c-gray', 'salon': 'c-plum', 'seller': 'c-warn', 'admin': 'c-ok'} %}
+{% macro url(r=rol, k=f, s=q, p=1) %}/admin/foydalanuvchilar?{{ {'rol': r, 'f': k, 'q': s, 'sahifa': p}|urlencode }}{% endmacro %}
+<div class="a-hero"><div><h1>Foydalanuvchilar</h1><p>Hisoblarni toping, ma'lumoti, roli va obunasini boshqaring</p></div></div>
+<div class="a-kpis">{% for k, cls, ic, name in [('', '', 'users', 'Jami'), ('premium', 'gold', 'crown', 'Premium'), ('sinov', 'blue', 'calendar', 'Sinov davrida'), ('yangi', 'green', 'plus', "Shu haftada qo'shilgan")] %}
+  <a class="a-kpi {{ cls }}" href="{{ url('', k, '') }}"><i>{{ icon(ic, 22) }}</i><span><small>{{ name }}</small><b>{{ kpi[k] }}</b></span></a>{% endfor %}</div>
+
+<nav class="a-tabs u-tabs" aria-label="Rol">{% for k, (t, n) in roles.items() %}<a href="{{ url(k) }}" class="{{ 'on' if rol == k }}">{{ t }}<em>{{ n }}</em></a>{% endfor %}</nav>
+<form class="a-bar u-bar" method="get">
+  <input type="hidden" name="rol" value="{{ rol }}">
+  <div class="search">{{ icon('search', 18, 2) }}<input name="q" value="{{ q }}" aria-label="Qidirish" placeholder="Ism, telefon, login yoki tuman"></div>
+  <select class="in" name="f" aria-label="Saralash" onchange="this.form.submit()">{% for k, t in filters.items() %}<option value="{{ k }}" {{ 'selected' if f == k }}>{{ 'Barcha holatlar' if not k else t }}</option>{% endfor %}</select>
+  {% if q or f %}<a class="small" href="{{ url(rol, '', '') }}">Tozalash</a>{% endif %}
+</form>
+
+{% if items %}
+<section class="a-card u-list">
+  <div class="u-row u-head" aria-hidden="true"><span>Foydalanuvchi</span><span>Telefon</span><span>Obuna</span><span>Qo'shilgan</span><span></span></div>
+  {% for i in items %}{% set u = i.u %}{% set P = '/admin/foydalanuvchilar/' ~ u.id %}
+  <article class="u-row{{ ' off' if u.is_blocked }}">
+    <div class="u-who"><span class="av">{{ u.initials }}</span><div>
+      <b>{% if i.may %}<a href="{{ P }}">{{ u.full_name }}</a>{% else %}{{ u.full_name }}{% endif %}</b>
+      <span class="u-chips"><span class="chip {{ RC.get(u.role, 'c-gray') }}">{{ 'Asosiy admin' if u.role == 'admin' else ROLE_NAMES[u.role] }}</span>{% if u.is_admin %}<span class="chip c-ok">Admin</span>{% endif %}{% if u.is_cosmet %}<span class="chip c-plum">Kosmetolog</span>{% endif %}{% if u.is_blocked %}<span class="chip c-err">Bloklangan</span>{% endif %}</span>
+      <small>{{ [i.place, '@' ~ u.username if u.username else '', u.district or u.mahalla, i.visits ~ ' yozilish' if i.visits else '', 'taklif: ' ~ i.invited if i.invited else '']|select|join(' · ') }}</small></div></div>
+    <a class="u-tel" href="tel:{{ u.phone }}">{{ pretty_phone(u.phone) }}</a>
+    <div class="u-plan">{% if i.sub %}<span class="chip {{ 'c-plum' if i.sub.plan == 'trial' else 'c-warn' }}">{{ 'Sinov' if i.sub.plan == 'trial' else 'Premium' }}</span><small>{{ (i.sub.expires_at - now).days + 1 }} kun qoldi</small>{% elif u.role != 'admin' %}<small>Obunasiz</small>{% if i.failed %}<small class="err">To'lov o'tmadi ({{ i.failed }})</small>{% endif %}{% endif %}</div>
+    <small class="u-date">{{ u.created_at.strftime('%d.%m.%Y') }}</small>
+    <div class="u-act">{% if i.may %}<a href="{{ P }}" class="btn bs sm">Ochish</a>
+      <details class="u-more"><summary class="btn bg sm" aria-label="Yana amallar: {{ u.full_name }}">⋯</summary><div>
+        <a href="/admin/yozishmalar?u={{ u.id }}">{{ icon('chat', 16) }} Xabar yozish</a>
+        <a href="{{ P }}#rol">{{ icon('users', 16) }} Rolini o'zgartirish</a>
+        <form method="post" action="{{ P }}/premium"><input type="hidden" name="days" value="7"><button>{{ icon('crown', 16) }} +7 kun Premium</button></form>
+        {% if i.sub %}<a href="{{ P }}#premium">{{ icon('card', 16) }} Obunani qaytarib olish</a>{% endif %}
+        <form method="post" action="{{ P }}/blok"><button>{{ icon('lock', 16) }} {{ 'Blokdan chiqarish' if u.is_blocked else 'Bloklash' }}</button></form>
+        {% if user.role == 'admin' %}<a class="err" href="{{ P }}#ochirish">{{ icon('trash', 16) }} Butunlay o'chirish</a>{% endif %}
+      </div></details>{% endif %}</div>
+  </article>{% endfor %}
+</section>
+<div class="u-foot"><span class="small muted">{{ first }}–{{ first + items|length - 1 }} / {{ found }}</span>{% if pages > 1 %}<nav aria-label="Sahifalar">{% if sahifa > 1 %}<a class="btn bg sm" href="{{ url(p=sahifa - 1) }}">Oldingi</a>{% endif %}{% if sahifa < pages %}<a class="btn bg sm" href="{{ url(p=sahifa + 1) }}">Keyingi</a>{% endif %}</nav>{% endif %}</div>
+{% else %}<div class="a-card a-empty">{{ icon('users', 40, 1.5) }}<h3>Hech kim topilmadi</h3>{% if q or f %}Boshqa so'z bilan qidiring yoki saralashni olib tashlang.<br><a class="btn bp" href="/admin/foydalanuvchilar">Hammasini ko'rsatish</a>{% else %}Bu bo'limda hozircha hech kim yo'q.{% endif %}</div>{% endif %}
 <script>
-document.querySelectorAll('.rolef').forEach(function (f) {
-  var sel = f.querySelector('select'), inp = f.querySelector('input');
-  function sync() { inp.hidden = sel.value === 'client'; inp.placeholder = sel.value === 'seller' ? "Do'kon nomi (ixtiyoriy)" : 'Salon nomi (ixtiyoriy)'; }
-  sel.addEventListener('change', sync); sync();
-  f.addEventListener('submit', function (e) {
-    if (!confirm('Rolni "' + sel.options[sel.selectedIndex].text + '" ga o\'zgartirasizmi?')) e.preventDefault();
+document.querySelectorAll('.u-more').forEach(function (d) {
+  d.addEventListener('toggle', function () {
+    d.classList.remove('up');
+    var r = d.lastElementChild.getBoundingClientRect();
+    if (d.open && r.bottom > innerHeight - 90 && d.getBoundingClientRect().top > r.height + 80) d.classList.add('up');
   });
+});
+document.addEventListener('click', function (e) {
+  document.querySelectorAll('.u-more[open]').forEach(function (d) { if (!d.contains(e.target)) d.open = false; });
+});
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape') document.querySelectorAll('.u-more[open]').forEach(function (d) { d.open = false; d.firstElementChild.focus(); });
 });
 </script>
 {% endblock %}

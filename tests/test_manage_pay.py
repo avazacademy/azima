@@ -571,7 +571,7 @@ print("12. Admin foydalanuvchini tahrirlaydi")
 E = f"/admin/foydalanuvchilar/{sabo}"
 F = dict(first_name="Sabohat", last_name="Olimova", phone="+998 90 111 55 78", district="Denov", address="Markaz 1", username="sabohat")
 who = lambda: get(m.User, m.User.id == sabo)
-ok(admin.get(E).status_code == 200 and "Tahrirlash" in admin.get("/admin/foydalanuvchilar").text, "tahrirlash sahifasi")
+ok(admin.get(E).status_code == 200 and E in admin.get("/admin/foydalanuvchilar").text, "tahrirlash sahifasi")
 ok(nt.get(E, follow_redirects=False).status_code == 303 and post(nt, E + "/tahrir", **F) and who().first_name == "Sabo", "mijoz o'zgartira olmaydi")
 post(admin, E + "/tahrir", **F)
 u = who()
@@ -596,7 +596,7 @@ plan = lambda: sv.user_plan(SessionLocal(), who())
 post(nt, R, reason="o'zim")
 post(admin, R, reason="  ")
 ok(plan() == "premium", "sababsiz yoki mijoz tomonidan qaytarib olinmaydi")
-ok("qaytarib olish" in admin.get(E).text and "Qaytarib olish" in admin.get("/admin/foydalanuvchilar").text, "qaytarib olish tugmasi")
+ok("qaytarib olish" in admin.get(E).text and "qaytarib olish" in admin.get("/admin/foydalanuvchilar").text, "qaytarib olish tugmasi")
 nt = login("sabohat", "yangi777")
 post(admin, R, reason="To'lov <b>kelmadi</b>")
 ok(plan() == "" and sabo not in [x.id for x in sv.premium_clients(SessionLocal())], "Premium shu zahoti to'xtadi")
@@ -793,6 +793,121 @@ with SessionLocal() as s:
     ok(not sv.get_setting(s, "yandex_map_key"), "yaroqsiz kalit saqlanmaydi")
 post(admin, "/admin/ilovalar/xarita", key=key)
 ok(f'data-key="{key}"' in pub.get("/xarita").text, "kalit xaritaga ulandi")
+
+print("Foydalanuvchilar ro'yxati va butunlay o'chirish")
+L = "/admin/foydalanuvchilar"
+text_ = lambda u_: admin.get(u_).text  # noqa: E731
+with SessionLocal() as s:
+    s.add_all(m.User(phone=f"+99893000{i:04d}", first_name="Sahifa", last_name=f"N{i}", district="Denov") for i in range(30))
+    x1, sl, bx = (m.User(phone=f"+99893777000{i}", first_name=n_, username=n_.lower(), password_hash=sv.hash_password("parol123"))
+                  for i, n_ in enumerate(("Ochar", "Sotar", "Olar"), 1))
+    for x_ in (x1, sl, bx):
+        sv.create_client(s, x_)
+    x1.referral_code, bx.referred_by_id, bx.cosmet_id = "OCH1", x1.id, x1.id
+    x1.is_cosmet = True
+    s.commit()
+    sv.set_user_role(s, x1, "salon", "Ochar saloni")
+    sv.set_user_role(s, sl, "seller", "Sotar do'koni")
+    X, SL, BX = x1.id, sl.id, bx.id
+    osal = sv.owner_salon(s, X)
+    svc = m.Service(salon_id=osal.id, category="Soch", name="Kesish", price=50000)
+    pr1, pr2 = (m.Product(seller_id=SL, name=n_, price=10000, member_price=9000, stock=5, status="active") for n_ in ("Krem", "Sovun"))
+    s.add_all([svc, pr1, pr2])
+    s.flush()
+    mast = s.scalar(select(m.Master).where(m.Master.salon_id == osal.id))
+    bk = lambda c, sal_, ma, se, day, st: m.Booking(client_id=c, salon_id=sal_, master_id=ma, service_id=se, day=day, start=datetime.now().time(),  # noqa: E731
+                                                  end=datetime.now().time(), price=50000, final_price=50000, status=st, note="sirli izoh")
+    b1 = bk(BX, osal.id, mast.id, svc.id, date.today() + timedelta(days=2), "confirmed")
+    om, os_ = (s.scalar(select(t_).where(t_.salon_id == sid)) for t_ in (m.Master, m.Service))
+    b2, b3 = bk(X, sid, om.id, os_.id, date.today() - timedelta(days=3), "done"), bk(X, sid, om.id, os_.id, date.today() + timedelta(days=3), "pending")
+    s.add_all([b1, b2, b3])
+    s.flush()
+    od = lambda c, st, paid, **kw: m.Order(client_id=c, seller_id=SL, method="naqd", subtotal=9000, total=9000, status=st, paid=paid, address="Uyi 5", **kw)  # noqa: E731
+    o1, o2 = od(X, "delivered", True, fee=0, done_at=datetime.now()), od(X, "new", False)
+    s.add_all([o1, o2])
+    s.flush()
+    os.makedirs(sv.UPLOAD_DIR, exist_ok=True)
+    pic = os.path.join(sv.UPLOAD_DIR, "sinov-ochirish.jpg")
+    open(pic, "wb").write(b"x")
+    s.add_all([m.OrderItem(order_id=o1.id, product_id=pr1.id, price=9000), m.OrderItem(order_id=o2.id, product_id=pr1.id, price=9000),
+               m.Review(booking_id=b2.id, client_id=X, salon_id=sid, master_id=om.id, rating=5), m.Complaint(kind="other", author_id=X, text="a"),
+               m.Payment(user_id=X, purpose="subscription", amount=45000, status="paid"), m.Payment(user_id=X, purpose="subscription", amount=45000),
+               m.ChatMessage(client_id=X, text="savol", image="/static/uploads/sinov-ochirish.jpg"), m.ChatMessage(client_id=BX, from_client=False, author_id=X, text="javob"),
+               m.AdminMessage(user_id=X, text="a"), m.SmsCode(phone=x1.phone, code="1"), m.Signup(token="och", phone=x1.phone, user_id=X)])
+    s.commit()
+    B1, B2, B3, O1, O2, P1, P2, OS = b1.id, b2.id, b3.id, o1.id, o2.id, pr1.id, pr2.id, osal.id
+h1 = text_(L)
+ok(h1.count('<article class="u-row') == 25 and "sahifa=2" in h1 and "Sahifa N" in text_(L + "?sahifa=2") and admin.get(L + "?sahifa=999").status_code == 200, "ro'yxat sahifalarga bo'linadi")
+ok("Ochar saloni" in text_(L + "?rol=salon") and "Ochar" not in text_(L + "?rol=seller") and "Olar" in text_(L + "?q=937770003")
+   and "Sahifa N7" in text_(L + "?q=sahifa+n7") and "topilmadi" in text_(L + "?q=yoqodam"), "rol, qidiruv, bo'sh natija")
+ok(all(admin.get(L + "?f=" + k).status_code == 200 for k in ("premium", "sinov", "obunasiz", "yangi", "blok", "xato")) and "Olar" in text_(L + "?f=sinov")
+   and "Olar" not in text_(L + "?f=obunasiz&q=olar").split("u-bar")[1].split("</form>")[1], "holat bo'yicha saralash")
+OX = f"{L}/{X}/ochirish"
+xc, exists = login("ochar"), lambda i: get(m.User, m.User.id == i)
+with SessionLocal() as s:
+    s.get(m.User, BX).is_admin = True
+    s.commit()
+bc = login("olar")
+post(bc, OX, raqam="0001")
+ok(exists(X) and "ochirish" not in bc.get(f"{L}/{X}").text, "huquq berilgan admin o'chira olmaydi")
+post(admin, OX, raqam="9999")
+post(admin, f"{L}/{aid}/ochirish", raqam=exists(aid).phone[-4:])
+ok(exists(X) and exists(aid), "noto'g'ri raqam o'chirmaydi, asosiy admin o'chmaydi")
+with SessionLocal() as s:
+    s.get(m.Order, O2).paid = True
+    s.commit()
+post(admin, OX, raqam="0001")
+ok(exists(X) and "Hozir o" in text_(f"{L}/{X}"), "to'langan ochiq buyurtma bo'lsa o'chmaydi")
+with SessionLocal() as s:
+    s.get(m.Order, O2).paid = False
+    s.commit()
+ok(post(admin, OX, raqam="0001") == L and not exists(X), "mijoz va salon egasi o'chirildi")
+with SessionLocal() as s:
+    left = [f"{t_.name}.{c_.name}" for t_ in m.Base.metadata.sorted_tables for c_ in t_.columns
+            if (any(k_.column.table.name == "users" for k_ in c_.foreign_keys) or c_.name in ("cosmet_id", "author_id")) and s.scalar(select(func.count()).select_from(t_).where(c_ == X))]
+    ok(not left, f"hech bir jadvalda izi qolmadi {left}")
+    no = s.scalar(select(m.User).where(m.User.role == m.DELETED))
+    b1, b2, b3, o1, o2 = s.get(m.Booking, B1), s.get(m.Booking, B2), s.get(m.Booking, B3), s.get(m.Order, O1), s.get(m.Order, O2)
+    ok((b1.status, b3.status, b2.status) == ("cancelled", "cancelled", "done") and b2.client_id is None and not b2.note and b2.display_name == "O'chirilgan mijoz", "yozilishlar bekor, tarix nomsiz")
+    ok(o2.status == "cancelled" and o1.client_id == no.id and not o1.address and s.get(m.Product, P1).stock == 6, "ochiq buyurtma bekor, tugagani nomsiz")
+    ok(s.scalars(select(m.Payment.status).where(m.Payment.user_id == no.id)).all() == ["paid"], "faqat to'langan to'lov qoldi")
+    ok(s.get(m.Salon, OS).status == "deleted" and s.get(m.Salon, OS).owner_id == no.id and not s.scalar(select(m.SmsCode).where(m.SmsCode.phone == "+998937770001")), "saloni yopildi")
+ok(not os.path.exists(pic), "rasmi diskdan ham o'chdi")
+ok(xc.get("/app", follow_redirects=False).status_code == 303, "eski kirishi yopildi")
+with SessionLocal() as s:
+    s.get(m.User, BX).is_admin = False
+    od_ = s.get(m.Order, O1)
+    od_.method, sh_ = "click", s.scalar(select(m.Shop).where(m.Shop.owner_id == SL))
+    SH = sh_.id
+    s.commit()
+DS = f"{L}/{SL}/ochirish"
+post(admin, DS, raqam="0002")
+ok(exists(SL) and "hisob yopilmagan" in text_(f"{L}/{SL}"), "do'kon bilan hisob ochiq bo'lsa o'chmaydi")
+with SessionLocal() as s:
+    s.add(m.ShopEntry(shop_id=SH, kind="payout", amount=9000))
+    s.commit()
+post(admin, DS, raqam="0002")
+with SessionLocal() as s:
+    p1 = s.get(m.Product, P1)
+    ok(not exists(SL) and not s.get(m.Shop, SH) and not s.get(m.Product, P2) and p1.status == "hidden" and p1.seller_id == no.id
+       and not s.scalar(select(m.ShopEntry).where(m.ShopEntry.shop_id == SH)), "sotuvchi, do'koni va mahsuloti o'chdi")
+bad_ = [u_ for u_ in ("/admin", L, "/admin/salonlar", "/admin/dokonlar", "/admin/tolovlar", "/admin/shikoyatlar", "/admin/kosmetolog", "/admin/yozishmalar", "/admin/mahsulotlar",
+                      "/admin/sovga", f"/admin/kosmetolog?c={BX}", f"/admin/yozishmalar?u={no.id}", f"{L}/{no.id}") if admin.get(u_).status_code != 200]
+bad_ += [u_ for u_ in ("/salon", "/salon/mijozlar", "/salon/sharhlar", "/salon/statistika") if ow.get(u_).status_code != 200]
+ok(not bad_ and "O&#39;chirilgan foydalanuvchi" not in text_(L + "?q=chirilgan"), f"qolgan sahifalar ishlaydi, nomsiz yozuv ro'yxatda yo'q {bad_}")
+with SessionLocal() as s:  # eng katta id o'chirilib, keyingi odamga berilsa
+    z = m.User(phone="+998937770009", first_name="Zor", username="zorr", password_hash=sv.hash_password("parol123"))
+    sv.create_client(s, z)
+    s.commit()
+    Z = z.id
+zc = login("zorr")
+ok(zc.get("/app", follow_redirects=False).status_code == 200, "yangi hisob kiradi")
+post(admin, f"{L}/{Z}/ochirish", raqam="0009")
+with SessionLocal() as s:
+    z = m.User(phone="+998937770009", first_name="Boshqa")
+    sv.create_client(s, z)
+    s.commit()
+    ok(z.id == Z and zc.get("/app", follow_redirects=False).status_code == 303, "id qayta berilsa eski cookie yangi hisobni ochmaydi")
 
 print(f"\nNatija: {passed} o'tdi, {failed} xato")
 sys.exit(1 if failed else 0)
