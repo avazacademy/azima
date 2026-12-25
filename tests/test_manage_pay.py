@@ -930,7 +930,7 @@ with SessionLocal() as s:
     sv.ensure_shops(s)
     ok(s.get(m.User, W).role == "client" and not s.scalar(select(m.Shop).where(m.Shop.owner_id == W)), "egasi mijoz bo'lib qoldi, do'kon qayta paydo bo'lmaydi")
 dk = login("dokonchi")
-ok(dk.get("/app", follow_redirects=False).status_code == 200 and login("olar").get("/app/yozilishlar").status_code == 200 and login("olar").get("/app/kosmetolog").status_code == 200, "egasi va xaridor sahifalari ishlaydi")
+ok(dk.get("/app", follow_redirects=False).status_code == 200 and login("olar").get("/app/yozilishlarim").status_code == 200 and login("olar").get("/app/kosmetolog").status_code == 200, "egasi va xaridor sahifalari ishlaydi")
 
 bad_ = [u_ for u_ in ("/admin", L, "/admin/salonlar", "/admin/dokonlar", "/admin/tolovlar", "/admin/shikoyatlar", "/admin/kosmetolog", "/admin/yozishmalar", "/admin/mahsulotlar",
                       "/admin/sovga", f"/admin/kosmetolog?c={BX}", f"/admin/yozishmalar?u={no.id}", f"{L}/{no.id}") if admin.get(u_).status_code != 200]
