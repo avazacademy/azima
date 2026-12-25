@@ -1,0 +1,28 @@
+<style>
+.mp-box{position:relative;overflow:hidden;border-radius:20px;background:#f3e9ea;height:min(56vh,480px);min-height:300px}
+.mp-box iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.mp-pin{position:absolute;transform:translate(-50%,-100%);display:flex;flex-direction:column-reverse;align-items:center;gap:3px;padding:0;border:0;background:none;cursor:pointer;font:700 12.5px/1.2 inherit;font-family:inherit}
+.mp-pin[hidden]{display:none}
+.mp-pin i{width:30px;height:30px;border-radius:50% 50% 50% 4px;transform:rotate(-45deg);background:#7a1638;border:3px solid #fff;box-shadow:0 3px 9px rgba(60,10,30,.4)}
+.mp-pin.shop i{background:#b8742a}
+.mp-pin.pick{cursor:grab}.mp-pin.pick i{width:38px;height:38px}
+.mp-pin span{max-width:130px;padding:4px 9px;border-radius:9px;background:#fff;color:#4f0c24;box-shadow:0 2px 8px rgba(60,10,30,.22);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mp-pin.on{z-index:5}.mp-pin.on span{background:#4f0c24;color:#fff}
+.mp-tabs{display:flex;gap:8px;margin:0 0 14px;flex-wrap:wrap}
+.mp-tabs button{min-height:44px;padding:0 18px;border-radius:99px;border:1px solid #ecd5da;background:#fff;color:#4f0c24;font:600 14.5px inherit;font-family:inherit;cursor:pointer}
+.mp-tabs button.on{background:#7a1638;border-color:#7a1638;color:#fff}
+.mp-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:12px;margin-top:16px}
+.mp-c{display:flex;gap:12px;align-items:center;padding:14px;border-radius:18px;background:#fff;border:1px solid #f0dcdf;color:#2a1118}
+.mp-c[hidden]{display:none}.mp-c.on{border-color:#7a1638;box-shadow:0 0 0 1px #7a1638}
+.mp-c>span{flex:1;min-width:0}.mp-c b,.mp-c small{display:block;overflow-wrap:anywhere}.mp-c small{color:#7d646b;font-size:13.5px;margin-top:2px}
+.mp-c em{font-style:normal;color:#b8742a;font-weight:700;font-size:13px}
+.mp-c div{display:grid;gap:6px;flex-shrink:0}
+.mp-c a,.mp-c button{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:0 14px;border-radius:99px;border:1px solid #ecd5da;background:#fff;color:#7a1638;font:700 13.5px inherit;font-family:inherit;text-decoration:none;cursor:pointer}
+.mp .mp-list .mp-c a{background:#7a1638;border-color:#7a1638;color:#fff}
+.mp-pick .mp-box{height:300px;min-height:0;border-radius:16px}
+.mp-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.mp-acts button{min-height:44px;padding:0 16px;border-radius:12px;border:1px solid #ecd5da;background:#fff;color:#7a1638;font:700 14px inherit;font-family:inherit;cursor:pointer}
+.mp-acts [hidden]{display:none}
+.mp-note{margin:8px 0 0;font-size:13.5px;color:#7d646b}
+.mp-t{display:block;font-weight:600;margin-bottom:6px;font-size:14px}
+</style>

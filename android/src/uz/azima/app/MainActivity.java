@@ -1,9 +1,11 @@
 package uz.azima.app;
 
 import android.annotation.SuppressLint;
+import android.Manifest;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.net.Uri;
@@ -13,6 +15,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
 import android.webkit.CookieManager;
+import android.webkit.GeolocationPermissions;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -32,7 +35,7 @@ import android.widget.Toast;
 public class MainActivity extends Activity {
     private static final String HOST = "azima.uz";
     private static final String START = "https://" + HOST + "/kirish";  // kirgan odamni sayt o'z bo'limiga o'tkazadi
-    private static final int PICK_FILE = 1;
+    private static final int PICK_FILE = 1, ASK_PLACE = 2;
     private static final String SHARE = "azima-share:";
     private static final String SHARE_JS = "if(!navigator.share)navigator.share=function(d){location.href='" + SHARE
             + "'+encodeURIComponent([d.title,d.text,d.url].filter(Boolean).join('\\n'));return Promise.resolve()}";
@@ -44,6 +47,8 @@ public class MainActivity extends Activity {
     private String failedUrl;
     private ValueCallback<Uri[]> fileCallback;
     private Updater updater;
+    private GeolocationPermissions.Callback placeCallback;
+    private String placeOrigin;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -227,6 +232,21 @@ public class MainActivity extends Activity {
             bar.setProgress(p);
         }
 
+        /** «Turgan joyim» tugmasi: joylashuv faqat Azima sahifasiga beriladi. */
+        @Override
+        public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback cb) {
+            if (!ours(origin)) {
+                cb.invoke(origin, false, false);
+            } else if (placeAllowed()) {
+                cb.invoke(origin, true, false);
+            } else {
+                if (placeCallback != null) placeCallback.invoke(placeOrigin, false, false);
+                placeCallback = cb;
+                placeOrigin = origin;
+                requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, ASK_PLACE);
+            }
+        }
+
         @Override
         public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams params) {
             if (fileCallback != null) fileCallback.onReceiveValue(null);
@@ -257,6 +277,18 @@ public class MainActivity extends Activity {
         }
         fileCallback.onReceiveValue(out);
         fileCallback = null;
+    }
+
+    private boolean placeAllowed() {
+        return checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                || checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] names, int[] results) {
+        if (code != ASK_PLACE || placeCallback == null) return;
+        placeCallback.invoke(placeOrigin, placeAllowed(), false);
+        placeCallback = null;
     }
 
     @Override

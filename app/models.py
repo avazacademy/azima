@@ -71,6 +71,8 @@ class Shop(Base):
     address: Mapped[str] = mapped_column(String(200), default="")
     about: Mapped[str] = mapped_column(Text, default="")
     logo: Mapped[str] = mapped_column(String(200), default="")
+    lat: Mapped[float | None] = mapped_column(Float, nullable=True)  # xaritadagi joyi, belgilanmagan bo'lsa bo'sh
+    lng: Mapped[float | None] = mapped_column(Float, nullable=True)
     billing: Mapped[str] = mapped_column(String(12), default="commission")  # commission / monthly
     commission: Mapped[int] = mapped_column(Integer, default=10)  # platforma ulushi, %
     monthly_fee: Mapped[int] = mapped_column(Integer, default=0)  # oylik to'lov, so'm

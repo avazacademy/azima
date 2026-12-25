@@ -24,7 +24,7 @@
       <p>{{ icon('map', 18) }}<span>{{ s.address }}{% if s.landmark %}, {{ s.landmark }}{% endif %}</span></p>
       <p>{{ icon('clock', 18) }}<span>{{ s.open_weekday.replace('-', '–') }} (Du–Ju){% if s.open_saturday %} · Shanba {{ s.open_saturday.replace('-', '–') }}{% endif %}{% if s.open_sunday %} · Yakshanba {{ s.open_sunday.replace('-', '–') }}{% endif %}</span></p>
       <div class="sd-acts">
-        <a target="_blank" rel="noopener" href="https://yandex.uz/maps/?pt={{ s.lng }},{{ s.lat }}&z=17">{{ icon('map', 18) }}<span>Xarita</span></a>
+        <a href="/xarita?s={{ s.id }}">{{ icon('map', 18) }}<span>Xarita</span></a>
         {% if phone %}<a href="tel:{{ phone.replace(' ', '') }}">{{ icon('phone', 18) }}<span>Qo'ng'iroq</span></a>
         {% else %}<a href="/app/obuna">{{ icon('phone', 18) }}<span>Premium'da</span></a>{% endif %}
         <form method="post" action="/app/salon/{{ s.id }}/saqlash"><button class="{{ 'on' if saved }}">{{ icon('heart', 18) }}<span>{{ 'Saqlangan' if saved else 'Saqlash' }}</span></button></form>

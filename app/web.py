@@ -11,6 +11,7 @@ from .config import settings
 TEMPLATES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "templates")
 templates = Jinja2Templates(directory=TEMPLATES_DIR)
 templates.env.globals.update(
+    place_of=sv.place_of,
     money=sv.money, mln=sv.mln, dayname=sv.dayname, hm=sv.hm, duration_text=sv.duration_text,
     pretty_phone=sv.pretty_phone, masked_phone=sv.masked_phone, WEEKDAYS=sv.WEEKDAYS, ROLE_NAMES=m.ROLE_NAMES, SITE=settings.SITE_NAME,
     MONTHS=sv.MONTHS, card_methods=pay.card_methods, PAY_NAMES=pay.NAMES, test_pay=lambda: settings.PAYMENT_MODE == "test",
@@ -160,7 +161,7 @@ def render(request: Request, name: str, db: Session, user: m.User | None = None,
         unread = db.scalar(select(func.count(m.Notification.id)).where(
             m.Notification.user_id == user.id, m.Notification.read == False)) or 0  # noqa
     return templates.TemplateResponse(request, name, {
-        "user": user, "ui_role": ui_role, "switch": switch, "admin_link": admin_link, "cosmet_new": cosmet_new, "app_offer": app_offer(request), "old_app": old_app(request), "plan": plan, "is_premium": sv.has_premium(plan), "nav": nav, "tabs": tabs,
+        "user": user, "ui_role": ui_role, "switch": switch, "admin_link": admin_link, "cosmet_new": cosmet_new, "app_offer": app_offer(request), "old_app": old_app(request), "map_key": sv.get_setting(db, "yandex_map_key"), "plan": plan, "is_premium": sv.has_premium(plan), "nav": nav, "tabs": tabs,
         "active": active, "flashes": flashes, "unread": unread, **ctx,
     })
 

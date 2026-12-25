@@ -48,6 +48,16 @@ def app_version(tur: str, db: Session = Depends(get_db)):
     return JSONResponse({k: now[k] for k in ("code", "version", "size", "sha256", "notes")}, headers={"Cache-Control": "no-cache"})
 
 
+@router.get("/xarita")
+def map_page(request: Request, s: int = 0, d: int = 0, db: Session = Depends(get_db)):
+    """Ochiq sahifa: Yandex kaliti bepul bo'lishi uchun xarita hammaga ochiq turishi kerak."""
+    places = sv.map_places(db)
+    focus = f"salon-{s}" if s else f"shop-{d}" if d else ""
+    x = db.get(m.Salon, s) if s else db.get(m.Shop, d) if d else None
+    missing = x if x and x.status == "active" and all(p["id"] != focus for p in places) else None
+    return render(request, "public/map.html", db, current_user(request, db), "salonlar", places=places, focus=focus, missing=missing)
+
+
 @router.get("/kirish")
 def login_page(request: Request, rol: str = "", db: Session = Depends(get_db)):
     user = current_user(request, db)

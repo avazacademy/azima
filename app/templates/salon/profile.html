@@ -102,14 +102,7 @@
           <input id="sm" name="landmark" class="in" value="{{ s.landmark }}" placeholder="Bozor yonida, 2-qavat">
           <div class="xs muted mt4">Mijozlarga yo'l topishda yordam beradi</div>
         </div>
-        <div>
-          <a href="https://yandex.uz/maps/?pt={{ s.lng }},{{ s.lat }}&z=17" target="_blank" rel="noopener"
-             class="row" style="color:var(--plum);font-size:14px;font-weight:600;gap:8px;text-decoration:none">
-            {{ icon('map', 16, 2) }}
-            Xaritada ko'rish ({{ '%.4f'|format(s.lat) }}, {{ '%.4f'|format(s.lng) }})
-            {{ icon('next', 14) }}
-          </a>
-        </div>
+        <div id="joy">{% with place = s %}{% include "partials/map_pick.html" %}{% endwith %}</div>
       </div>
     </div>
 

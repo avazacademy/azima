@@ -18,6 +18,7 @@
         <label class="f1">Tuman<select class="in" name="district">{% for d in districts %}<option {{ 'selected' if d == dist }}>{{ d }}</option>{% endfor %}</select><small>Shu tumandagi mijozlarga ko'rinadi</small></label>
         {{ field('Telefon', 'phone', v('phone'), 'tel', '+998 90 123 45 67') }}
         {{ field('Manzil', 'address', v('address'), ph="Ko'cha, uy", wide=true) }}
+        {% with place = (s or old) %}{% include "partials/map_pick.html" %}{% endwith %}
         {{ field("Mo'ljal", 'landmark', v('landmark'), ph='Bozor yonida') }}
         {{ field('Telegram', 'telegram', v('telegram'), ph='@salon') }}
         <label class="f1 wide">Salon haqida<textarea class="in" name="about" rows="3" placeholder="Qisqacha tavsif">{{ v('about') }}</textarea></label>

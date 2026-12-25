@@ -1,0 +1,11 @@
+<div class="mp">
+  {% if missing %}<div class="mp-c" style="margin-bottom:14px"><span><b>{{ missing.name }}</b><small>Joyi hali xaritada belgilanmagan{% if missing.address %}. Manzil: {{ missing.address }}{% endif %}</small></span></div>{% endif %}
+  <div class="mp-tabs"><button type="button" class="on" data-kind="">Hammasi</button><button type="button" data-kind="salon">Salonlar</button><button type="button" data-kind="shop">Do'konlar</button></div>
+  <div class="mp-box" data-map="{{ places|tojson|forceescape }}" data-focus="{{ focus }}" data-key="{{ map_key }}"></div>
+  <div class="mp-list">{% for p in places %}
+    <div class="mp-c" data-place="{{ p.id }}" data-type="{{ p.kind }}"><span><em>{{ 'Salon' if p.kind == 'salon' else "Do'kon" }}</em><b>{{ p.name }}</b>{% if p.address %}<small>{{ p.address }}</small>{% endif %}</span>
+      <div><a href="{{ p.url }}">Ochish</a><button type="button" data-go="{{ p.id }}">Xaritada</button></div></div>
+  {% else %}<p class="muted">Hali xaritada belgilangan joy yo'q.</p>{% endfor %}</div>
+</div>
+{% include "partials/map_css.html" %}
+<script defer src="/static/js/map.js?v=1"></script>

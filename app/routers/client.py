@@ -756,7 +756,7 @@ def salon_apply(request: Request, db: Session = Depends(get_db), user=Depends(C)
 
 @router.post("/salon-ochish")
 def salon_apply_send(request: Request, name: str = Form(""), district: str = Form(""), address: str = Form(""),
-                     db: Session = Depends(get_db), user=Depends(C)):
+                     lat: str = Form(""), lng: str = Form(""), db: Session = Depends(get_db), user=Depends(C)):
     if user.role == m.SALON_OWNER:
         return redirect("/salon")
     name, address = " ".join(name.split())[:100], address.strip()[:200]
@@ -771,7 +771,7 @@ def salon_apply_send(request: Request, name: str = Form(""), district: str = For
         flash(request, problem, "err")
         return redirect("/app/salon-ochish")
     user.district, user.region = district, sv.DISTRICT_REGION[district]
-    sv.new_salon(db, user, "pending", name=name, address=address)
+    sv.set_place(sv.new_salon(db, user, "pending", name=name, address=address), {"lat": lat, "lng": lng})
     user.role = m.SALON_OWNER
     sv.notify_admins(db, f"Yangi salon arizasi: «{name}», {district}\n{user.full_name}, {sv.pretty_phone(user.phone)}", user)
     db.commit()

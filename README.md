@@ -63,6 +63,10 @@ Premium mijoz kosmetologga kuniga 5 ta xabar yozadi (`CHAT_PER_DAY`), hisob har 
 
 Xabarlar ochiq sahifada yangilamasdan chiqadi: `/jonli` (SSE, `app/live.py`). Turtkilar jarayon xotirasida, shuning uchun uvicorn bitta worker bilan ishlashi kerak.
 
+## Xarita
+
+`/xarita` ilova ichida ochiladi va faqat joyi belgilangan faol salon va do'konlarni ko'rsatadi (`sv.map_places`), Yandex'ning o'z joylari yashiriladi (`app/static/js/map.js`). Joy salon va do'kon formalarida belgilanadi (`partials/map_pick.html`). Kalit: **Admin panel → Ilovalar** (Yandex JavaScript API v3, HTTP Referer: `azima.uz`). Kalitsiz oddiy Yandex vidjeti chiqadi va joy faqat «Turgan joyim» bilan belgilanadi. Bepul tarif sharti: xarita sahifasi hammaga ochiq turishi va Yandex logotipi yopilmasligi kerak.
+
 ## Raqamni tasdiqlash
 
 Ro'yxatdan o'tishda kod yo'q: mijoz saytdagi «Telegram orqali tasdiqlash» tugmasi bilan botni ochadi va kontaktini yuboradi. Raqam saytda yozilganiga teng bo'lsa hisob ochiladi va sayt o'zi hisobga kiradi; raqamda hisob bo'lsa «Bu raqamda hisob mavjud» deyiladi. Havola 30 daqiqa ishlaydi va faqat shu ro'yxatga tegishli. Buning uchun `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_NAME` va webhook kerak. `SMS_MODE=live` va `SMS_TOKEN` yozilsa o'rniga SMS kod ishlaydi. Bot ham, SMS ham bo'lmasa kod ekranda ko'rinadi (faqat kompyuterda sinash uchun).

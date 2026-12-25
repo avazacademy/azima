@@ -24,6 +24,7 @@
       <label class="f1">Turi<select class="in" name="kind">{% for k in kinds %}<option {{ 'selected' if k == (sh.kind if sh else old.get('kind')) }}>{{ k }}</option>{% endfor %}</select></label>
       {{ field('Telefon', 'phone', v('phone'), 'tel') }}
       {{ field('Manzil', 'address', v('address'), wide=true) }}
+      {% with place = (sh or old) %}{% include "partials/map_pick.html" %}{% endwith %}
       <label class="f1 wide">Do'kon haqida<textarea class="in" name="about" rows="2">{{ v('about') }}</textarea></label>
       {{ file('Logo', 'logo', sh.logo if sh else '') }}
       <div class="wide a-checks"><label><input type="checkbox" name="cash_on" value="1" {{ 'checked' if not sh or sh.cash_on }}> Naqd qabul qiladi</label><label><input type="checkbox" name="card_on" value="1" {{ 'checked' if not sh or sh.card_on }}> Karta (Click/Payme)</label></div>

@@ -69,6 +69,7 @@ def panel(request: Request, db: Session = Depends(get_db), user=Depends(O)):
                   azima_today=sum(1 for b in todays if b.source == "azima"), today=today,
                   steps=[(any(x.active for x in s.services), "Xizmat va narxlarni kiriting", "/salon/xizmatlar"),
                          (bool(s.address and s.phone), "Manzil va telefonni yozing", "/salon/profil"),
+                         (bool(sv.place_of(s)), "Xaritada joyingizni belgilang", "/salon/profil#joy"),
                          (bool(s.cover or s.logo), "Logo yoki muqova rasm qo'ying", "/salon/profil"),
                          (bool(s.about), "Salon haqida qisqacha yozing", "/salon/profil")])
 
@@ -600,6 +601,7 @@ async def profile_save(request: Request, db: Session = Depends(get_db), user=Dep
         v = str(f.get(k) or "").strip()[:n]
         if k in f and (v or k != "name"):
             setattr(s, k, v)
+    sv.set_place(s, f)
     for k in ("women_only", "parking", "home_service", "auto_confirm", "card_payment", "wifi", "kids_area"):
         setattr(s, k, bool(f.get(k)))
     if f.get("cancel_hours"):

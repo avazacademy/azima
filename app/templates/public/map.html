@@ -1,0 +1,5 @@
+{% extends "base.html" %}
+{% block title %}Xarita{% endblock %}
+{% block content %}<div class="page-h"><h1>Xarita</h1></div>{% include "partials/map_all.html" %}{% endblock %}
+{% block public %}<style>body{background:#fdf3f2}.mp-pub{max-width:1080px;margin:0 auto;padding:22px 16px 48px}.mp-pub h1{color:#4f0c24;margin:18px 0 14px}</style>
+<main class="mp-pub"><a href="/" style="color:#7a1638;font-weight:700;text-decoration:none">← {{ SITE }}</a><h1>Salonlar va do'konlar xaritasi</h1>{% include "partials/map_all.html" %}</main>{% endblock %}

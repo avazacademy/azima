@@ -1,3 +1,4 @@
+import re
 from datetime import datetime, date, timedelta
 from fastapi import APIRouter, Request, Depends, Form, UploadFile, File
 from sqlalchemy import select, func, or_, update
@@ -179,6 +180,7 @@ async def _fill_salon(db, s: m.Salon, f) -> str:
         setattr(s, k, (f.get(k) or "").strip()[:n])
     for k in ("women_only", "parking", "home_service", "auto_confirm", "card_payment", "wifi", "kids_area"):
         setattr(s, k, bool(f.get(k)))
+    sv.set_place(s, f)
     s.member_discount = sv.to_int(f.get("member_discount"), 0, 0, 50)
     owner = db.get(m.User, s.owner_id)
     if f.get("district") in sv.DISTRICT_REGION:  # mijozga salon egasining tumani bo'yicha ko'rinadi
@@ -926,6 +928,18 @@ def app_releases(request: Request, db: Session = Depends(get_db), user=Depends(M
     rows = db.scalars(select(m.AppRelease).order_by(m.AppRelease.code.desc())).all()
     return render(request, "admin/apps.html", db, user, "ilovalar", now={k: rel.current(db, k) for k in rel.KINDS},
                   rows={k: [r for r in rows if r.kind == k] for k in rel.KINDS})
+
+
+@router.post("/ilovalar/xarita")
+def map_key_save(request: Request, key: str = Form(""), db: Session = Depends(get_db), user=Depends(M)):
+    key = key.strip()
+    if key and not re.fullmatch(r"[A-Za-z0-9-]{20,60}", key):
+        flash(request, "Kalit bunday ko'rinishda bo'ladi: 1a2b3c4d-1234-…", "err")
+    else:
+        sv.set_setting(db, "yandex_map_key", key)
+        db.commit()
+        flash(request, "Xarita kaliti saqlandi. /xarita sahifasini ochib tekshiring" if key else "Xarita kaliti olib tashlandi", "ok")
+    return redirect("/admin/ilovalar#xarita")
 
 
 @router.post("/ilovalar/{kind}")

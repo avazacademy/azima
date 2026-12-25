@@ -36,7 +36,7 @@
       <div class="acts" id="b{{ b.id }}">
         <form method="post" action="/app/yozilish/{{ b.id }}/bekor" onsubmit="return confirm('Yozilishni bekor qilasizmi?')"><button class="soft-btn full">Bekor qilish</button></form>
         <a class="soft-btn" href="/app/yozilish/{{ b.service_id }}">Boshqa vaqt</a>
-        <a class="soft-btn" href="https://yandex.uz/maps/?pt={{ b.salon.lng }},{{ b.salon.lat }}&z=17" target="_blank" rel="noopener">Yo'l</a>
+        <a class="soft-btn" href="/xarita?s={{ b.salon_id }}">Xarita</a>
       </div>
       {% elif b.status == 'done' %}
         {% if b.id in reviewed %}<small>Sharh qoldirilgan. Rahmat!</small>

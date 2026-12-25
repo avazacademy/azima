@@ -12,6 +12,7 @@
   <label>Turi<select name="kind">{% for k in kinds %}<option {{ 'selected' if k == shop.kind }}>{{ k }}</option>{% endfor %}</select></label>
   <label>Telefon<input name="phone" value="{{ shop.phone }}"></label>
   <label class="wide">Manzil<input name="address" value="{{ shop.address }}"></label>
+  {% with place = shop %}{% include "partials/map_pick.html" %}{% endwith %}
   <label class="wide">Do'kon haqida<textarea name="about" rows="3">{{ shop.about }}</textarea></label>
   <label class="s-up">{% if shop.logo %}<img src="{{ shop.logo }}" alt="" style="width:52px;height:52px;border-radius:12px;object-fit:cover">{% else %}{{ icon('image', 30, 1.5) }}{% endif %}<span><b>Logo yuklash</b><small style="display:block">JPG, PNG · 8 MB gacha</small></span><input type="file" name="logo" accept="image/*" onchange="this.parentNode.querySelector('small').textContent=this.files.length?this.files[0].name:''"></label>
   <div class="wide" style="display:flex;gap:22px;flex-wrap:wrap"><label style="flex-direction:row;align-items:center"><input type="checkbox" name="cash_on" value="1" {{ 'checked' if shop.cash_on }} style="width:20px;min-height:20px;height:20px"> Naqd qabul qilaman</label><label style="flex-direction:row;align-items:center"><input type="checkbox" name="card_on" value="1" {{ 'checked' if shop.card_on }} style="width:20px;min-height:20px;height:20px"> Karta (Click/Payme)</label></div>

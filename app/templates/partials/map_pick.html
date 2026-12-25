@@ -1,0 +1,11 @@
+{# Joy belgilash. Kerak: place — {lat, lng} bor obyekt yoki eski forma; map_key render() dan keladi. #}
+{% set at = place_of(place) %}
+<div class="mp-pick wide">
+  <span class="mp-t">Xaritadagi joyi</span>
+  <input type="hidden" name="lat" value="{{ at[1] if at }}"><input type="hidden" name="lng" value="{{ at[0] if at }}">
+  <div class="mp-box" data-pick data-key="{{ map_key }}"></div>
+  <div class="mp-acts"><button type="button" class="mp-me">Turgan joyim</button><button type="button" class="mp-clear" hidden>Belgini olib tashlash</button></div>
+  <p class="mp-note" role="status"></p>
+</div>
+{% include "partials/map_css.html" %}
+<script defer src="/static/js/map.js?v=1"></script>

@@ -9,6 +9,7 @@
       <label class="wide">Salon nomi<input name="name" class="in" required maxlength="100" placeholder="Masalan: Lola Beauty"></label>
       <label>Tuman<select name="district" class="in">{% for d in districts %}<option {{ 'selected' if d == district }}>{{ d }}</option>{% endfor %}</select></label>
       <label>Manzil<input name="address" class="in" required maxlength="200" placeholder="Ko'cha, uy, mo'ljal"></label>
+      {% with place = none %}{% include "partials/map_pick.html" %}{% endwith %}
       <div class="wide row"><button class="wine-btn">Ariza yuborish</button><a href="/app/profil" class="soft-btn">Bekor</a></div>
     </form>
   </div>

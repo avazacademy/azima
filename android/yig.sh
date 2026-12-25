@@ -2,7 +2,7 @@
 # Azima APK ni yig'adi: android/yig.sh  →  android/chiqish/azima-<versiya>.apk
 # Yangi versiyada KOD ni bittaga oshiring. Imzo kaliti bir xil qolishi shart, bo'lmasa telefon yangilanishni qabul qilmaydi.
 set -euo pipefail
-KOD=2 VERSIYA=1.1
+KOD=3 VERSIYA=1.2
 cd "$(dirname "$0")"
 SDK=${ANDROID_HOME:-$HOME/Android/Sdk} BT=$SDK/build-tools/35.0.0 JAR=$SDK/platforms/android-35/android.jar
 KALIT=${AZIMA_KALIT:-$HOME/azima-android-kalit}

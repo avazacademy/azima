@@ -378,6 +378,40 @@ def to_int(raw, default: int = 0, lo: int = 0, hi: int = 1_000_000_000) -> int:
         return default
 
 
+# ---------- xarita ----------
+NO_PLACE = (38.2667, 67.8981)  # Salon.lat/lng ning boshlang'ich qiymati: joy hali belgilanmagan
+
+
+def place_of(x) -> list[float] | None:
+    """[uzunlik, kenglik] yoki belgilanmagan bo'lsa None. x — salon, do'kon yoki qaytarilgan forma (dict)."""
+    lat, lng = (x.get("lat"), x.get("lng")) if isinstance(x, dict) else (getattr(x, "lat", None), getattr(x, "lng", None))
+    try:
+        lat, lng = float(lat), float(lng)
+    except (TypeError, ValueError):
+        return None
+    if (lat, lng) == NO_PLACE or not (36 < lat < 46 and 55 < lng < 74):  # O'zbekiston va atrofi
+        return None
+    return [lng, lat]
+
+
+def set_place(x, f):
+    """Formadagi belgini saqlaydi; forma xaritasiz bo'lsa tegmaydi, belgi olib tashlangan bo'lsa tozalaydi."""
+    if "lat" not in f or "lng" not in f:
+        return
+    at = place_of({"lat": f.get("lat"), "lng": f.get("lng")})
+    x.lng, x.lat = at or ((NO_PLACE[1], NO_PLACE[0]) if isinstance(x, m.Salon) else (None, None))
+
+
+def map_places(db: Session) -> list[dict]:
+    """Xaritadagi hamma narsa: faol va joyi belgilangan salonlar, do'konlar. Telefon raqami berilmaydi."""
+    out = []
+    for kind, model, url in (("salon", m.Salon, "/app/salon/{}"), ("shop", m.Shop, "/app/dokon?d={}")):
+        for x in db.scalars(select(model).where(model.status == "active").order_by(model.name)):
+            if at := place_of(x):
+                out.append({"id": f"{kind}-{x.id}", "kind": kind, "name": x.name, "address": x.address, "at": at, "url": url.format(x.id)})
+    return out
+
+
 # ---------- salon, xizmat va do'kon ----------
 def get_setting(db: Session, key: str, default: str = "") -> str:
     row = db.get(m.Setting, key)
@@ -496,6 +530,7 @@ async def fill_shop(shop: m.Shop, f):
         shop.kind = f.get("kind")
     shop.phone, shop.address = (f.get("phone") or "").strip()[:30], (f.get("address") or "").strip()[:200]
     shop.about = (f.get("about") or "").strip()[:2000]
+    set_place(shop, f)
     shop.cash_on, shop.card_on = bool(f.get("cash_on")), bool(f.get("card_on"))
     shop.logo = (await save_upload(f.get("logo")) if getattr(f.get("logo"), "filename", "") else "") or shop.logo
 

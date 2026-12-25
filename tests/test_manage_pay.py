@@ -758,5 +758,41 @@ old = {"User-Agent": "Mozilla/5.0 (Linux; Android 14) AzimaApp/1.0"}
 ok("intent://" in cl.get("/ilova", headers=old).text or "appold" in cl.get("/", headers=old).text, "1.0 ilovaga yangilash taklifi")
 ok("appold" not in cl.get("/", headers={"User-Agent": "Mozilla/5.0 (Linux; Android 14) AzimaApp/1.1"}).text, "1.1 da taklif chiqmaydi")
 
+print("Xarita: joy belgilash, faqat tizimdagi joylar")
+with SessionLocal() as s:
+    act = s.scalar(select(m.Salon).where(m.Salon.status == "active"))
+    sid, sname, own = act.id, act.name, act.owner_id
+    act.lat, act.lng = sv.NO_PLACE
+    s.get(m.User, own).password_hash = sv.hash_password("parol123")
+    oname, s_phone = s.get(m.User, own).username, act.phone
+    s.commit()
+pub = TestClient(app)
+html = pub.get(f"/xarita?s={sid}").text
+ok(f'data-place="salon-{sid}"' not in html and "belgilanmagan" in html, "belgilanmagan salon xaritada soxta joyda chiqmaydi")
+ow = login(oname)
+ok('name="lat"' in ow.get("/salon/profil").text and 'yandex.uz/maps' not in cl.get(f"/app/salon/{sid}").text, "salon profilida belgilash bor, tashqi havola yo'q")
+post(ow, "/salon/profil", name=sname, lat="38.271", lng="67.901")
+html = pub.get("/xarita").text
+ok(f'data-place="salon-{sid}"' in html and "67.901" in html and s_phone not in html, "belgilangan salon ochiq xaritada, raqami ko'rinmaydi")
+post(ow, "/salon/profil", name=sname)
+ok(get(m.Salon, m.Salon.id == sid).lat == 38.271, "xaritasiz forma joyni o'chirmaydi")
+post(ow, "/salon/profil", name=sname, lat="1000", lng="nan")
+ok(not sv.place_of(get(m.Salon, m.Salon.id == sid)), "noto'g'ri joy saqlanmaydi")
+shp = get(m.Shop, m.Shop.status == "active")
+with SessionLocal() as s:
+    sv.set_place(s.get(m.Shop, shp.id), {"lat": "38.26", "lng": "67.89"})
+    s.commit()
+ok(f'data-place="shop-{shp.id}"' in pub.get(f"/xarita?d={shp.id}").text, "do'kon ham xaritada")
+for u_ in ("/admin/salonlar/yangi", "/admin/dokonlar/yangi", f"/admin/dokonlar/{shp.id}", f"/admin/salonlar/{sid}"):
+    ok("data-pick" in admin.get(u_).text, u_ + " da joy belgilash")
+key = "1a2b3c4d-1234-5678-90ab-1234567890ab"
+post(ka, "/admin/ilovalar/xarita", key=key)
+ok(key not in pub.get("/xarita").text, "kalitni faqat asosiy admin kiritadi")
+post(admin, "/admin/ilovalar/xarita", key='"><script>')
+with SessionLocal() as s:
+    ok(not sv.get_setting(s, "yandex_map_key"), "yaroqsiz kalit saqlanmaydi")
+post(admin, "/admin/ilovalar/xarita", key=key)
+ok(f'data-key="{key}"' in pub.get("/xarita").text, "kalit xaritaga ulandi")
+
 print(f"\nNatija: {passed} o'tdi, {failed} xato")
 sys.exit(1 if failed else 0)
