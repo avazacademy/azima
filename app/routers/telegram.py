@@ -6,6 +6,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 from ..db import get_db
 from .. import models as m, services as sv, tg
+from ..config import settings
 from ..web import render, redirect, flash, current_user, sign_in, ROLE_HOME
 
 router = APIRouter(prefix="/tg")
@@ -164,8 +165,10 @@ def _on_message(db, chat_id: int, text: str, is_text: bool):
         if admin and admin.role == m.ADMIN:
             admin.notify_tg = chat_id
             return say("Tayyor! Yangi foydalanuvchilar va ularning javoblari haqida xabarlar endi shu yerga keladi.")
-        return say("Assalomu alaykum! Azima — salonlarga onlayn yozilish.\n\nBoshlash uchun pastdagi tugmani bosing. "
-                   "Savolingiz bo'lsa, shu yerga yozing — admin javob beradi.")
+        return tg.queue_message(db, chat_id, "Assalomu alaykum! Azima — salonlarga onlayn yozilish.\n\nBoshlash uchun pastdagi tugmani bosing. "
+                                "Savolingiz bo'lsa, shu yerga yozing — admin javob beradi.", {"inline_keyboard": [
+                                    [{"text": "AZIMA'ni ochish", "web_app": {"url": settings.PUBLIC_URL}}],
+                                    [{"text": "📲 Android ilovani yuklab olish", "url": settings.PUBLIC_URL.rstrip("/") + "/ilova?tur=android"}]]})
     u = db.scalar(select(m.User).where(m.User.telegram_id == chat_id))
     if not u:
         if db.scalar(select(m.User.id).where(m.User.notify_tg == chat_id, m.User.role == m.ADMIN)):

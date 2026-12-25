@@ -70,6 +70,7 @@
 {% else %}
 {% block public %}{% endblock %}
 {% endif %}
+{% if app_offer and not hide_offer %}{% include "partials/app_offer.html" %}{% endif %}
 {% include "partials/tg.html" %}
 </body>
 </html>

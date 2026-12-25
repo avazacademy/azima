@@ -110,6 +110,14 @@ def require(*roles):
     return dep
 
 
+def app_offer(request: Request) -> str:
+    """Qaysi ilova taklif qilinadi: Android telefonga APK, Windows kompyuterga dastur. Ilovaning o'zida taklif yo'q."""
+    ua = request.headers.get("user-agent", "")
+    if "AzimaApp" in ua or "Telegram" in ua:
+        return ""
+    return "android" if "Android" in ua else "windows" if "Windows NT 1" in ua else ""
+
+
 def render(request: Request, name: str, db: Session, user: m.User | None = None, active: str = "", **ctx):
     flashes = request.session.pop("flash", [])
     plan = sv.user_plan(db, user) if user else ""
@@ -139,7 +147,7 @@ def render(request: Request, name: str, db: Session, user: m.User | None = None,
         unread = db.scalar(select(func.count(m.Notification.id)).where(
             m.Notification.user_id == user.id, m.Notification.read == False)) or 0  # noqa
     return templates.TemplateResponse(request, name, {
-        "user": user, "ui_role": ui_role, "switch": switch, "admin_link": admin_link, "plan": plan, "is_premium": sv.has_premium(plan), "nav": nav, "tabs": tabs,
+        "user": user, "ui_role": ui_role, "switch": switch, "admin_link": admin_link, "app_offer": app_offer(request), "plan": plan, "is_premium": sv.has_premium(plan), "nav": nav, "tabs": tabs,
         "active": active, "flashes": flashes, "unread": unread, **ctx,
     })
 

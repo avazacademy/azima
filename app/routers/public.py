@@ -1,10 +1,12 @@
+import os
 from fastapi import APIRouter, Request, Depends, Form
+from fastapi.responses import FileResponse
 from sqlalchemy import select, func
 from sqlalchemy.orm import Session
 from ..db import get_db
 from .. import models as m, services as sv, payments as pay
 from ..config import settings
-from ..web import render, redirect, flash, current_user, sign_in, ROLE_HOME
+from ..web import render, redirect, flash, current_user, sign_in, app_offer, ROLE_HOME
 
 router = APIRouter()
 
@@ -22,6 +24,23 @@ def landing(request: Request, db: Session = Depends(get_db)):
     )
     return render(request, "public/landing.html", db, user, stats=stats,
                   prices=sv.PLAN_PRICES)
+
+
+APPS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "static", "ilova")
+APPS = {"android": ("azima.apk", "application/vnd.android.package-archive"), "windows": ("Azima.exe", "application/vnd.microsoft.portable-executable")}
+
+
+@router.get("/ilova")
+def apps_page(request: Request, tur: str = "", db: Session = Depends(get_db)):
+    return render(request, "public/apps.html", db, None, tur=tur if tur in APPS else app_offer(request) or "android", hide_offer=True)
+
+
+@router.get("/ilova/{tur}")
+def app_file(tur: str):
+    if tur not in APPS:
+        return redirect("/ilova")
+    name, mime = APPS[tur]
+    return FileResponse(os.path.join(APPS_DIR, name), media_type=mime, filename=name, headers={"Cache-Control": "no-cache"})
 
 
 @router.get("/kirish")

@@ -390,6 +390,8 @@ html = nt.get("/royxat?qadam=3").text
 code = get(m.SmsCode).code
 ok("?start=kod" in html and f"kodi — {code}" not in html and "yuborildi" not in html, "sahifa botga yo'llaydi, kod ekranda chiqmaydi")
 ok("request_contact" in str(bot(501, text="/start kod")[2]), "bot raqam so'raydi")
+kb = bot(501, text="/start")[2]["inline_keyboard"]
+ok(kb[0][0]["web_app"]["url"] and kb[1][0]["url"].endswith("/ilova?tur=android"), "/start da ilovani yuklab olish tugmasi")
 ok(code not in bot(502, contact={"phone_number": T, "user_id": 501})[1], "birovning raqami bilan kod berilmaydi")
 ok(code not in bot(502, contact={"phone_number": T})[1], "egasi noma'lum kontaktga kod berilmaydi")
 ok(code not in bot(503, contact={"phone_number": "998907770011", "user_id": 503})[1], "boshqa raqamga kod berilmaydi")
@@ -587,6 +589,18 @@ ok(all(own.get(x, follow_redirects=False).status_code == 200 for x in ("/salon",
 post(admin, AD, berish="0")
 ok(not who().is_admin and nt.get("/admin/tolovlar", follow_redirects=False).status_code == 303 and "Admin kirishi" in nt.get("/admin").text
    and nt.get("/app", follow_redirects=False).status_code == 200, "huquq olinsa shu zahoti yopiladi")
+
+print("14. Ilovalar")
+UA = dict(android="Mozilla/5.0 (Linux; Android 14; SM-A515F) Chrome/120 Mobile", windows="Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120",
+          iphone="Mozilla/5.0 (iPhone; CPU iPhone OS 17_0)", linux="Mozilla/5.0 (X11; Linux x86_64) Chrome/120")
+offer = lambda ua, path="/": [t for t in ("android", "windows") if f'href="/ilova?tur={t}">Yuklab olish' in nt.get(path, headers={"user-agent": ua}).text]
+ok(all(offer(UA["android"], p) == ["android"] and offer(UA["windows"], p) == ["windows"] for p in ("/royxat", "/app", "/app/profil")), "Android'ga APK, Windows'ga dastur taklif qilinadi")
+ok(not any(offer(u) for u in (UA["iphone"], UA["linux"], UA["android"] + " AzimaApp/1.0", UA["windows"] + " AzimaApp/1.0", UA["android"] + " Telegram-Android/11")), "boshqalarga va ilovaning o'ziga chiqmaydi")
+for t, name, head in (("android", "azima.apk", b"PK"), ("windows", "Azima.exe", b"MZ")):
+    x = nt.get("/ilova/" + t)
+    ok(x.status_code == 200 and x.content[:2] == head and name in x.headers["content-disposition"] and f'href="/ilova/{t}"' in nt.get("/ilova?tur=" + t).text, name + " yuklanadi")
+ok(nt.get("/ilova/../../config.py", follow_redirects=False).status_code != 200 and nt.get("/ilova/boshqa", follow_redirects=False).status_code == 303
+   and nt.get("/ilova?tur=<x>").status_code == 200, "boshqa fayl berilmaydi")
 
 print(f"\nNatija: {passed} o'tdi, {failed} xato")
 sys.exit(1 if failed else 0)
