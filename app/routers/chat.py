@@ -27,7 +27,7 @@ def _page(request, db, user, cur: int, base: str, only: int | None = None):
     msgs = db.scalars(select(C).where(C.client_id == client.id).order_by(C.id.desc()).limit(200)).all()[::-1] if client else []
     products = db.scalars(select(m.Product).where(m.Product.status == "active")).all() if client else []
     cosmets = sv.cosmetologists(db)
-    return render(request, "admin/chats.html", db, user, "kosmetolog", threads=threads, cur_user=client, msgs=msgs, products=products,
+    return render(request, "admin/chats.html", db, user, "savollar" if only else "kosmetolog", threads=threads, cur_user=client, msgs=msgs, products=products,
                   base=base, admin_view=not only, cosmets=[c for c in cosmets if not client or c.id != client.id],
                   cosmet_names={c.id: c.full_name for c in cosmets}, authors=sv.chat_authors(db, msgs))
 

@@ -915,8 +915,16 @@ def chat_authors(db: Session, msgs) -> dict[int, str]:
             for u in db.scalars(select(m.User).where(m.User.id.in_(ids)))} if ids else {}
 
 
-def _chat_button(path: str) -> tuple:
-    return "Suhbatni ochish", settings.PUBLIC_URL.rstrip("/") + path
+def waiting_questions(db: Session, cosmet_id: int) -> int:
+    """Kosmetologga ulangan, oxirgi xabari javobsiz qolgan mijozlar soni."""
+    last = select(func.max(m.ChatMessage.id)).group_by(m.ChatMessage.client_id)
+    return db.scalar(select(func.count(m.ChatMessage.id)).join(m.User, m.User.id == m.ChatMessage.client_id).where(
+        m.User.cosmet_id == cosmet_id, m.ChatMessage.id.in_(last), m.ChatMessage.from_client == True)) or 0  # noqa: E712
+
+
+def _chat_button(path: str) -> dict:
+    """Suhbat Telegram ichida ochiladi, hisobga o'zi kiradi."""
+    return {"inline_keyboard": [[{"text": "Suhbatni ochish", "web_app": {"url": settings.PUBLIC_URL.rstrip("/") + path}}]]}
 
 
 def _poke_chat(db: Session, client: m.User):
@@ -933,7 +941,7 @@ def client_question(db: Session, client: m.User, text: str, image: str = ""):
         return notify(db, cosmet.id, note, _chat_button(f"/kosmetolog?c={client.id}"))
     for aid in admin_ids(db):
         if aid != client.id:
-            notify(db, aid, note, _chat_button(f"/admin/kosmetolog?c={client.id}"))
+            notify(db, aid, note, ("Suhbatni ochish", f"{settings.PUBLIC_URL.rstrip('/')}/admin/kosmetolog?c={client.id}"))
 
 
 def chat_reply(db: Session, client: m.User, author: m.User, text: str, product_id: int = 0):

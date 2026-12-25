@@ -686,7 +686,14 @@ ok("Mijoz savollari" in ka.get("/app").text and "Kosmetologlikdan olish" in admi
 ok("Yuzim quruq" not in ka.get(f"/kosmetolog?c={kid}").text, "ulanmaguncha kosmetolog ko'rmaydi")
 post(admin, f"/admin/kosmetolog/{kid}/ulash", cosmet_id=k1)
 ok("Yuzim quruq" in last_note(k1) and "Yuzim quruq" in ka.get(f"/kosmetolog?c={kid}").text, "ulangach kosmetologga keladi")
+html = ka.get("/app").text
+ok(html.count('href="/kosmetolog"') == 2 and 'class="tab-n">1<' in html and 'href="/app/kosmetolog" class' not in html, "kosmetolog menyusida «Mijoz savollari» va kutayotganlar soni")
+ok(ka.get("/app/kosmetolog", follow_redirects=False).headers["location"] == "/kosmetolog", "kosmetolog o'z ish bo'limiga o'tadi")
+bt = TestClient(app)
+bt.get(f"/kosmetolog?c={kid}")
+ok(post(bt, "/kirish", login="kosma", password="parol123") == f"/kosmetolog?c={kid}", "bot tugmasi kirgandan keyin o'sha suhbatni ochadi")
 post(ka, f"/kosmetolog/{kid}", text="Namlantiruvchi krem oling")
+ok('class="tab-n"' not in ka.get("/app").text, "javobdan keyin son yo'qoladi")
 post(admin, f"/admin/kosmetolog/{kid}", text="Admin ham shu yerda")
 html = mj.get("/app/kosmetolog").text
 ok("Namlantiruvchi krem oling" in html and "Kosma" in html and "Admin ham shu yerda" in html and "Azima admini" in html, "bir suhbatga admin ham, kosmetolog ham yozadi")

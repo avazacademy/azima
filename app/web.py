@@ -128,7 +128,7 @@ def old_app(request: Request) -> str:
 def render(request: Request, name: str, db: Session, user: m.User | None = None, active: str = "", **ctx):
     flashes = [] if request.headers.get("x-live") else request.session.pop("flash", [])  # fondagi yangilanish xabarni yutib yubormasin
     plan = sv.user_plan(db, user) if user else ""
-    nav, tabs, ui_role, switch, admin_link = [], [], "", None, False
+    nav, tabs, ui_role, switch, admin_link, cosmet_new = [], [], "", None, False, 0
     if user:
         role = user.role if user.role != m.MASTER else m.CLIENT
         if user.is_admin and request.url.path.startswith("/admin"):
@@ -142,9 +142,15 @@ def render(request: Request, name: str, db: Session, user: m.User | None = None,
             else:
                 switch = ("Mijoz bo'limi", "/app", "user")
         admin_link = user.is_admin and role != m.ADMIN
+        cosmet = user.is_cosmet and role != m.ADMIN
         ui_role = role
         nav = [n for n in NAV.get(role, []) if n[0] != "ilovalar" or user.role == m.ADMIN]
         tab_ids = TABS.get(role, [])
+        if cosmet:  # kosmetologga o'z ish bo'limi, mijozning "savol berish" sahifasi o'rniga
+            nav = [n for n in nav if n[0] != "kosmetolog"]
+            nav.insert(1, ("savollar", "Mijoz savollari", "/kosmetolog", "chat"))
+            tab_ids = tab_ids[:1] + ["savollar"] + tab_ids[1:]
+            cosmet_new = sv.waiting_questions(db, user.id)
         menu_item = ("menu", "Ko'proq", "/salon/menu", "menu")
         all_items = {n[0]: n for n in nav + [menu_item]}
         tabs = [all_items[t] for t in tab_ids if t in all_items]
@@ -154,16 +160,18 @@ def render(request: Request, name: str, db: Session, user: m.User | None = None,
         unread = db.scalar(select(func.count(m.Notification.id)).where(
             m.Notification.user_id == user.id, m.Notification.read == False)) or 0  # noqa
     return templates.TemplateResponse(request, name, {
-        "user": user, "ui_role": ui_role, "switch": switch, "admin_link": admin_link, "app_offer": app_offer(request), "old_app": old_app(request), "plan": plan, "is_premium": sv.has_premium(plan), "nav": nav, "tabs": tabs,
+        "user": user, "ui_role": ui_role, "switch": switch, "admin_link": admin_link, "cosmet_new": cosmet_new, "app_offer": app_offer(request), "old_app": old_app(request), "plan": plan, "is_premium": sv.has_premium(plan), "nav": nav, "tabs": tabs,
         "active": active, "flashes": flashes, "unread": unread, **ctx,
     })
 
 
 def sign_in(request: Request, u: m.User) -> str:
     """Sessiyani ochadi va qayerga o'tishni qaytaradi (salon egasi bo'lib kelgan — ariza sahifasiga)."""
-    want = request.session.get("want")
+    want, after = request.session.get("want"), request.session.get("next", "")
     request.session.clear()
     request.session["uid"], request.session["v"] = u.id, u.session_ver
+    if after and u.role != m.ADMIN:  # botdagi tugmadan kelgan: kirgach o'sha suhbat ochiladi
+        return after
     return "/app/salon-ochish" if want == "salon" and u.role == m.CLIENT else ROLE_HOME[u.role]
 
 

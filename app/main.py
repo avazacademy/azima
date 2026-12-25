@@ -49,6 +49,9 @@ for r in (pay_api, public, client, salon, seller, admin, telegram, chat, live):
 
 @app.exception_handler(LoginRequired)
 async def _login(request: Request, exc: LoginRequired):
+    if request.method == "GET" and request.url.path in ("/kosmetolog", "/app/kosmetolog"):
+        c = request.query_params.get("c", "")
+        request.session["next"] = request.url.path + (f"?c={c}" if c.isdigit() else "")
     return RedirectResponse("/admin" if request.url.path.startswith("/admin") else "/kirish", status_code=303)
 
 

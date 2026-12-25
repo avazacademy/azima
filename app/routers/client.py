@@ -541,6 +541,8 @@ def skin_result(request: Request, db: Session = Depends(get_db), user=Depends(C)
 # ---------------- Kosmetolog ----------------
 @router.get("/kosmetolog")
 def cosmetologist(request: Request, db: Session = Depends(get_db), user=Depends(C)):
+    if user.is_cosmet:
+        return redirect("/kosmetolog")
     plan = sv.user_plan(db, user)
     msgs = db.scalars(select(m.ChatMessage).where(m.ChatMessage.client_id == user.id).order_by(m.ChatMessage.id)).all()
     return render(request, "client/chat.html", db, user, "kosmetolog", msgs=msgs, sub=sv.active_subscription(db, user),

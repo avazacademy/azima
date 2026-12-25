@@ -589,3 +589,7 @@ input,select,textarea,button{max-width:100%}
 .per-nav{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:16px}
 .per-nav b{padding:0 6px;font-size:15px}
 .per-nav a{display:inline-flex;align-items:center;justify-content:center;min-width:40px;height:40px;padding:0 14px;border-radius:99px;background:#fff;border:1px solid rgba(80,20,50,.16);font-size:14px;font-weight:600;text-decoration:none}
+
+.tabbar a{position:relative}
+.tab-n{position:absolute;top:4px;left:calc(50% + 6px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#c2264f;color:#fff;font:700 11px/18px inherit;font-family:inherit;font-style:normal;text-align:center}
+.nav .nav-n{margin-left:auto;min-width:22px;padding:0 6px;border-radius:11px;background:#c2264f;color:#fff;font:700 12px/22px inherit;font-family:inherit;font-style:normal;text-align:center}

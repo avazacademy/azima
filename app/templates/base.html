@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>{% block title %}{{ SITE }}{% endblock %} · {{ SITE }}</title>
-<link rel="stylesheet" href="/static/css/app.css?v=11">
+<link rel="stylesheet" href="/static/css/app.css?v=12">
 <link rel="icon" href="/static/img/azima-logo.png" type="image/png">
 {% set client_ui = user and ui_role in ('client', 'master', 'seller', 'salon') %}
 {% if client_ui %}<link rel="preconnect" href="https://fonts.googleapis.com">
@@ -24,10 +24,9 @@
   <div class="role">{{ ROLE_NAMES[ui_role] }}</div>
   <nav class="nav">
     {% for id, label, href, ic in nav %}
-    <a href="{{ href }}" class="{{ 'on' if active == id }}">{{ icon(ic, 18, 2) }}{{ label }}{% if id == 'buyurtmalar' and new_count %}<em class="nav-n">{{ new_count }}</em>{% endif %}</a>
+    <a href="{{ href }}" class="{{ 'on' if active == id }}">{{ icon(ic, 18, 2) }}{{ label }}{% if id == 'buyurtmalar' and new_count %}<em class="nav-n">{{ new_count }}</em>{% endif %}{% if id == 'savollar' and cosmet_new %}<em class="nav-n">{{ cosmet_new }}</em>{% endif %}</a>
     {% endfor %}
     {% if switch %}<a href="{{ switch[1] }}" class="nav-switch">{{ icon(switch[2], 18, 2) }}{{ switch[0] }}</a>{% endif %}
-    {% if user.is_cosmet %}<a href="/kosmetolog" class="nav-switch">{{ icon('chat', 18, 2) }}Mijoz savollari</a>{% endif %}
     {% if admin_link %}<a href="/admin" class="nav-switch">{{ icon('shield', 18, 2) }}Admin panel</a>{% endif %}
   </nav>
   <div class="me">
@@ -45,7 +44,6 @@
     <div class="in-top">
       {% block topleft %}{% if ui_role in ('client', 'master') %}<form action="/app/salonlar" class="search grow">{{ icon('search', 18, 2) }}<input name="q" aria-label="Qidirish" placeholder="Salon, xizmat yoki krem qidiring..."></form>{% else %}<div class="grow"></div>{% endif %}{% endblock %}
       {% if switch %}<a href="{{ switch[1] }}" class="top-switch hide-d">{{ icon(switch[2], 16, 2) }}<span>{{ switch[0] }}</span></a>{% endif %}
-      {% if user.is_cosmet %}<a href="/kosmetolog" class="top-switch hide-d" aria-label="Mijoz savollari">{{ icon('chat', 16, 2) }}</a>{% endif %}
       {% if admin_link %}<a href="/admin" class="top-switch hide-d" aria-label="Admin panel">{{ icon('shield', 16, 2) }}{% if not switch and ui_role != 'client' %}<span>Admin</span>{% endif %}</a>{% endif %}
       <a href="/xabarlar" id="bell" class="iconbtn" aria-label="Xabarlar" style="position:relative">
         {{ icon('bell', 18, 2) }}
@@ -65,7 +63,7 @@
 
 <nav class="tabbar {{ 'dk' if ui_role == 'admin' }}">
   {% for id, label, href, ic in tabs %}
-  <a href="{{ href }}" class="{{ 'on' if active == id }}">{{ icon(ic, 22, 1.8) }}<span>{{ label }}</span></a>
+  <a href="{{ href }}" class="{{ 'on' if active == id }}">{{ icon(ic, 22, 1.8) }}<span>{{ 'Savollar' if id == 'savollar' else label }}</span>{% if id == 'savollar' and cosmet_new %}<em class="tab-n">{{ cosmet_new }}</em>{% endif %}</a>
   {% endfor %}
 </nav>
 
