@@ -100,3 +100,9 @@ app/
   static/        — CSS va rasmlar
 tests/
 ```
+
+## Android ilova
+
+`android/` — saytni ilova ko'rinishida ochadigan yengil APK (`uz.azima.app`, Android 7 va yangisi). Sayt yangilansa ilovada ham yangilanadi, APK ni faqat `android/` o'zgarganda qayta yig'ish kerak.
+
+`android/yig.sh` → `android/chiqish/azima-<versiya>.apk`. Yangi versiyada skriptdagi `KOD` ni oshiring. Imzo kaliti git'da yo'q: `~/azima-android-kalit/` (nusxasini saqlang, kalitsiz yangilanish chiqarib bo'lmaydi).
