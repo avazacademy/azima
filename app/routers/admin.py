@@ -386,6 +386,7 @@ def shop_edit(hid: int, request: Request, db: Session = Depends(get_db), user=De
     return render(request, "admin/shop_form.html", db, user, "dokonlar", sh=sh, old={}, kinds=sv.SHOP_KINDS,
                   commission=sh.commission, owner=sh.owner, mo=sv.shop_report(db, sh),
                   categories=sv.product_categories(db, sh.owner_id),
+                  blocker=sv.shop_problem(db, sh),
                   products=db.scalars(select(m.Product).where(m.Product.seller_id == sh.owner_id, m.Product.status != "deleted")
                                       .order_by(m.Product.id.desc())).all())
 
@@ -425,6 +426,21 @@ def shop_block(hid: int, request: Request, db: Session = Depends(get_db), user=D
         db.commit()
         flash(request, "Do'kon " + ("ochildi" if sh.status == "active" else "yopildi: mahsulotlari mijozlarga ko'rinmaydi"), "ok")
     return redirect(f"/admin/dokonlar/{hid}")
+
+
+@router.post("/dokonlar/{hid}/ochirish")
+def shop_delete(hid: int, request: Request, db: Session = Depends(get_db), user=Depends(A)):
+    sh = db.get(m.Shop, hid)
+    if not sh:
+        return redirect("/admin/dokonlar")
+    sv.charge_monthly(db, sh)
+    name, problem = sh.name, sv.shop_problem(db, sh)
+    if problem:
+        flash(request, problem, "err")
+        return redirect(f"/admin/dokonlar/{hid}#ochirish")
+    sv.delete_shop(db, sh)
+    flash(request, f"«{name}» do'koni mahsulotlari va rasmlari bilan o'chirildi", "ok")
+    return redirect("/admin/dokonlar")
 
 
 @router.get("/dokonlar/{hid}/hisob")

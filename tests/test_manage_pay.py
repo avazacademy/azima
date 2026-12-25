@@ -895,6 +895,43 @@ with SessionLocal() as s:
     p1 = s.get(m.Product, P1)
     ok(not exists(SL) and not s.get(m.Shop, SH) and not s.get(m.Product, P2) and p1.status == "hidden" and p1.seller_id == no.id
        and not s.scalar(select(m.ShopEntry).where(m.ShopEntry.shop_id == SH)), "sotuvchi, do'koni va mahsuloti o'chdi")
+with SessionLocal() as s:
+    w = m.User(phone="+998937770005", first_name="Dokonchi", username="dokonchi", password_hash=sv.hash_password("parol123"))
+    sv.create_client(s, w)
+    s.commit()
+    sv.set_user_role(s, w, "seller", "Yopiladigan")
+    W = w.id
+    g1, g2 = (m.Product(seller_id=W, name=n_, price=10000, member_price=9000, stock=5, status="active", image=f"/static/uploads/sinov-{n_}.jpg") for n_ in ("tov1", "tov2"))
+    s.add_all([g1, g2])
+    s.flush()
+    ow_ = m.Order(client_id=BX, seller_id=W, method="naqd", subtotal=9000, total=9000, status="accepted", address="a")
+    s.add(ow_)
+    s.flush()
+    s.add_all([m.OrderItem(order_id=ow_.id, product_id=g1.id, price=9000), m.ProductImage(product_id=g1.id, path="/static/uploads/sinov-tov3.jpg"),
+               m.ChatMessage(client_id=BX, from_client=False, text="tavsiya", product_id=g2.id)])
+    s.commit()
+    WS, G1, G2, OW = w.shop.id, g1.id, g2.id, ow_.id
+pics = [os.path.join(sv.UPLOAD_DIR, f"sinov-tov{i}.jpg") for i in (1, 2, 3)]
+for p_ in pics:
+    open(p_, "wb").write(b"x")
+WD = f"/admin/dokonlar/{WS}/ochirish"
+post(login("dokonchi"), WD)
+post(admin, WD)
+ok(get(m.Shop, m.Shop.id == WS) and "Hozir o" in text_(f"/admin/dokonlar/{WS}"), "ochiq buyurtmasi bor do'kon o'chmaydi, begona o'chira olmaydi")
+with SessionLocal() as s:
+    s.get(m.Order, OW).status = "delivered"
+    s.get(m.Order, OW).fee = 0
+    s.commit()
+ok("Do'konni o'chirish</button>" in text_(f"/admin/dokonlar/{WS}") and post(admin, WD) == "/admin/dokonlar" and not get(m.Shop, m.Shop.id == WS), "do'kon o'chdi")
+with SessionLocal() as s:
+    g1 = s.get(m.Product, G1)
+    ok(not s.get(m.Product, G2) and (g1.status, g1.image, g1.name) == ("hidden", "", "tov1") and not s.scalar(select(m.Product).where(m.Product.seller_id == W))
+       and not any(os.path.exists(p_) for p_ in pics), "mahsulotlari va rasmlari ham o'chdi, sotilganining nomi qoldi")
+    sv.ensure_shops(s)
+    ok(s.get(m.User, W).role == "client" and not s.scalar(select(m.Shop).where(m.Shop.owner_id == W)), "egasi mijoz bo'lib qoldi, do'kon qayta paydo bo'lmaydi")
+dk = login("dokonchi")
+ok(dk.get("/app", follow_redirects=False).status_code == 200 and login("olar").get("/app/yozilishlar").status_code == 200 and login("olar").get("/app/kosmetolog").status_code == 200, "egasi va xaridor sahifalari ishlaydi")
+
 bad_ = [u_ for u_ in ("/admin", L, "/admin/salonlar", "/admin/dokonlar", "/admin/tolovlar", "/admin/shikoyatlar", "/admin/kosmetolog", "/admin/yozishmalar", "/admin/mahsulotlar",
                       "/admin/sovga", f"/admin/kosmetolog?c={BX}", f"/admin/yozishmalar?u={no.id}", f"{L}/{no.id}") if admin.get(u_).status_code != 200]
 bad_ += [u_ for u_ in ("/salon", "/salon/mijozlar", "/salon/sharhlar", "/salon/statistika") if ow.get(u_).status_code != 200]

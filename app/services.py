@@ -1178,17 +1178,23 @@ OPEN_ORDER = ("new", "accepted", "shipping")
 
 def delete_problem(db: Session, u: m.User) -> str:
     """Pul yoki yo'ldagi buyurtma bo'lsa o'chirib bo'lmaydi: kimdir pulsiz yoki mahsulotsiz qolmasin."""
-    if db.scalar(select(m.Order.id).where(or_(m.Order.client_id == u.id, m.Order.seller_id == u.id), m.Order.refund == "due").limit(1)):
+    if db.scalar(select(m.Order.id).where(m.Order.client_id == u.id, m.Order.refund == "due").limit(1)):
         return "Karta puli qaytarilmagan buyurtma bor. Avval To'lovlar bo'limida uni yoping."
     if db.scalar(select(m.Order.id).where(m.Order.client_id == u.id, m.Order.status.in_(OPEN_ORDER),
                                           or_(m.Order.paid == True, m.Order.status == "shipping")).limit(1)):  # noqa: E712
         return "To'langan yoki yo'ldagi buyurtmasi bor. Avval u yetkazilsin yoki bekor qilinsin."
-    if u.shop:
-        if db.scalar(select(m.Order.id).where(m.Order.seller_id == u.id, m.Order.status.in_(OPEN_ORDER)).limit(1)):
-            return "Do'konida yopilmagan buyurtma bor. Avval ular yetkazilsin yoki bekor qilinsin."
-        left = shop_balance(db, u.shop)
-        if left:
-            return f"Do'kon bilan hisob yopilmagan ({money(abs(left))} so'm). Avval do'kon sahifasida hisob-kitobni yoping."
+    return shop_problem(db, u.shop) if u.shop else ""
+
+
+def shop_problem(db: Session, shop: m.Shop) -> str:
+    mine = m.Order.seller_id == shop.owner_id
+    if db.scalar(select(m.Order.id).where(mine, m.Order.refund == "due").limit(1)):
+        return "Karta puli qaytarilmagan buyurtma bor. Avval To'lovlar bo'limida uni yoping."
+    if db.scalar(select(m.Order.id).where(mine, m.Order.status.in_(OPEN_ORDER)).limit(1)):
+        return "Do'konida yopilmagan buyurtma bor. Avval ular yetkazilsin yoki bekor qilinsin."
+    left = shop_balance(db, shop)
+    if left:
+        return f"Do'kon bilan hisob yopilmagan ({money(abs(left))} so'm). Avval do'kon sahifasida hisob-kitobni yoping."
     return ""
 
 
@@ -1200,6 +1206,45 @@ def _nobody(db: Session) -> m.User:
         db.add(x)
         db.flush()
     return x
+
+
+def _drop_shop(db: Session, uid: int, nobody: int) -> list[str]:
+    """Do'kon, mahsulotlari va rasmlari. Sotilgan mahsulotning faqat nomi qoladi: u mijozlarning buyurtmasida yozilgan.
+    Diskdan o'chiriladigan fayllarni qaytaradi, ularni commit'dan keyin o'chirish kerak."""
+    def run(stmt):
+        db.flush()
+        db.execute(stmt.execution_options(synchronize_session=False))
+
+    P, mine = m.Product, select(m.Product.id).where(m.Product.seller_id == uid)
+    files = [x for row in db.execute(select(P.image, P.certificate).where(P.seller_id == uid)).all() for x in row]
+    files += db.scalars(select(m.ProductImage.path).where(m.ProductImage.product_id.in_(mine))).all()
+    run(update(m.ChatMessage).where(m.ChatMessage.product_id.in_(mine)).values(product_id=None))
+    run(delete(m.ProductImage).where(m.ProductImage.product_id.in_(mine)))
+    run(delete(P).where(P.seller_id == uid, P.id.not_in(select(m.OrderItem.product_id))))
+    run(update(P).where(P.seller_id == uid).values(seller_id=nobody, status="hidden", image="", certificate="", description=""))
+    run(update(m.Order).where(m.Order.seller_id == uid).values(seller_id=nobody))
+    shop = db.scalar(select(m.Shop).where(m.Shop.owner_id == uid))
+    if shop:
+        files.append(shop.logo)
+        # platforma daromadi hisobida qoladi; 0 — id qayta berilsa, yangi do'kon daftariga tushib qolmasin
+        run(update(m.ShopEntry).where(m.ShopEntry.shop_id == shop.id).values(shop_id=0, note=""))
+        run(delete(m.Payment).where(m.Payment.user_id == uid, m.Payment.purpose == "shop_fee", m.Payment.status.in_(["pending", "failed"]),
+                                    m.Payment.id.not_in(select(m.PaymentTx.payment_id))))
+        run(delete(m.Shop).where(m.Shop.id == shop.id))
+    return files
+
+
+def delete_shop(db: Session, shop: m.Shop):
+    """Do'konni butunlay o'chiradi, egasining hisobi mijoz bo'lib qoladi. Oldin shop_problem tekshiriladi."""
+    u, name = db.get(m.User, shop.owner_id), shop.name
+    files = _drop_shop(db, u.id, _nobody(db).id)
+    u.shop_name = ""
+    if u.role == m.SELLER:
+        u.role = m.CLIENT
+    notify(db, u.id, f"«{name}» do'koni o'chirildi. Hisobingiz mijoz sifatida ishlayveradi.")
+    db.commit()
+    db.expunge_all()
+    drop_uploads(files)
 
 
 def delete_user(db: Session, u: m.User):
@@ -1248,22 +1293,7 @@ def delete_user(db: Session, u: m.User):
         run(update(m.Service).where(m.Service.salon_id == sid).values(photo=""))
         run(update(m.Salon).where(m.Salon.id == sid).values(owner_id=nobody, phone="", instagram="", telegram="", about="", logo="", cover=""))
 
-    # do'koni
-    mine, sold = select(m.Product.id).where(m.Product.seller_id == uid), select(m.OrderItem.product_id)
-    gone = mine.where(m.Product.id.not_in(sold))
-    files += db.scalars(select(m.Product.certificate).where(m.Product.seller_id == uid)).all()
-    files += db.scalars(select(m.Product.image).where(m.Product.id.in_(gone))).all()
-    files += db.scalars(select(m.ProductImage.path).where(m.ProductImage.product_id.in_(gone))).all()
-    run(update(m.ChatMessage).where(m.ChatMessage.product_id.in_(mine)).values(product_id=None))
-    wipe(m.ProductImage, m.ProductImage.product_id.in_(gone))
-    wipe(m.Product, m.Product.id.in_(gone))
-    run(update(m.Product).where(m.Product.seller_id == uid).values(seller_id=nobody, status="hidden", certificate=""))
-    run(update(m.Order).where(m.Order.seller_id == uid).values(seller_id=nobody))
-    if u.shop:
-        files.append(u.shop.logo)
-        # platforma daromadi hisobida qoladi; 0 — id qayta berilsa, yangi do'kon daftariga tushib qolmasin
-        run(update(m.ShopEntry).where(m.ShopEntry.shop_id == u.shop.id).values(shop_id=0, note=""))
-        wipe(m.Shop, m.Shop.owner_id == uid)
+    files += _drop_shop(db, uid, nobody)
 
     # pul: tugagan yoki tizimga borgan to'lov qoladi, qolgani o'chadi
     kept = or_(m.Payment.status.in_(["paid", "processing", "refunded"]), m.Payment.id.in_(select(m.PaymentTx.payment_id)))

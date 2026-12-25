@@ -20,6 +20,7 @@
     <div class="a-facts"><div>Savdo<b>{{ mln(r.mo.gross) }}</b></div><div>Naqd<b>{{ mln(r.mo.cash) }}</b></div><div>Karta<b>{{ mln(r.mo.card) }}</b></div></div>
     <div class="a-line"><span class="grow small">{{ r.terms }}</span><b>{{ mln(r.mo.platform) }} so'm</b></div>
     <div class="a-line"><span class="grow small">{{ "Do'kon qarzi" if r.mo.balance < 0 else "Do'konga berish kerak" }}</span><b>{{ money(r.mo.balance|abs) }} so'm</b></div>
-    <div class="acts"><a class="btn bs sm" href="/admin/dokonlar/{{ sh.id }}">{{ icon('edit', 15) }} Boshqarish</a><a class="btn bg sm" href="/admin/dokonlar/{{ sh.id }}/hisob">Hisob</a><a class="btn bg sm" href="/admin/dokonlar/{{ sh.id }}#mahsulotlar">Tovar: {{ r.products }}</a></div></div></article>{% endfor %}</div>
+    <div class="acts"><a class="btn bs sm" href="/admin/dokonlar/{{ sh.id }}">{{ icon('edit', 15) }} Boshqarish</a><a class="btn bg sm" href="/admin/dokonlar/{{ sh.id }}/hisob">Hisob</a><a class="btn bg sm" href="/admin/dokonlar/{{ sh.id }}#mahsulotlar">Tovar: {{ r.products }}</a></div>
+    <a class="small err" href="/admin/dokonlar/{{ sh.id }}#ochirish">O'chirish</a></div></article>{% endfor %}</div>
 {% else %}<div class="a-card a-empty">{{ icon('bag', 40, 1.5) }}<h3>Do'kon yo'q</h3>Kosmetika yoki parfyumeriya do'konini qo'shing.<br><a class="btn bp" href="/admin/dokonlar/yangi">Do'kon qo'shish</a></div>{% endif %}
 {% endblock %}

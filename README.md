@@ -32,6 +32,7 @@ Bor ma'lumotga tegmasdan 6 ta demo salon va 3 ta demo do'kon qo'shish: `python -
 - Do'kon ochadi (kosmetika, parfyumeriya va boshqalar), ishlash shartini (komissiya yoki oylik) va to'lov turlarini belgilaydi; hisobini yuritadi.
 - Foydalanuvchining ismi, telefoni, logini, paroli va boshqa ma'lumotlarini o'zgartiradi, Premium qo'shadi yoki sababini yozib qaytarib oladi, bloklaydi.
 - Asosiy admin foydalanuvchini bazadan butunlay o'chiradi (`sv.delete_user`, telefonning oxirgi 4 raqami so'raladi). Pul hisobi yoki yo'ldagi buyurtma ochiq bo'lsa o'chmaydi (`sv.delete_problem`). Tugagan buyurtma, to'lov va yozilishlar nomsiz qoladi.
+- Do'konni mahsulotlari va rasmlari bilan butunlay o'chiradi (`sv.delete_shop`), ochiq buyurtma yoki hisob bo'lsa o'chmaydi (`sv.shop_problem`). Egasi mijoz bo'lib qoladi.
 - Asosiy admin (`.env` dagi) boshqa foydalanuvchiga adminlik huquqini beradi yoki oladi (`User.is_admin`). Roli o'zgarmaydi, saytda «Admin panel» tugmasi chiqadi.
 - To'lovlar, qaytariladigan pullar, shikoyatlar, foydalanuvchilar va ommaviy xabarlar.
 

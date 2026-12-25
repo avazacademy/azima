@@ -48,6 +48,11 @@
     <div class="a-pay {{ 'due' if mo.balance < 0 else 'done' }} mt12"><span>{{ "Do'kon platformaga to'lashi kerak" if mo.balance < 0 else ("Do'konga berish kerak" if mo.balance else "Hisob teng, qarz yo'q") }}</span><b class="sum">{{ money(mo.balance|abs) }} so'm</b><small>Barcha vaqt bo'yicha.</small></div>
     <a class="btn bs full mt12" href="/admin/dokonlar/{{ sh.id }}/hisob">Batafsil hisob va to'lov yozish</a></section>
   <section class="a-card stack s10"><h2 style="margin:0">{{ icon('shield', 20) }} Holat</h2><form method="post" action="/admin/dokonlar/{{ sh.id }}/holat"><button class="btn {{ 'bg' if sh.status == 'active' else 'bok' }} full">{{ "Do'konni yopish" if sh.status == 'active' else "Do'konni ochish" }}</button></form><a class="btn bg full" href="/admin/yozishmalar?u={{ sh.owner_id }}">Egasiga yozish</a></section>
+  <section class="a-card a-danger" id="ochirish"><h2>{{ icon('trash', 20) }} Do'konni o'chirish</h2>
+    {% if blocker %}<p class="small" style="margin:0"><b>Hozir o'chirib bo'lmaydi.</b> {{ blocker }}</p>
+    {% else %}<p class="small" style="margin:0 0 8px">Do'kon, <b>{{ products|length }} ta mahsuloti</b> va hamma rasmlari o'chadi. <b>Qaytarib bo'lmaydi.</b></p>
+    <p class="small muted" style="margin:0 0 12px">Egasining hisobi mijoz bo'lib qoladi. Tugagan buyurtmalar hisob-kitob uchun saqlanadi. Vaqtincha to'xtatish uchun «Do'konni yopish» yetarli.</p>
+    <form method="post" action="/admin/dokonlar/{{ sh.id }}/ochirish" onsubmit="return confirm('Do\'kon mahsulotlari va rasmlari bilan butunlay o\'chirilsinmi? Qaytarib bo\'lmaydi.')"><button class="btn del full">{{ icon('trash', 16) }} Do'konni o'chirish</button></form>{% endif %}</section>
   {% else %}<section class="a-card"><h2>{{ icon('list', 20) }} Qanday ishlaydi</h2><div class="stack s10 small"><div><b>1.</b> Do'kon egasiga login va parol berasiz.</div><div><b>2.</b> Mahsulotni siz ham, do'kon egasi ham qo'sha oladi.</div><div><b>3.</b> Karta puli platformaga, naqd pul do'konga tushadi. Hisob-kitob avtomatik ko'rinadi.</div></div></section>{% endif %}
 </div></div>
 {% endblock %}
