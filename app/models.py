@@ -379,12 +379,19 @@ class Order(Base):
     fee: Mapped[int | None] = mapped_column(Integer, nullable=True)  # platforma komissiyasi, yetkazilgan paytda qotadi
     done_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # yetkazilgan vaqt
     refund: Mapped[str] = mapped_column(String(10), default="")  # "" / due / done — karta puli qaytarilishi
+    cancel_reason: Mapped[str] = mapped_column(String(200), default="")  # sotuvchi yozgan, mijoz ko'radi
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
 
     client = relationship("User", foreign_keys=[client_id])
     seller = relationship("User", foreign_keys=[seller_id])
     items = relationship("OrderItem", back_populates="order")
     pickup_salon = relationship("Salon")
+
+    @property
+    def state_name(self):
+        pickup = self.delivery == "pickup"
+        return {"new": "Yangi", "accepted": "Tasdiqlandi", "shipping": "Olib ketishga tayyor" if pickup else "Yo'lda",
+                "delivered": "Olib ketildi" if pickup else "Yetkazildi", "cancelled": "Bekor qilindi"}.get(self.status, self.status)
 
 
 class OrderItem(Base):

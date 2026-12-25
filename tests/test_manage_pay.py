@@ -126,7 +126,7 @@ order("naqd")
 o = get(m.Order)
 ok(o.method == "naqd" and not o.paid, "naqd buyurtma yetkazilguncha to'lanmagan")
 for a in ("qabul", "yolga", "yetkazildi"):
-    post(seller, f"/sotuvchi/buyurtma/{o.id}/{a}")
+    post(seller, f"/sotuvchi/buyurtma/{o.id}/{a}", boglandi=1)
 ok(get(m.Order).paid and get(m.Order).status == "delivered", "naqd: yetkazilgach to'langan")
 
 print("4. Payme")
@@ -134,7 +134,7 @@ loc = order("payme")
 p, o = get(m.Payment), get(m.Order)
 raw = base64.b64decode(loc.rsplit("/", 1)[1]).decode()
 ok(f"ac.payment_id={p.id}" in raw and f"a={o.total * 100}" in raw, "Payme havolasi to'g'ri")
-post(seller, f"/sotuvchi/buyurtma/{o.id}/qabul")
+post(seller, f"/sotuvchi/buyurtma/{o.id}/qabul", boglandi=1)
 ok(get(m.Order).status == "new", "to'lanmagan karta buyurtmasini do'kon qabul qila olmaydi")
 acc, amt = {"payment_id": str(p.id)}, o.total * 100
 ok(payme("CheckPerformTransaction", key="xato", amount=amt, account=acc)["error"]["code"] == -32504, "noto'g'ri kalit rad etiladi")
@@ -155,7 +155,7 @@ acc = {"payment_id": str(p.id)}
 payme("CreateTransaction", id="tx3", time=9000, amount=amt, account=acc)
 payme("PerformTransaction", id="tx3")
 for a in ("qabul", "yolga", "yetkazildi"):
-    post(seller, f"/sotuvchi/buyurtma/{o.id}/{a}")
+    post(seller, f"/sotuvchi/buyurtma/{o.id}/{a}", boglandi=1)
 ok(payme("CancelTransaction", id="tx3", reason=5)["error"]["code"] == -31007, "yetkazilganini qaytarib bo'lmaydi")
 with SessionLocal() as s:
     mo = sv.shop_report(s, s.get(m.Shop, sh.id))
@@ -200,7 +200,7 @@ post(admin, T, **base, billing="monthly", monthly_fee="300000")
 ok(rep()["monthly"] == 300000, "bir oy ikki marta yozilmaydi")
 order("naqd")
 for a in ("qabul", "yolga", "yetkazildi"):
-    post(seller, f"/sotuvchi/buyurtma/{get(m.Order).id}/{a}")
+    post(seller, f"/sotuvchi/buyurtma/{get(m.Order).id}/{a}", boglandi=1)
 ok(get(m.Order).fee == 0 and rep()["commission"] == 54000 and rep()["n_cash"] == 2, "oylik do'kondan komissiya olinmaydi")
 ok("274 000" in seller.get("/sotuvchi/hisob").text and "300 000" in seller.get("/sotuvchi/profil").text and "274 000" in admin.get("/admin/dokonlar").text,
    "qarz do'kon egasi va adminga ko'rinadi")
@@ -761,6 +761,47 @@ ok("appold" not in cl.get("/", headers={"User-Agent": "Mozilla/5.0 (Linux; Andro
 win_old = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Edg/120 AzimaApp/1.0"}
 ok('href="/ilova/windows" download' in cl.get("/", headers=win_old).text and 'href="/ilova/windows" download' in cl.get("/ilova?tur=windows").text
    and 'href="/ilova/windows" download' in admin.get("/admin/ilovalar").text, "Windows fayli sahifa o'tishisiz yuklanadi (aks holda dastur «Internet yo'q» deydi)")
+
+print("Sotuvchi buyurtmalari: bog'lanish, tasdiqlash, holatlar")
+with SessionLocal() as s:
+    ss_ = s.scalar(select(m.User).where(m.User.username == "aziz"))
+    s.get(m.Shop, sh.id).status, s.get(m.Product, pr.id).status, s.get(m.Product, pr.id).stock = "active", "active", 50
+    ss_.role, cid_ = "seller", s.scalar(select(m.Order.client_id).where(m.Order.id == o.id))
+    AZ = ss_.id
+    for i_ in range(2):
+        z_ = m.Order(client_id=cid_, seller_id=AZ, method="naqd", subtotal=180000, total=180000, address="Bog' ko'cha 7", delivery="home")
+        s.add(z_)
+        s.flush()
+        s.add(m.OrderItem(order_id=z_.id, product_id=pr.id, price=180000))
+        s.flush()
+        sv.notify_order(s, z_)
+    s.commit()
+    N1, N2 = z_.id - 1, z_.id
+seller = login("aziz")
+pg = lambda t_="": seller.get("/sotuvchi?tab=" + t_).text  # noqa: E731
+st = lambda i_: get(m.Order, m.Order.id == i_).status  # noqa: E731
+act = lambda i_, a_, **kw: post(seller, f"/sotuvchi/buyurtma/{i_}/{a_}", **kw)  # noqa: E731
+cphone = get(m.User, m.User.id == cid_).phone
+ok(f'href="tel:{cphone}"' in pg("yangi") and "Bog&#39; ko&#39;cha 7" in pg("yangi") and "Yangi buyurtma #" in notes(AZ).text and cphone not in notes(AZ).text, "mijoz raqami va manzili ko'rinadi, sotuvchiga xabar boradi")
+act(N1, "qabul")
+ok(st(N1) == "new" and "Avval mijoz bilan" in pg("yangi"), "bog'lanmasdan tasdiqlab bo'lmaydi")
+act(N1, "yetkazildi")
+ok(st(N1) == "new", "tasdiqlanmagan buyurtma yetkazilgan bo'lmaydi")
+act(N1, "qabul", boglandi=1)
+ok(st(N1) == "accepted" and "tasdiqlandi, tez orada yetib boradi" in notes(cid_).text and f'id="b{N1}"' in pg("tasdiq") and f'id="b{N1}"' not in pg("yangi"), "tasdiqlandi, mijozga xabar bordi")
+act(N1, "yolga")
+act(N1, "ortga")
+ok(st(N1) == "accepted", "xato bosilsa orqaga qaytadi")
+act(N1, "yolga")
+act(N1, "yetkazildi")
+act(N1, "ortga")
+act(N1, "bekor", sabab="kech qoldi")
+ok(st(N1) == "delivered" and f"#{N1}" in seller.get("/sotuvchi/hisob").text and f"#{N2}" not in seller.get("/sotuvchi/hisob").text, "yetkazilgani hisobga tushadi va o'zgarmaydi")
+act(N2, "bekor", sabab=" ")
+ok(st(N2) == "new", "sababsiz bekor bo'lmaydi")
+act(N2, "bekor", sabab="Mijoz <voz> kechdi")
+ok(st(N2) == "cancelled" and "&lt;voz&gt;" in pg("bekor") and "<voz>" in notes(cid_).text, "bekor sababi mijozga boradi")
+ok(all(seller.get("/sotuvchi?tab=" + t_ + "&q=" + q_).status_code == 200 for t_ in ("yangi", "tasdiq", "yolda", "yetkazildi", "bekor", "xato") for q_ in ("", "atir")) and f'id="b{N1}"' in seller.get(f"/sotuvchi?tab=yetkazildi&q=%23{N1}").text, "bo'limlar va qidiruv")
 
 print("Xarita: joy belgilash, faqat tizimdagi joylar")
 with SessionLocal() as s:

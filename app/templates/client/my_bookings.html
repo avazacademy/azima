@@ -104,9 +104,9 @@
     </section>
     <section class="panel" id="buyurtmalar">
       <h2>Buyurtmalarim</h2>
-      {% set OS = {'new': ('warn','Yangi'), 'accepted': ('ok','Qabul qilindi'), 'shipping': ('ok',"Yo'lda"), 'delivered': ('ok','Yetkazildi'), 'cancelled': ('gray','Bekor')} %}
+      {% set OS = {'new': 'warn', 'accepted': 'ok', 'shipping': 'ok', 'delivered': 'ok', 'cancelled': 'gray'} %}
       {% for o in orders %}
-      <div class="line"><span class="grow"><b>#{{ o.id }} · {{ money(o.total) }} so'm</b><small>{% for it in o.items %}{{ it.product.name }} ×{{ it.qty }}{{ ', ' if not loop.last }}{% endfor %} · {{ "To'langan" if o.paid else ('Naqd' if o.method == 'naqd' else "To'lanmagan") }} · {{ o.created_at.strftime('%d.%m') }}</small></span><span class="tag {{ OS[o.status][0] }}">{{ OS[o.status][1] }}</span>{% if o.status == 'new' and not o.paid and o.method != 'naqd' %}<form method="post" action="/app/buyurtma/{{ o.id }}/tolash"><button class="wine-btn">To'lash</button></form>{% endif %}</div>
+      <div class="line"><span class="grow"><b>#{{ o.id }} · {{ money(o.total) }} so'm</b><small>{% for it in o.items %}{{ it.product.name }} ×{{ it.qty }}{{ ', ' if not loop.last }}{% endfor %} · {{ "To'langan" if o.paid else ('Naqd' if o.method == 'naqd' else "To'lanmagan") }} · {{ o.created_at.strftime('%d.%m') }}{% if o.cancel_reason %}<br>Sababi: {{ o.cancel_reason }}{% endif %}</small></span><span class="tag {{ OS[o.status] }}">{{ "Tasdiq kutilmoqda" if o.status == 'new' else o.state_name }}</span>{% if o.status == 'new' and not o.paid and o.method != 'naqd' %}<form method="post" action="/app/buyurtma/{{ o.id }}/tolash"><button class="wine-btn">To'lash</button></form>{% endif %}</div>
       {% else %}<div class="center-txt muted">Buyurtma yo'q. <a href="/app/dokon">Do'konga o'tish</a></div>{% endfor %}
     </section>
   </aside>

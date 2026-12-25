@@ -571,6 +571,14 @@ def cancel_order(db: Session, o: m.Order, allowed: tuple) -> bool:
     return True
 
 
+def notify_order(db: Session, o: m.Order):
+    """Sotuvchiga yangi buyurtma. Mijozning raqami va manzili xabarda emas, sahifada: buyurtma yopilsa xabarda qolib ketmasin."""
+    items = "\n".join(f"• {it.product.name} × {it.qty}" for it in o.items)
+    how = "naqd" if o.method == "naqd" else "kartadan to'langan"
+    notify(db, o.seller_id, f"🛍 Yangi buyurtma #{o.id}\n{items}\nJami: {money(o.total)} so'm, {how}\n"
+                            f"Mijozga qo'ng'iroq qilib, buyurtmani tasdiqlang.", _chat_button("/sotuvchi", "Buyurtmani ochish"))
+
+
 def order_sales(o: m.Order) -> int:
     """Do'kon savdosi: yetkazib berish haqisiz, bonus bilan yopilgan qismi ham sotuvga kiradi."""
     return o.total - o.delivery_fee + o.bonus_used
@@ -958,9 +966,9 @@ def waiting_questions(db: Session, cosmet_id: int) -> int:
         m.User.cosmet_id == cosmet_id, m.ChatMessage.id.in_(last), m.ChatMessage.from_client == True)) or 0  # noqa: E712
 
 
-def _chat_button(path: str) -> dict:
-    """Suhbat Telegram ichida ochiladi, hisobga o'zi kiradi."""
-    return {"inline_keyboard": [[{"text": "Suhbatni ochish", "web_app": {"url": settings.PUBLIC_URL.rstrip("/") + path}}]]}
+def _chat_button(path: str, text: str = "Suhbatni ochish") -> dict:
+    """Sahifa Telegram ichida ochiladi, hisobga o'zi kiradi."""
+    return {"inline_keyboard": [[{"text": text, "web_app": {"url": settings.PUBLIC_URL.rstrip("/") + path}}]]}
 
 
 def _poke_chat(db: Session, client: m.User):

@@ -452,9 +452,9 @@ def checkout(request: Request, delivery: str = Form("home"), address: str = Form
     request.session["cart"] = {}
     if method == "naqd":
         for o in created:
-            sv.notify(db, o.seller_id, f"Yangi buyurtma #{o.id} (naqd)")
+            sv.notify_order(db, o)
         db.commit()
-        flash(request, "Buyurtma qabul qilindi. To'lov yetkazilganda naqd.", "ok")
+        flash(request, "Buyurtma yuborildi. Do'kon siz bilan bog'lanib tasdiqlaydi, to'lov olganda naqd.", "ok")
         return redirect("/app/yozilishlarim#buyurtmalar")
     total = sum(o.total for o in created)
     # Bir necha sotuvchi bo'lsa ham to'lov bitta: buyurtmalar faqat shu to'lov o'tgach "to'langan" bo'ladi

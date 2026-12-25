@@ -89,7 +89,7 @@ def apply_paid(db: Session, p: m.Payment):
     elif p.purpose == "order":
         for order in payment_orders(db, p):
             order.paid = True
-            sv.notify(db, order.seller_id, f"Yangi buyurtma #{order.id} to'landi")
+            sv.notify_order(db, order)
     elif p.purpose == "question":
         db.add(m.ChatMessage(client_id=user.id, from_client=True, text=p.meta, paid_extra=True))
     elif p.purpose == "shop_fee":

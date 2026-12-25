@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&display=swap">
 <link rel="stylesheet" href="/static/css/client.css?v=8">
 <link rel="stylesheet" href="/static/css/pages.css?v=14">{% endif %}
-{% if user and ui_role in ('seller', 'salon') %}<link rel="stylesheet" href="/static/css/seller.css?v=8">{% endif %}
+{% if user and ui_role in ('seller', 'salon') %}<link rel="stylesheet" href="/static/css/seller.css?v=9">{% endif %}
 {% if user and ui_role == 'salon' %}<link rel="stylesheet" href="/static/css/owner.css?v=9">{% endif %}
 {% if user and ui_role == 'admin' %}<link rel="stylesheet" href="/static/css/admin.css?v=3">{% endif %}
 </head>
@@ -63,7 +63,7 @@
 
 <nav class="tabbar {{ 'dk' if ui_role == 'admin' }}">
   {% for id, label, href, ic in tabs %}
-  <a href="{{ href }}" class="{{ 'on' if active == id }}">{{ icon(ic, 22, 1.8) }}<span>{{ 'Savollar' if id == 'savollar' else label }}</span>{% if id == 'savollar' and cosmet_new %}<em class="tab-n">{{ cosmet_new }}</em>{% endif %}</a>
+  <a href="{{ href }}" class="{{ 'on' if active == id }}">{{ icon(ic, 22, 1.8) }}<span>{{ 'Savollar' if id == 'savollar' else label }}</span>{% if id == 'savollar' and cosmet_new %}<em class="tab-n">{{ cosmet_new }}</em>{% endif %}{% if id == 'buyurtmalar' and new_count %}<em class="tab-n">{{ new_count }}</em>{% endif %}</a>
   {% endfor %}
 </nav>
 

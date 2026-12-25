@@ -38,7 +38,7 @@ Bor ma'lumotga tegmasdan 6 ta demo salon va 3 ta demo do'kon qo'shish: `python -
 
 **Salon egasi:** jadval (kunni yopish bilan), so'rovlar, xizmatlar, mijozlar, aksiyalar, sharhlar, statistika.
 
-**Sotuvchi:** buyurtmalar, mahsulotlar, mijozlar, do'kon profili; hisobda savdo, naqd, karta, komissiya yoki oylik, qarz va to'lovlar daftari.
+**Sotuvchi:** buyurtmalar (yangi → mijozga qo'ng'iroq qilib tasdiqlash → yo'lda → yetkazildi; yetkazilgach hisobga tushadi), mahsulotlar, mijozlar, do'kon profili; hisobda savdo, naqd, karta, komissiya yoki oylik, qarz va to'lovlar daftari.
 
 **Mijoz:** salonga yozilish, do'kon va savat, obuna, bonuslar, teri testi, kosmetolog, to'y paketi.
 

@@ -1,53 +1,57 @@
 {% extends "base.html" %}
 {% block title %}Buyurtmalar{% endblock %}
 {% block content %}
-{% set ST = {'new': ('ok','Yangi'), 'accepted': ('warn','Qabul qilindi'), 'shipping': ('warn',"Yo'lda"), 'delivered': ('done','Yetkazildi'), 'cancelled': ('err','Bekor')} %}
-{% set ART = {} %}
-<div class="s-head">{{ icon('bag', 36, 1.6) }}<div><h1>Buyurtmalar</h1><p>Barcha buyurtmalar va ularning holati</p></div></div>
-
-{% macro grow(v) %}{% if v is not none %}<em class="{{ 'down' if v < 0 }}" title="O'tgan oyga nisbatan">{{ '+' if v > 0 }}{{ v }}% {{ '↓' if v < 0 else '↑' }}</em>{% endif %}{% endmacro %}
-<div class="s-stats four">
-  <div class="s-stat pink"><span>{{ icon('coins', 26) }}</span><div><small>Bugungi savdo</small><b>{{ mln(stats.today) }}</b></div></div>
-  <div class="s-stat rose"><span>{{ icon('bag', 26) }}</span><div><small>Yangi buyurtmalar</small><b>{{ counts.yangi }}</b>{{ grow(stats.new_g) }}</div></div>
-  <div class="s-stat green"><span>{{ icon('check', 26, 2) }}</span><div><small>Yakunlangan</small><b>{{ counts.yetkazildi }}</b>{{ grow(stats.done_g) }}</div></div>
-  <div class="s-stat gold"><span>{{ icon('coins', 26) }}</span><div><small>Jami savdo</small><b title="{{ money(stats.total) }} so'm">{{ mln(stats.total) }}</b>{{ grow(stats.sum_g) }}</div></div>
+{% set CLS = {'new': 'ok', 'accepted': 'warn', 'shipping': 'warn', 'delivered': 'done', 'cancelled': 'err'} %}
+{% set STEP = {'new': 0, 'accepted': 1, 'shipping': 2, 'delivered': 3} %}
+<div class="s-head">{{ icon('bag', 36, 1.6) }}<div><h1>Buyurtmalar</h1><p>Mijozga qo'ng'iroq qiling, tasdiqlang va yetkazib bering</p></div></div>
+<div id="ordTop" data-live>
+  <i id="ordLast" data-n="{{ last }}" hidden></i>
+  <nav class="s-tabs or-tabs" aria-label="Holat">{% for k, t in [('yangi','Yangi'),('tasdiq','Tasdiqlangan'),('yolda',"Yo'lda"),('yetkazildi','Yetkazildi'),('bekor','Bekor')] %}<a href="?tab={{ k }}" class="{{ 'on' if tab == k }}">{{ t }} ({{ counts[k] }})</a>{% endfor %}</nav>
 </div>
-
-<div class="s-bar">
-  <nav class="s-tabs">{% for k, t in [('yangi','Yangi'),('yolda',"Yo'lda"),('yetkazildi','Yetkazildi'),('bekor','Bekor qilingan')] %}<a href="?tab={{ k }}" class="{{ 'on' if tab == k }}">{{ t }} ({{ counts[k] }})</a>{% endfor %}</nav>
-  <form class="s-search">{{ icon('search', 18, 2) }}<input type="hidden" name="tab" value="{{ tab }}"><input name="q" value="{{ q }}" aria-label="Buyurtma qidirish" placeholder="Buyurtma raqami, mijoz yoki mahsulot..."></form>
-</div>
+<a class="or-new" id="ordNew" href="?tab=yangi" hidden>{{ icon('bell', 18, 2) }} Yangi buyurtma keldi. Ko'rish</a>
+<div class="s-bar"><form class="s-search">{{ icon('search', 18, 2) }}<input type="hidden" name="tab" value="{{ tab }}"><input name="q" value="{{ q }}" aria-label="Buyurtma qidirish" placeholder="Raqam, mijoz, telefon yoki mahsulot"></form>
+  {% if tab == 'yetkazildi' %}<a class="soft-btn" href="/sotuvchi/hisob">{{ icon('wallet', 18) }} Hisob-kitob</a>{% endif %}</div>
 {% if low %}<div class="s-low">{{ icon('alert', 20) }}<span><b>Kam qoldi:</b> {% for p in low %}{{ p.name }} — {{ p.stock }} dona{{ ', ' if not loop.last }}{% endfor %}</span></div>{% endif %}
 
-<section class="s-table">
-  <div class="s-row s-th"><span>Buyurtma</span><span>Mijoz</span><span>Mahsulot(lar)</span><span>Summa</span><span>Holat</span><span>Sana</span><span></span></div>
-  {% for o in rows %}
-  <article class="s-order">
-    <div class="s-row">
-      <span><em class="s-id">#{{ o.id }}</em></span>
-      <span class="s-who"><i class="av">{{ o.client.initials }}</i><span><b>{{ o.client.full_name }}</b><small>{{ pretty_phone(o.client.phone) }}</small></span></span>
-      <span class="s-items">{% for it in o.items %}<span class="s-item"><img src="{{ it.product.image or '/static/img/pages/' ~ ART.get(it.product.category, 'cat-cream') ~ '.jpg' }}" alt=""><span><b>{{ it.product.name }}</b><small>×{{ it.qty }}</small></span></span>{% endfor %}</span>
-      <span class="s-sum"><b>{{ money(o.total) }} so'm</b><br><em class="s-st {{ 'gray' if o.method == 'naqd' else ('ok' if o.paid else 'warn') }}" style="margin-top:4px">{{ 'Naqd' if o.method == 'naqd' else (PAY_NAMES.get(o.method, o.method) ~ (" ✓" if o.paid else ' kutilmoqda')) }}</em></span>
-      <span><em class="s-st {{ ST[o.status][0] }}">{{ ST[o.status][1] }}</em></span>
-      <span class="s-date">{% if o.created_at.date() == today %}Bugun{% else %}{{ dayname(o.created_at.date()) }}{% endif %}, {{ o.created_at.strftime('%H:%M') }}</span>
-      <button type="button" class="s-more" aria-label="Batafsil" aria-expanded="false" onclick="var a=this.closest('article');this.setAttribute('aria-expanded',a.classList.toggle('open'))">{{ icon('more', 22, 3) }}</button>
-    </div>
-    {% if o.status in ('new','accepted','shipping') %}
-    <div class="s-acts">
-      {% if o.status == 'new' %}<form method="post" action="/sotuvchi/buyurtma/{{ o.id }}/qabul"><button class="wine-btn">Qabul qilish</button></form>
-      {% elif o.status == 'accepted' %}<form method="post" action="/sotuvchi/buyurtma/{{ o.id }}/yolga"><button class="wine-btn">Yo'lga chiqdi</button></form>
-      {% else %}<form method="post" action="/sotuvchi/buyurtma/{{ o.id }}/yetkazildi"><button class="wine-btn">Yetkazildi deb belgilash</button></form>{% endif %}
-      <form method="post" action="/sotuvchi/buyurtma/{{ o.id }}/bekor" onsubmit="return confirm('Buyurtma bekor qilinsinmi?')"><button class="soft-btn">Bekor qilish</button></form>
-    </div>
-    {% endif %}
-    <div class="s-extra">
-      <div><small>Yetkazish</small><b>{% if o.delivery == 'pickup' %}Salondan olib ketadi{% if o.pickup_salon %} · {{ o.pickup_salon.name }}{% endif %}{% else %}{{ o.address }}{% endif %}</b></div>
-      <div><small>To'lov</small><b>{% if o.paid %}To'langan · {{ o.method|capitalize }}{% elif o.method == 'naqd' %}Naqd{% else %}To'lov kutilmoqda{% endif %}</b></div>
-      <div><small>Yetkazib berish haqi</small><b>{{ money(o.delivery_fee) }} so'm</b></div>
-    </div>
-  </article>
-  {% else %}
-  <div class="s-empty"><img src="/static/img/seller/bag.jpg" alt=""><h3>{{ 'Hech narsa topilmadi' if q else "Buyurtma yo'q" }}</h3><p>{{ "Boshqa so'z bilan qidirib ko'ring." if q else "Bu bo'limda hozircha buyurtma yo'q." }}</p></div>
-  {% endfor %}
-</section>
+<div class="or-list">
+{% for o in rows %}{% set P = '/sotuvchi/buyurtma/' ~ o.id %}{% set here = o.client.role != 'deleted' %}{% set open = o.status in STEP and o.status != 'delivered' %}{% set wait = o.method != 'naqd' and not o.paid %}
+<article class="or" id="b{{ o.id }}">
+  <header><em class="s-id">#{{ o.id }}</em><span class="s-date">{{ 'Bugun' if o.created_at.date() == today else dayname(o.created_at.date()) }}, {{ o.created_at.strftime('%H:%M') }}</span><em class="s-st {{ CLS[o.status] }}">{{ o.state_name }}</em></header>
+  {% if o.status in STEP %}<ol class="or-steps" aria-label="Bosqich">{% for t in ['Yangi', 'Tasdiqlandi', 'Tayyor' if o.delivery == 'pickup' else "Yo'lda", 'Olib ketildi' if o.delivery == 'pickup' else 'Yetkazildi'] %}<li class="{{ 'on' if loop.index0 <= STEP[o.status] }}">{{ t }}</li>{% endfor %}</ol>{% endif %}
+  <div class="or-grid">
+    <div class="or-box"><small>Mijoz</small><b>{{ o.client.full_name }}</b>{% if here %}<a class="or-tel" href="tel:{{ o.client.phone }}">{{ pretty_phone(o.client.phone) }}</a>{% endif %}
+      {% if here and open %}<div class="or-call"><a class="wine-btn" href="tel:{{ o.client.phone }}">{{ icon('phone', 17, 2) }} Qo'ng'iroq</a><a class="soft-btn" href="https://t.me/{{ o.client.phone }}" target="_blank" rel="noopener">{{ icon('send', 17, 2) }} Telegram</a></div>{% endif %}</div>
+    <div class="or-box"><small>{{ 'Olib ketadi' if o.delivery == 'pickup' else 'Yetkazish manzili' }}</small><b>{% if o.delivery == 'pickup' %}{{ o.pickup_salon.name if o.pickup_salon else "Do'kondan" }}{% if o.pickup_salon and o.pickup_salon.address %}<br><span class="or-sub">{{ o.pickup_salon.address }}</span>{% endif %}{% else %}{{ o.address or '—' }}{% endif %}</b></div>
+    <div class="or-box"><small>Mahsulotlar</small>{% for it in o.items %}<div class="or-item">{% if it.product.image %}<img src="{{ it.product.image }}" alt="">{% endif %}<span>{{ it.product.name }}</span><b>{{ it.qty }} dona</b></div>{% endfor %}</div>
+    <div class="or-box"><small>To'lov</small><b class="or-sum">{{ money(o.total) }} so'm</b><span class="or-sub">{% if o.method == 'naqd' %}{{ 'Naqd olindi' if o.paid else 'Naqd, topshirganda olasiz' }}{% elif o.paid %}{{ PAY_NAMES.get(o.method, o.method) }} orqali to'langan{% else %}{{ PAY_NAMES.get(o.method, o.method) }}, to'lov kutilmoqda{% endif %}{% if o.delivery_fee %}<br>Shundan yetkazish: {{ money(o.delivery_fee) }} so'm{% endif %}</span></div>
+  </div>
+  {% if o.status == 'cancelled' and o.cancel_reason %}<p class="or-note"><b>Sababi:</b> {{ o.cancel_reason }}</p>{% endif %}
+  {% if open %}<footer>
+    {% if o.status == 'new' and wait %}<p class="or-note">Mijoz hali kartadan to'lamagan. To'lov tushgach tasdiqlaysiz, bir soatda to'lanmasa o'zi bekor bo'ladi.</p>
+    {% elif o.status == 'new' %}<form method="post" action="{{ P }}/qabul" class="or-ok">
+      <label><input type="checkbox" name="boglandi" value="1" required> Mijoz bilan gaplashdim, buyurtma va manzil to'g'ri</label>
+      <button class="wine-btn">{{ icon('check', 18, 2.4) }} Tasdiqlash</button></form>
+    {% else %}<div class="or-go">
+      {% if o.status == 'accepted' %}<form method="post" action="{{ P }}/yolga"><button class="wine-btn">{{ icon('truck', 18) }} {{ 'Olib ketishga tayyor' if o.delivery == 'pickup' else "Yo'lga chiqdi" }}</button></form>{% endif %}
+      <form method="post" action="{{ P }}/yetkazildi" onsubmit="return confirm('Mijoz mahsulotni oldimi{{ ' va pulini berdimi' if o.method == 'naqd' }}? Buyurtma hisob-kitobga o\'tadi, keyin o\'zgartirib bo\'lmaydi.')"><button class="{{ 'wine-btn' if o.status == 'shipping' else 'soft-btn' }}">{{ icon('check', 18, 2.4) }} {{ 'Olib ketildi' if o.delivery == 'pickup' else 'Yetkazildi' }}</button></form>
+      {% if o.status == 'shipping' %}<form method="post" action="{{ P }}/ortga"><button class="soft-btn">Orqaga qaytarish</button></form>{% endif %}</div>{% endif %}
+    <details class="or-x"><summary>Bekor qilish</summary><form method="post" action="{{ P }}/bekor"><input name="sabab" maxlength="200" minlength="3" required aria-label="Bekor qilish sababi" placeholder="Sababi: masalan, mijoz voz kechdi"><button class="soft-btn">Bekor qilish</button><small>Mijoz bu sababni ko'radi.{% if o.paid %} To'langan puli qaytariladi.{% endif %}</small></form></details>
+  </footer>{% endif %}
+</article>
+{% else %}<div class="s-table"><div class="s-empty"><img src="/static/img/seller/bag.jpg" alt=""><h3>{{ 'Hech narsa topilmadi' if q else "Buyurtma yo'q" }}</h3><p>{{ "Boshqa so'z bilan qidirib ko'ring." if q else ("Yangi buyurtma tushsa, shu yerda chiqadi va xabar keladi." if tab == 'yangi' else "Bu bo'limda hozircha buyurtma yo'q.") }}</p></div></div>
+{% endfor %}
+</div>
+{% if more %}<p class="small muted">Oxirgi {{ rows|length }} tasi ko'rsatildi, qolganini qidiruvdan toping.</p>{% endif %}
+<script>
+(function () {  // yangi buyurtma kelsa: hech narsa boshlanmagan bo'lsa sahifa yangilanadi, aks holda tugma chiqadi
+  var top = document.getElementById('ordTop'), last = function () { return +document.getElementById('ordLast').dataset.n; }, had = last();
+  new MutationObserver(function () {
+    if (last() <= had) return;
+    had = last();
+    var busy = document.querySelector('.or-x[open], .or-ok input:checked') || /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName);
+    if (!busy && {{ 'true' if tab == 'yangi' and not q else 'false' }}) location.reload();
+    else document.getElementById('ordNew').hidden = false;
+  }).observe(top, {childList: true, subtree: true});
+})();
+</script>
 {% endblock %}

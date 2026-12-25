@@ -155,7 +155,7 @@ oid = o.id
 s.close()
 seller, _ = client("+998935551122")
 for a in ("qabul", "yolga", "yetkazildi"):
-    seller.post(f"/sotuvchi/buyurtma/{oid}/{a}")
+    seller.post(f"/sotuvchi/buyurtma/{oid}/{a}", data={"boglandi": 1})
 s = db()
 ok(s.get(m.Order, oid).status == "delivered", "buyurtma yetkazildi")
 s.close()

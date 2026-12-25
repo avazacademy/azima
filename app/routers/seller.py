@@ -1,4 +1,4 @@
-from datetime import date, datetime, timedelta
+from datetime import date
 from fastapi import APIRouter, Request, Depends, Form, UploadFile
 from sqlalchemy import select, func
 from sqlalchemy.orm import Session
@@ -9,7 +9,8 @@ from ..web import render, redirect, flash, require
 router = APIRouter(prefix="/sotuvchi")
 S = require(m.SELLER)
 
-TABS = {"yangi": ["new"], "yolda": ["accepted", "shipping"], "yetkazildi": ["delivered"], "bekor": ["cancelled"]}
+TABS = {"yangi": "new", "tasdiq": "accepted", "yolda": "shipping", "yetkazildi": "delivered", "bekor": "cancelled"}
+SHOWN = 100
 
 
 def new_orders(db: Session, user) -> int:
@@ -19,69 +20,77 @@ def new_orders(db: Session, user) -> int:
 sales = sv.order_sales
 
 
-def growth(now: int, before: int):
-    return round((now - before) * 100 / before) if before else None
-
-
 @router.get("")
 def orders(request: Request, tab: str = "yangi", q: str = "", db: Session = Depends(get_db), user=Depends(S)):
     pay.expire_orders(db)
-    tab = tab if tab in TABS else "yangi"
-    every = db.scalars(select(m.Order).where(m.Order.seller_id == user.id).order_by(m.Order.id.desc())).all()
-    counts = {k: sum(o.status in v for o in every) for k, v in TABS.items()}
-    rows = [o for o in every if o.status in TABS[tab]]
+    O, tab = m.Order, tab if tab in TABS else "yangi"
+    n = dict(db.execute(select(O.status, func.count(O.id)).where(O.seller_id == user.id).group_by(O.status)).all())
+    counts = {k: n.get(v, 0) for k, v in TABS.items()}
+    found = select(O).where(O.seller_id == user.id, O.status == TABS[tab]).order_by(O.id if tab in ("tasdiq", "yolda") else O.id.desc())
     needle = q.strip().lower().lstrip("#")
     if needle:
-        rows = [o for o in rows if needle in " ".join(
-            [str(o.id), o.client.full_name, o.client.phone] + [it.product.name for it in o.items]).lower()]
-    month = date.today().replace(day=1)
-    prev = (month - timedelta(days=1)).replace(day=1)
-    live = [o for o in every if o.status != "cancelled"]
-    done = [o for o in every if o.status == "delivered"]
-    in_month = lambda xs, start: [o for o in xs if (o.created_at.year, o.created_at.month) == (start.year, start.month)]
-    stats = {
-        "new_g": growth(len(in_month(live, month)), len(in_month(live, prev))),
-        "done_g": growth(len(in_month(done, month)), len(in_month(done, prev))),
-        "sum_g": growth(sum(map(sales, in_month(done, month))), sum(map(sales, in_month(done, prev)))),
-        "total": sum(map(sales, done)),
-        "today": sum(sales(o) for o in live if o.created_at.date() == date.today() and (o.paid or o.method == "naqd")),
-    }
+        digits = "".join(ch for ch in needle if ch.isdigit())
+        rows = [o for o in db.scalars(found).all() if needle in " ".join(
+            [str(o.id), o.client.full_name] + [it.product.name for it in o.items]).lower() or (len(digits) > 2 and digits in o.client.phone)]
+    else:
+        rows = db.scalars(found.limit(SHOWN + 1)).all()
     low = db.scalars(select(m.Product).where(m.Product.seller_id == user.id, m.Product.status == "active",
                                              m.Product.stock <= 3)).all()
-    return render(request, "seller/orders.html", db, user, "buyurtmalar", rows=rows, tab=tab, q=q, counts=counts,
-                  stats=stats, low=low, today=date.today(), new_count=counts["yangi"])
+    last = db.scalar(select(func.max(O.id)).where(O.seller_id == user.id, O.status == "new",
+                                                  (O.paid == True) | (O.method == "naqd"))) or 0  # noqa: E712
+    return render(request, "seller/orders.html", db, user, "buyurtmalar", rows=rows[:SHOWN], more=len(rows) > SHOWN, tab=tab, q=q,
+                  counts=counts, low=low, last=last, today=date.today(), new_count=counts["yangi"])
 
 
 @router.post("/buyurtma/{oid}/{action}")
-def order_action(oid: int, action: str, request: Request, db: Session = Depends(get_db), user=Depends(S)):
-    o = db.get(m.Order, oid)
+def order_action(oid: int, action: str, request: Request, boglandi: int = Form(0), sabab: str = Form(""),
+                 db: Session = Depends(get_db), user=Depends(S)):
+    o, sabab = db.get(m.Order, oid), " ".join(sabab.split())[:200]
     if not o or o.seller_id != user.id:
         return redirect("/sotuvchi")
-    nxt = {"qabul": ("new", "accepted", "Buyurtmangiz qabul qilindi"), "yolga": ("accepted", "shipping", "Buyurtmangiz yo'lda"),
-           "yetkazildi": ("shipping", "delivered", "Buyurtmangiz yetkazildi"), "bekor": (None, "cancelled", "Buyurtmangiz bekor qilindi")}
-    if action not in nxt:
-        return redirect("/sotuvchi")
-    need, new, text = nxt[action]
+    back = "/sotuvchi?tab=" + next((k for k, v in TABS.items() if v == o.status), "yangi")
+    pickup, no = o.delivery == "pickup", f"Buyurtmangiz #{o.id}"
+    where = o.pickup_salon.name if pickup and o.pickup_salon else user.shop_name
+    steps = {"qabul": (("new",), "accepted", f"{no} tasdiqlandi, " + (f"tayyor bo'lgach xabar beramiz. Olib ketish joyi: {where}." if pickup
+                                                                       else "tez orada yetib boradi.")),
+             "yolga": (("accepted",), "shipping", f"{no} " + (f"tayyor, olib ketishingiz mumkin: {where}." if pickup else "yo'lga chiqdi.")),
+             "ortga": (("shipping",), "accepted", ""),
+             "yetkazildi": (("accepted", "shipping"), "delivered", f"{no} topshirildi. Xaridingiz uchun rahmat!"),
+             "bekor": (sv.OPEN_ORDER, "cancelled", f"{no} bekor qilindi. Sababi: {sabab}")}
+    if action not in steps:
+        return redirect(back)
+    allowed, new, text = steps[action]
+    problem = ""
     if action == "qabul" and o.method != "naqd" and not o.paid:
-        flash(request, "Karta to'lovi hali tushmagan. To'lov kelgach qabul qilasiz.", "err")
-        return redirect("/sotuvchi")
-    moved = sv.cancel_order(db, o, ("new", "accepted", "shipping")) if new == "cancelled" else sv.move_order(db, o, (need,), new)
-    if not moved:
+        problem = "Karta to'lovi hali tushmagan. To'lov kelgach tasdiqlaysiz."
+    elif action == "qabul" and not boglandi:
+        problem = "Avval mijoz bilan bog'laning, keyin tasdiqlang"
+    elif action == "bekor" and len(sabab) < 3:
+        problem = "Bekor qilish sababini yozing"
+    if problem:
+        flash(request, problem, "err")
+        return redirect(back)
+    if not (sv.cancel_order(db, o, allowed) if new == "cancelled" else sv.move_order(db, o, allowed, new)):
         db.rollback()
-        return redirect("/sotuvchi")
-    if new == "cancelled" and o.paid and o.method != "naqd" and o.total > 0:
-        o.refund = "due"
-        sv.notify_admins(db, f"Buyurtma #{o.id} bekor bo'ldi: mijozga {sv.money(o.total)} so'm qaytarish kerak", o.client)
+        flash(request, "Bu buyurtma holati allaqachon o'zgargan", "err")
+        return redirect(back)
+    if new == "cancelled":
+        o.cancel_reason = sabab
+        if o.paid and o.method != "naqd" and o.total > 0:
+            o.refund = "due"
+            text += f"\n{sv.money(o.total)} so'm sizga qaytariladi."
+            sv.notify_admins(db, f"Buyurtma #{o.id} bekor bo'ldi: mijozga {sv.money(o.total)} so'm qaytarish kerak", o.client)
     if new == "delivered":
         o.paid = True
         sv.close_order(o)
         plan = sv.user_plan(db, o.client)
         pct = 7 if sv.has_premium(plan) else sv.BONUS_PCT
         sv.add_bonus(db, o.client, round((o.total - o.delivery_fee) * pct / 100), f"Buyurtma #{o.id}")
-    sv.notify(db, o.client_id, f"{text} (#{o.id})")
+    if text:
+        sv.notify(db, o.client_id, text)
     db.commit()
-    return redirect("/sotuvchi?tab=" + {"accepted": "yolda", "shipping": "yolda", "delivered": "yetkazildi",
-                                         "cancelled": "bekor"}.get(new, "yangi"))
+    flash(request, f"#{o.id}: {o.state_name}" + (". Mijozga xabar yuborildi" if text else ""), "ok")
+    return redirect("/sotuvchi?tab=" + next(k for k, v in TABS.items() if v == new))
 
 
 @router.get("/mahsulotlar")
