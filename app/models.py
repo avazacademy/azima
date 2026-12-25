@@ -483,10 +483,15 @@ class Complaint(Base):
 
 
 class Broadcast(Base):
+    """Admin e'loni: ko'pchilikka bir yo'la yuborilgan xabar."""
     __tablename__ = "broadcasts"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    title: Mapped[str] = mapped_column(String(100), default="")
     text: Mapped[str] = mapped_column(Text)
+    image: Mapped[str] = mapped_column(String(200), default="")
+    audience: Mapped[str] = mapped_column(String(20), default="")  # bo'sh: eski, sarlavhasiz ommaviy xabar
     recipients: Mapped[int] = mapped_column(Integer, default=0)
+    with_tg: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
 
 
@@ -494,8 +499,10 @@ class Notification(Base):
     __tablename__ = "notifications"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    title: Mapped[str] = mapped_column(String(100), default="")
     text: Mapped[str] = mapped_column(String(1000))
     image: Mapped[str] = mapped_column(String(200), default="")
+    broadcast_id: Mapped[int | None] = mapped_column(Integer, nullable=True)  # admin e'loni
     read: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
 

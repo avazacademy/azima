@@ -747,6 +747,36 @@ def admin_ids(db: Session) -> list[int]:
                                               m.User.is_blocked == False)).all()  # noqa: E712
 
 
+def audiences(db: Session) -> dict:
+    """E'lon kimlarga: kalit -> (nomi, sharti). Bloklangan va texnik hisoblar hech qachon kirmaydi."""
+    U, now = m.User, datetime.now()
+    live_subs = select(m.Subscription.user_id).where(m.Subscription.starts_at <= now, m.Subscription.expires_at > now)
+    paid = live_subs.where(m.Subscription.plan != "trial")
+    base = U.role.in_([m.CLIENT, m.SALON_OWNER, m.SELLER]) & (U.is_blocked == False)  # noqa: E712
+    return {"hamma": ("Hammaga", base), "mijoz": ("Mijozlarga", base & (U.role == m.CLIENT)),
+            "premium": ("Premium a'zolarga", base & U.id.in_(paid)), "obunasiz": ("Premiumi yo'q mijozlarga", base & (U.role == m.CLIENT) & U.id.not_in(paid)),
+            "salon": ("Salon egalariga", base & (U.role == m.SALON_OWNER)), "dokon": ("Do'kon egalariga", base & (U.role == m.SELLER)),
+            "tanlangan": ("Tanlanganlarga", base)}
+
+
+def send_broadcast(db: Session, b: m.Broadcast, ids: list[int]) -> int:
+    where = audiences(db)[b.audience][1]
+    if b.audience == "tanlangan":
+        where &= m.User.id.in_(ids)
+    people = db.scalars(select(m.User).where(where)).all()
+    if not people:
+        return 0
+    b.recipients, b.with_tg = len(people), sum(1 for u in people if u.telegram_id or u.notify_tg)
+    db.add(b)
+    db.flush()
+    for u in people:
+        db.add(m.Notification(user_id=u.id, title=b.title, text=b.text, image=b.image, broadcast_id=b.id))
+        live.poke(db, u.id)
+        if u.telegram_id or u.notify_tg:
+            tg.queue_message(db, u.telegram_id or u.notify_tg, f"📢 {b.title}\n\n{b.text}", photo=b.image)
+    return b.recipients
+
+
 def notify_admins(db: Session, text: str, about: m.User):
     """Adminlarga xabar; tugma shu foydalanuvchi bilan yozishmani ochadi."""
     button = ("Unga yozish", f"{settings.PUBLIC_URL.rstrip('/')}/admin/yozishmalar?u={about.id}")

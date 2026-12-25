@@ -25,11 +25,9 @@
     <section class="a-card"><h2>{{ icon('alert', 20) }} Bajarish kerak</h2>
       {% for href, t, n in [('/admin/salonlar?tab=pending','Yangi salonlarni tasdiqlash',todo.salons),('/admin/mahsulotlar','Mahsulotlarni tekshirish',todo.products),('/admin/tolovlar',"Pul qaytarish kerak",ov.refunds),('/admin/yozishmalar',"O'qilmagan xabarlar",unread_msgs),('/admin/shikoyatlar','Shikoyatlar',todo.complaints),('/admin/kosmetolog','Kosmetologga savollar',todo.chats)] %}
       <a class="a-line" href="{{ href }}"><span class="grow">{{ t }}</span><span class="a-n {{ 'hot' if n }}">{{ n or 0 }}</span></a>{% endfor %}</section>
-    <form method="post" action="/admin/xabar" class="a-card stack s10"><h2 style="margin:0">{{ icon('send', 20) }} Ommaviy xabar</h2>
-      <select name="kimga" class="in" aria-label="Kimga"><option value="all">Hammaga</option><option value="clients">Faqat mijozlarga</option><option value="salons">Faqat salonlarga</option></select>
-      <textarea name="text" class="in" required placeholder="Xabar matni…"></textarea>
-      <button class="btn bp">Yuborish</button>
-      {% for b in broadcasts %}<div class="xs muted">{{ b.created_at.strftime('%d.%m %H:%M') }} · {{ b.recipients }} kishiga: {{ b.text[:60] }}</div>{% endfor %}</form>
+    <section class="a-card stack s10"><h2 style="margin:0">{{ icon('bell', 20) }} E'lonlar</h2>
+      {% for b in broadcasts %}<div class="xs muted">{{ b.created_at.strftime('%d.%m %H:%M') }} · {{ b.recipients }} kishiga: {{ (b.title or b.text)[:60] }}</div>{% else %}<div class="xs muted">Hali e'lon yuborilmagan</div>{% endfor %}
+      <a class="btn bp" href="/admin/elon">E'lon yuborish</a></section>
   </div>
 </div>
 {% endblock %}

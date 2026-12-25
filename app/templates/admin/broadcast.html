@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% from "admin/_ui.html" import field, file %}
+{% block title %}E'lon yuborish{% endblock %}
+{% block content %}
+<div class="a-hero"><div><h1>E'lon yuborish</h1><p>Xabar saytdagi qo'ng'iroqchaga va Telegrami ulanganlarga botdan ham boradi</p></div></div>
+<div class="a-two"><div class="a-col">
+  <form method="post" class="a-card" enctype="multipart/form-data" id="elon"><h2>{{ icon('bell', 20) }} Yangi e'lon</h2>
+    <div class="a-form">
+      <div class="wide a-f"><span>Kimga</span><div class="a-checks">{% for k, (t, n) in kinds.items() %}<label><input type="radio" name="kimga" value="{{ k }}" data-n="{{ n }}" {{ 'checked' if (old.kimga or 'hamma') == k }}> {{ t }}{% if k != 'tanlangan' %} · {{ n }}{% endif %}</label>{% endfor %}</div></div>
+      <div class="wide" id="pick" hidden>
+        <div class="a-f"><label for="find">Odamlarni toping</label><input class="in" id="find" type="search" autocomplete="off" placeholder="Ism, telefon yoki login"></div>
+        <div id="found"></div>
+        <div class="a-checks mt12" id="chosen">{% for u in picked %}<label><input type="checkbox" name="ids" value="{{ u.id }}" checked> {{ u.full_name }}</label>{% endfor %}</div>
+      </div>
+      {{ field('Sarlavha', 'title', old.title, ph='Masalan: Yangi yil chegirmalari', wide=true, req=true, extra='maxlength=100') }}
+      <label class="f1 wide">Matni<textarea class="in" name="text" rows="6" maxlength="800" required style="height:auto;padding:12px 14px;resize:vertical" placeholder="Xabar matni">{{ old.text }}</textarea><small><span id="len">0</span> / 800</small></label>
+      <div class="wide">{{ file('Rasm (ixtiyoriy)', 'photo') }}</div>
+    </div>
+    <button class="btn bp mt12" id="go">Yuborish</button></form>
+</div><div class="a-col">
+  <section class="a-card"><h2>{{ icon('eye', 20) }} Ko'rinishi</h2><div style="border:1px solid var(--line2);border-radius:14px;padding:14px;overflow-wrap:anywhere"><img id="pi" alt="" hidden style="width:100%;max-height:220px;object-fit:cover;border-radius:12px;margin-bottom:10px"><b id="pt" style="font-size:16px"></b><div id="px" style="white-space:pre-line;margin-top:3px"></div></div></section>
+  <section class="a-card"><h2>{{ icon('list', 20) }} Yuborilganlar</h2>
+  {% for b in rows %}<div class="a-line" style="align-items:flex-start">{% if b.image %}<img src="{{ b.image }}" alt="" loading="lazy" style="width:54px;height:54px;border-radius:12px;object-fit:cover">{% endif %}<span class="grow"><b>{{ b.title or b.text[:60] }}</b><small>{{ b.created_at.strftime('%d.%m.%Y %H:%M') }}{% if b.audience in kinds %} · {{ kinds[b.audience][0] }}{% endif %}</small><small>{{ b.recipients }} kishi{% if b.audience %}, saytda {{ seen.get(b.id, 0) }} tasi ko'rdi · Telegram: {{ b.with_tg }}{% endif %}</small></span>
+    {% if b.audience %}<form method="post" action="/admin/elon/{{ b.id }}/ochir"><button class="btn bg sm" onclick="return confirm('E\'lon saytdagi xabarlardan o\'chirilsinmi? Telegramga ketgani qoladi.')">O'chirish</button></form>{% endif %}</div>
+  {% else %}<p class="muted" style="margin:0">Hali e'lon yuborilmagan.</p>{% endfor %}</section>
+</div></div>
+<script>
+(function () {
+  var f = document.getElementById('elon'), pick = document.getElementById('pick'), find = document.getElementById('find'), found = document.getElementById('found'), chosen = document.getElementById('chosen'), go = document.getElementById('go'), timer, asked = 0;
+  function kind() { return f.querySelector('[name=kimga]:checked'); }
+  function people() { return kind().value === 'tanlangan' ? chosen.querySelectorAll(':checked').length : +kind().dataset.n; }
+  function show() {
+    pick.hidden = kind().value !== 'tanlangan';
+    document.getElementById('len').textContent = f.text.value.length;
+    document.getElementById('pt').textContent = f.title.value || 'Sarlavha';
+    document.getElementById('px').textContent = f.text.value || 'Xabar matni';
+    go.textContent = people() + ' kishiga yuborish'; go.disabled = !people();
+  }
+  f.addEventListener('input', show); f.addEventListener('change', show);
+  f.photo.addEventListener('change', function () { var i = document.getElementById('pi'), x = f.photo.files[0]; i.hidden = !x; if (x) i.src = URL.createObjectURL(x); });
+  find.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
+  find.addEventListener('input', function () {
+    clearTimeout(timer);
+    timer = setTimeout(function () {
+      var n = ++asked, q = find.value.trim();
+      if (q.length < 2) { found.textContent = ''; return; }
+      fetch('/admin/elon/izla?q=' + encodeURIComponent(q)).then(function (r) { return r.json(); }).then(function (rows) {
+        if (n !== asked) return;
+        found.textContent = rows.length ? '' : 'Hech kim topilmadi';
+        rows.forEach(function (u) {
+          var b = document.createElement('button'), t = document.createElement('span'), s = document.createElement('small'), a = document.createElement('b');
+          b.type = 'button'; b.className = 'a-line'; b.style.cssText = 'width:100%;background:none;border-width:0 0 1px;text-align:left;font:inherit;cursor:pointer';
+          t.className = 'grow'; a.textContent = u.name; s.textContent = u.info; t.append(a, s); b.append(t, "Qo'shish");
+          b.addEventListener('click', function () {
+            if (!chosen.querySelector('[value="' + u.id + '"]')) { var l = document.createElement('label'), i = document.createElement('input'); i.type = 'checkbox'; i.name = 'ids'; i.value = u.id; i.checked = true; l.append(i, ' ' + u.name); chosen.append(l); }
+            b.remove(); show();
+          });
+          found.append(b);
+        });
+      }).catch(function () { found.textContent = "Qidirib bo'lmadi, qayta urinib ko'ring"; });
+    }, 250);
+  });
+  f.addEventListener('submit', function (e) { if (go.disabled || !confirm(people() + " kishiga yuborilsinmi? Telegramga ketgan xabarni qaytarib bo'lmaydi.")) { e.preventDefault(); return; } go.disabled = true; go.textContent = 'Yuborilmoqda…'; });
+  addEventListener('pageshow', show); show();
+})();
+</script>
+{% endblock %}

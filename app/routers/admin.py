@@ -1,7 +1,7 @@
 import re
 from datetime import datetime, date, timedelta
 from fastapi import APIRouter, Request, Depends, Form, UploadFile, File
-from sqlalchemy import select, func, or_, update
+from sqlalchemy import delete, select, func, or_, update
 from sqlalchemy.orm import Session
 from ..db import get_db
 from .. import cardpay, models as m, services as sv, payments as pay, releases as rel, tg
@@ -100,25 +100,6 @@ def admin_login(request: Request, username: str = Form(""), password: str = Form
     sv.clear_fails(ip, key)
     request.session.clear()
     request.session["uid"], request.session["v"] = u.id, u.session_ver
-    return redirect("/admin")
-
-
-@router.post("/xabar")
-def broadcast(request: Request, text: str = Form(...), kimga: str = Form("all"), db: Session = Depends(get_db), user=Depends(A)):
-    text = text.strip()
-    if not text:
-        return redirect("/admin")
-    q = select(m.User).where(m.User.is_blocked == False)  # noqa
-    if kimga == "clients":
-        q = q.where(m.User.role == m.CLIENT)
-    elif kimga == "salons":
-        q = q.where(m.User.role == m.SALON_OWNER)
-    users = db.scalars(q).all()
-    for u in users:
-        sv.notify(db, u.id, text)
-    db.add(m.Broadcast(text=text, recipients=len(users)))
-    db.commit()
-    flash(request, f"{len(users)} foydalanuvchiga yuborildi", "ok")
     return redirect("/admin")
 
 
@@ -821,7 +802,78 @@ def refund_done(oid: int, request: Request, db: Session = Depends(get_db), user=
     return redirect("/admin/tolovlar")
 
 
-# ---------------- Shikoyatlar ----------------
+# ---------------- E'lon ----------------
+@router.get("/elon")
+def broadcasts(request: Request, db: Session = Depends(get_db), user=Depends(A)):
+    rows = db.scalars(select(m.Broadcast).order_by(m.Broadcast.id.desc()).limit(30)).all()
+    seen = dict(db.execute(select(m.Notification.broadcast_id, func.count()).where(
+        m.Notification.broadcast_id.in_([b.id for b in rows]), m.Notification.read == True).group_by(m.Notification.broadcast_id)).all())  # noqa: E712
+    kinds = sv.audiences(db)
+    old = request.session.pop("elon_form", {})
+    return render(request, "admin/broadcast.html", db, user, "elon", rows=rows, seen=seen, old=old,
+                  picked=db.scalars(select(m.User).where(m.User.id.in_(old.get("ids", [])))).all(),
+                  kinds={k: (t, db.scalar(select(func.count(m.User.id)).where(w)) or 0) for k, (t, w) in kinds.items()})
+
+
+@router.get("/elon/izla")
+def broadcast_find(q: str = "", db: Session = Depends(get_db), user=Depends(A)):
+    """Tanlanganlar uchun qidiruv."""
+    q, U = q.strip()[:60], m.User
+    if len(q) < 2:
+        return []
+    like, digits = f"%{q}%", "".join(c for c in q if c.isdigit())
+    conds = [(U.first_name + " " + U.last_name).ilike(like), U.username.ilike(like), U.shop_name.ilike(like)]
+    if len(digits) >= 3:
+        conds.append(U.phone.ilike(f"%{digits}%"))
+    rows = db.scalars(select(U).where(sv.audiences(db)["tanlangan"][1], or_(*conds)).order_by(U.first_name).limit(12)).all()
+    return [{"id": u.id, "name": u.full_name, "info": sv.pretty_phone(u.phone)} for u in rows]
+
+
+@router.post("/elon")
+async def broadcast_send(request: Request, db: Session = Depends(get_db), user=Depends(A)):
+    f = await request.form()
+    get = lambda k: str(f.get(k) or "").replace("\r", "").strip()
+    ids = [int(i) for i in f.getlist("ids") if str(i).isdigit()][:500]
+    b = m.Broadcast(title=" ".join(get("title").split())[:100], text=get("text")[:800], audience=get("kimga"))
+    photo, problem = f.get("photo"), ""
+    last = db.scalar(select(m.Broadcast).order_by(m.Broadcast.id.desc()))
+    if not b.title or not b.text:
+        problem = "Sarlavha va matnni yozing"
+    elif b.audience not in sv.audiences(db):
+        problem = "Kimga yuborishni tanlang"
+    elif b.audience == "tanlangan" and not ids:
+        problem = "Kamida bitta odamni tanlang"
+    elif last and (last.title, last.text, last.audience) == (b.title, b.text, b.audience) and b.audience != "tanlangan" \
+            and last.created_at > datetime.now() - timedelta(minutes=10):  # tugma ikki marta bosilsa
+        problem = "Xuddi shu e'lon hozirgina yuborildi"
+    elif getattr(photo, "filename", ""):
+        b.image = await sv.save_upload(photo) if not photo.filename.lower().endswith((".pdf", ".gif")) else ""
+        problem = "" if b.image else "Rasm saqlanmadi. JPG, PNG yoki WEBP rasm tanlang, 8 MB gacha"
+    if not problem and not sv.send_broadcast(db, b, ids):
+        sv.drop_uploads([b.image])
+        problem = "Bu guruhda hozir hech kim yo'q"
+    if problem:
+        request.session["elon_form"] = dict(title=b.title, text=b.text, kimga=b.audience[:20], ids=ids[:50])
+        flash(request, problem, "err")
+        return redirect("/admin/elon")
+    db.commit()
+    flash(request, f"E'lon {b.recipients} kishiga yuborildi, {b.with_tg} tasiga Telegramda ham boradi", "ok")
+    return redirect("/admin/elon")
+
+
+@router.post("/elon/{bid}/ochir")
+def broadcast_delete(bid: int, request: Request, db: Session = Depends(get_db), user=Depends(A)):
+    b = db.get(m.Broadcast, bid)
+    if b:
+        image = b.image
+        db.execute(delete(m.Notification).where(m.Notification.broadcast_id == bid))
+        db.delete(b)
+        db.commit()
+        sv.drop_uploads([image])
+        flash(request, "E'lon saytdan o'chirildi. Telegramga ketganlari o'sha yerda qoladi.", "ok")
+    return redirect("/admin/elon")
+
+
 # ---------------- Sovg'a o'yini ----------------
 @router.get("/sovga")
 def giveaway(request: Request, db: Session = Depends(get_db), user=Depends(A)):
