@@ -106,7 +106,7 @@ def tg_register_finish(request: Request, first_name: str = Form(""), last_name: 
         return redirect("/tg/royxat")
     if db.scalar(select(m.User.id).where(m.User.phone == reg["phone"])):
         request.session.pop("tg_reg")
-        flash(request, "Bu raqam allaqachon ro'yxatdan o'tgan. Kiring.", "err")
+        flash(request, sv.PHONE_TAKEN, "err")
         return redirect("/kirish")
     u = m.User(phone=reg["phone"], role=m.CLIENT, first_name=reg["first_name"], last_name=reg["last_name"],
                region=region, district=district, referral_code=sv.gen_code(6))
@@ -144,22 +144,25 @@ ASK_PHONE = {"keyboard": [[{"text": "📱 Raqamimni yuborish", "request_contact"
 
 
 def _on_contact(db, chat_id: int, sender: int | None, card: dict):
-    """Ro'yxatdan o'tish kodi faqat raqamning haqiqiy egasiga beriladi."""
+    """Saytdagi ro'yxatni faqat raqamning haqiqiy egasi tasdiqlaydi."""
     say = lambda t, kb={"remove_keyboard": True}: tg.queue_message(db, chat_id, t, kb)  # noqa: E731
     if not sender or card.get("user_id") != sender:
         return say("Faqat o'zingizning raqamingizni pastdagi tugma orqali yuboring.", ASK_PHONE)
     ph = sv.normalize_phone(str(card.get("phone_number", "")))
-    if db.scalar(select(m.User.id).where(m.User.phone == ph)):
-        return say("Bu raqam allaqachon ro'yxatdan o'tgan. Saytga login va parolingiz bilan kiring.")
-    say(sv.telegram_code(db, ph, sender) or f"{sv.pretty_phone(ph)} raqami uchun kod so'ralmagan yoki muddati o'tgan. "
-        "Saytda ro'yxatdan o'tishda aynan shu raqamni yozing yoki «Yangi kod olish» ni bosing, keyin raqamni qayta yuboring.")
+    done, answer = sv.confirm_signup(db, ph, sender)
+    say(answer) if done else say(answer, ASK_PHONE)
 
 
 def _on_message(db, chat_id: int, text: str, is_text: bool):
     say = lambda t: tg.queue_message(db, chat_id, t)  # noqa: E731
     if text.startswith("/start"):
-        if text[6:].strip() == "kod":
-            return tg.queue_message(db, chat_id, "Tasdiqlash kodini olish uchun pastdagi «Raqamimni yuborish» tugmasini bosing.", ASK_PHONE)
+        if text[6:].strip().startswith("royxat_"):
+            row = sv.open_signup_link(db, text[6:].strip()[7:], chat_id)
+            if not row:
+                return say("Havola eskirgan. Saytga qaytib, «Telegram orqali tasdiqlash» tugmasini qayta bosing.")
+            return tg.queue_message(db, chat_id, f"Azima saytida {sv.pretty_phone(row.phone)} raqamiga hisob ochilmoqda.\n\n"
+                                    "Tasdiqlash uchun pastdagi «Raqamimni yuborish» tugmasini bosing. "
+                                    "Saytda o'zingiz ro'yxatdan o'tmayotgan bo'lsangiz, raqamni yubormang.", ASK_PHONE)
         aid = tg.read_admin_code(text[6:].strip())
         admin = db.get(m.User, aid) if aid else None
         if admin and admin.role == m.ADMIN:

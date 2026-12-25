@@ -1,5 +1,5 @@
 """Bo'sh bazada: salonlar (bepul), do'konlar, Click va Payme.  python -m tests.test_manage_pay"""
-import base64, hashlib, os, sys, tempfile
+import base64, hashlib, os, re, sys, tempfile
 from datetime import date, datetime, timedelta
 
 os.environ.update(SECRET_KEY="test", ADMIN_PASSWORD="test-admin", SMS_MODE="test", TEST_SMS_CODE="1111", PAYMENT_MODE="live",
@@ -354,7 +354,7 @@ with SessionLocal() as s:
     demo.add(s)
     ok("Gulshan SPA" in cl.get("/app/salonlar").text and count() == new, "qayta ochiladi")
 
-print("10. Kod Telegram bot orqali, salon raqami Premium'da")
+print("10. Telegram orqali tasdiqlash, salon raqami Premium'da")
 from app import tg  # noqa: E402
 sal2 = get(m.Salon, m.Salon.name == "Gulshan SPA")
 secret_no = sal2.phone.replace(" ", "")
@@ -387,23 +387,38 @@ nt = TestClient(app)
 post(nt, "/royxat/1", first_name="Sabo", phone=T, agree="1", region="Surxondaryo viloyati", district="Denov")
 post(nt, "/royxat/2", username="sabo", password="parol123", password2="parol123")
 html = nt.get("/royxat?qadam=3").text
-code = get(m.SmsCode).code
-ok("?start=kod" in html and f"kodi — {code}" not in html and "yuborildi" not in html, "sahifa botga yo'llaydi, kod ekranda chiqmaydi")
-ok("request_contact" in str(bot(501, text="/start kod")[2]), "bot raqam so'raydi")
+link = lambda h: re.search(r"\?start=(royxat_[\w-]+)", h).group(1)  # noqa: E731
+start = link(html)
+wait = lambda c: c.post("/royxat/holat").json()["url"]  # noqa: E731
+card = lambda uid, ph, own=None: bot(uid, contact={"phone_number": ph, "user_id": own or uid})  # noqa: E731
+known = lambda: get(m.User, m.User.phone == T)  # noqa: E731
+ok('name="code"' not in html and "Telegram orqali tasdiqlash" in html and wait(nt) == "", "kod so'ralmaydi, sahifa botda tasdiqlashni kutadi")
+ok(len("/start " + start) <= 71 and link(nt.get("/royxat?qadam=3").text) == start, "sahifa yangilansa havola o'zgarmaydi")
 kb = bot(501, text="/start")[2]["inline_keyboard"]
 ok(kb[0][0]["web_app"]["url"] and kb[1][0]["url"].endswith("/ilova?tur=android"), "/start da ilovani yuklab olish tugmasi")
-ok(code not in bot(502, contact={"phone_number": T, "user_id": 501})[1], "birovning raqami bilan kod berilmaydi")
-ok(code not in bot(502, contact={"phone_number": T})[1], "egasi noma'lum kontaktga kod berilmaydi")
-ok(code not in bot(503, contact={"phone_number": "998907770011", "user_id": 503})[1], "boshqa raqamga kod berilmaydi")
-ok(code in bot(501, contact={"phone_number": T[1:], "user_id": 501})[1], "raqam egasiga kod keladi")
-post(nt, "/royxat/kod")
-code2 = get(m.SmsCode).code
-ok([x for x in list(tg._outbox.queue) if x[0] == 501 and code2 in x[1]], "yangi kod to'g'ri botga boradi")
-tg._outbox.queue.clear()
-wrong = f"{(int(code2) + 1) % 10000:04d}"
-ok(post(nt, "/royxat/3", code=wrong) == "/royxat?qadam=3", "noto'g'ri kod o'tmaydi")
-ok(post(nt, "/royxat/3", code=code2) == "/royxat/tayyor" and get(m.User).telegram_id == 501, "ro'yxatdan o'tdi, Telegram ulandi")
-ok("allaqachon" in bot(501, contact={"phone_number": T, "user_id": 501})[1], "bor raqamga kod berilmaydi")
+card(501, T)
+ok(not known(), "sayt havolasisiz yuborilgan raqam birovning formasini tasdiqlamaydi")
+ok("eskirgan" in bot(501, text="/start royxat_yolgon")[1], "noto'g'ri havola rad etiladi")
+ok("request_contact" in str(bot(502, text="/start " + start)[2]), "bot raqam so'raydi")
+card(502, T, 501)
+bot(502, contact={"phone_number": T})
+ok(not known(), "birovning kontakti qabul qilinmaydi")
+r = card(502, "998907770011")
+ok("mos kelmadi" in r[1] and "request_contact" in str(r[2]) and not known() and wait(nt) == "", "boshqa raqam: hisob ochilmaydi")
+post(nt, "/royxat/3", code="")
+ok(not known(), "bo'sh kod bilan aylanib o'tib bo'lmaydi")
+post(nt, "/royxat/2", username="sabo", password="parol123", password2="parol123")
+ok("eskirgan" in bot(501, text="/start " + start)[1], "forma qayta yuborilsa eski havola ishlamaydi")
+start = link(nt.get("/royxat?qadam=3").text)
+bot(501, text="/start " + start)
+r = card(501, T[1:])
+ok("hisobingiz ochildi" in r[1] and known().telegram_id == 501 and known().username == "sabo", "raqam mos: hisob ochildi, Telegram ulandi")
+ok(get(m.Signup).data == "", "vaqtinchalik ma'lumot tozalandi")
+other = TestClient(app)
+post(other, "/royxat/1", first_name="Begona", phone=T, agree="1", region="Surxondaryo viloyati", district="Denov")
+ok("Bu raqamda hisob mavjud" in other.get("/royxat").text, "saytda: bu raqamda hisob mavjud")
+ok(wait(nt) == "/royxat/tayyor" and nt.get("/royxat/tayyor").status_code == 200 and "Sabo" in nt.get("/app/profil").text, "brauzer o'zi hisobga kirdi")
+ok("Bu raqamda hisob mavjud" in card(501, T)[1], "botda: bu raqamda hisob mavjud")
 ok(isinstance(tg._markup(("A", "https://a")), dict) and tg._markup({"remove_keyboard": True}) == {"remove_keyboard": True}, "bot tugmalari")
 settings.TELEGRAM_BOT_TOKEN = ""
 

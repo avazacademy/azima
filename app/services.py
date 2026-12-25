@@ -1,7 +1,7 @@
 """Biznes qoidalari: obuna, narx/chegirma, bo'sh vaqtlar, bonus, xabarnoma, to'lov (sinov rejimi)."""
-import logging, os, random, re, secrets, string, threading, time as _clock, uuid
+import json, logging, os, random, re, secrets, string, threading, time as _clock, uuid
 from datetime import datetime, date, time, timedelta
-from sqlalchemy import select, func, or_
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.orm import Session
 from . import models as m, tg
 from .config import settings
@@ -886,8 +886,10 @@ def clear_fails(ip: str, login: str):
         _fails.pop((ip, login), None)
 
 
-# ---------- tasdiqlash kodi: Telegram bot, SMS yoki sinov ----------
+# ---------- raqamni tasdiqlash: Telegram bot (kodsiz), SMS yoki sinov kodi ----------
 CODE_MINUTES = 10
+SIGNUP_MINUTES = 30
+PHONE_TAKEN = "Bu raqamda hisob mavjud. Login va parolingiz bilan kiring."
 
 
 def code_channel() -> str:
@@ -903,13 +905,9 @@ def _last_code(db: Session, phone: str) -> m.SmsCode | None:
 
 
 def send_sms_code(db: Session, phone: str) -> str:
-    channel, old = code_channel(), _last_code(db, phone)
+    channel = code_channel()
     code = settings.TEST_SMS_CODE if channel == "test" else f"{secrets.randbelow(10000):04d}"
-    row = m.SmsCode(phone=phone, code=code)
-    if channel == "telegram" and old and old.tg_id:  # raqamini botda tasdiqlagan: yangi kod to'g'ri o'sha chatga ketadi
-        row.tg_id = old.tg_id
-        tg.queue_message(db, row.tg_id, code_text(code), {"remove_keyboard": True})
-    db.add(row)
+    db.add(m.SmsCode(phone=phone, code=code))
     db.commit()
     if channel == "sms":
         _send_sms(phone, f"Azima tasdiqlash kodi: {code}")
@@ -918,17 +916,73 @@ def send_sms_code(db: Session, phone: str) -> str:
     return code
 
 
-def code_text(code: str) -> str:
-    return f"Azima tasdiqlash kodingiz: {code}\n\nUni saytdagi sahifaga kiriting. Kod {CODE_MINUTES} daqiqa ishlaydi, hech kimga bermang."
+def phone_taken(db: Session, phone: str) -> bool:
+    return db.scalar(select(m.User.id).where(m.User.phone == phone)) is not None
 
 
-def telegram_code(db: Session, phone: str, tg_id: int) -> str:
-    """Botda o'z raqamini ulashgan odamga kod matni; saytda ro'yxat boshlanmagan bo'lsa bo'sh."""
-    row = _last_code(db, phone)
-    if not row or datetime.now() - row.created_at > timedelta(minutes=CODE_MINUTES):
-        return ""
+def open_account(db: Session, reg: dict, tg_id: int | None = None) -> m.User:
+    """Ro'yxat formasidan mijoz hisobini ochadi. Raqam tasdiqlangan, raqam va login bo'sh bo'lishi kerak."""
+    u = m.User(phone=reg["phone"], role=m.CLIENT, first_name=reg["first_name"], last_name=reg.get("last_name", ""),
+               birth_date=reg.get("birth_date", ""), region=reg.get("region", ""), district=reg.get("district", ""),
+               username=reg["username"], password_hash=reg["password_hash"], referral_code=gen_code(6))
+    create_client(db, u, reg.get("referral", ""))
+    if tg_id and not db.scalar(select(m.User.id).where(m.User.telegram_id == tg_id)):
+        u.telegram_id = tg_id  # yozilish va eslatmalar ham shu botga keladi
+    notify_new_user(db, u)
+    return u
+
+
+def _signup_limit() -> datetime:
+    return datetime.now() - timedelta(minutes=SIGNUP_MINUTES)
+
+
+def find_signup(db: Session, token: str) -> m.Signup | None:
+    if not token:
+        return None
+    return db.scalar(select(m.Signup).where(m.Signup.token == token, m.Signup.created_at > _signup_limit()))
+
+
+def start_signup(db: Session, reg: dict) -> str:
+    """Botda tasdiqlash uchun kutish yozuvi. Eskirganlari (ichida parol xeshi bor) o'chiriladi."""
+    db.execute(delete(m.Signup).where(m.Signup.created_at <= _signup_limit()))
+    token = secrets.token_urlsafe(18)
+    db.add(m.Signup(token=token, phone=reg["phone"], data=json.dumps(reg)))
+    db.commit()
+    return token
+
+
+def drop_signup(db: Session, token: str):
+    """Forma qayta to'ldirilsa, eski havola bilan eski ma'lumotdagi hisob ochilmasin."""
+    if token:
+        db.execute(delete(m.Signup).where(m.Signup.token == token, m.Signup.user_id.is_(None)))
+        db.commit()
+
+
+def open_signup_link(db: Session, token: str, tg_id: int) -> m.Signup | None:
+    row = find_signup(db, token)
+    if not row or row.user_id:
+        return None
+    db.execute(update(m.Signup).where(m.Signup.tg_id == tg_id, m.Signup.id != row.id).values(tg_id=None))
     row.tg_id = tg_id
-    return code_text(row.code)
+    return row
+
+
+def confirm_signup(db: Session, phone: str, tg_id: int) -> tuple[bool, str]:
+    """Botda o'z raqamini ulashgan odam: raqam saytdagiga teng bo'lsa hisob ochiladi. (tugadimi, javob)."""
+    if phone_taken(db, phone):
+        return True, PHONE_TAKEN
+    row = db.scalar(select(m.Signup).where(m.Signup.tg_id == tg_id, m.Signup.user_id.is_(None),
+                                           m.Signup.created_at > _signup_limit()).order_by(m.Signup.id.desc()))
+    if not row:
+        return True, "Avval saytda ro'yxatdan o'tish formasini to'ldiring, keyin u yerdagi «Telegram orqali tasdiqlash» tugmasini bosing."
+    if row.phone != phone:
+        return False, (f"Raqam mos kelmadi. Saytda {pretty_phone(row.phone)} yozilgan, Telegramingiz raqami esa {pretty_phone(phone)}. "
+                       "Saytda «Orqaga» qaytib raqamni to'g'rilang yoki shu raqamdagi Telegramdan tasdiqlang.")
+    reg = json.loads(row.data)
+    if db.scalar(select(m.User.id).where(m.User.username == reg["username"])):
+        return True, "Tanlagan loginingiz band bo'lib qoldi. Saytga qaytib boshqa login tanlang."
+    row.user_id, row.data = open_account(db, reg, tg_id).id, ""
+    return True, f"✅ Raqam tasdiqlandi, hisobingiz ochildi!\n\nLogin: {reg['username']}\n\nSaytga qayting, u yerda hisobingizga o'zi kiradi."
 
 
 def _send_sms(phone: str, text: str):
@@ -949,15 +1003,15 @@ def _send_sms(phone: str, text: str):
         log.error("[SMS] Yuborib bo'lmadi: %s", e)
 
 
-def check_sms_code(db: Session, phone: str, code: str) -> m.SmsCode | None:
+def check_sms_code(db: Session, phone: str, code: str) -> bool:
     row = _last_code(db, phone)
     if not row or row.code != code.strip():
-        return None
+        return False
     if datetime.now() - row.created_at > timedelta(minutes=CODE_MINUTES):
-        return None
+        return False
     row.used = True
     db.commit()
-    return row
+    return True
 
 
 def normalize_phone(raw: str) -> str:

@@ -504,7 +504,18 @@ class SmsCode(Base):
     code: Mapped[str] = mapped_column(String(6))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
     used: Mapped[bool] = mapped_column(Boolean, default=False)
-    tg_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)  # kod so'ragan Telegram hisobi
+
+
+class Signup(Base):
+    """Saytda to'ldirilgan, Telegramda raqam tasdiqlanishini kutayotgan ro'yxat."""
+    __tablename__ = "signups"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    token: Mapped[str] = mapped_column(String(40), unique=True)  # bot havolasi va brauzer sessiyasini bog'laydi
+    phone: Mapped[str] = mapped_column(String(20), index=True)
+    data: Mapped[str] = mapped_column(Text, default="")  # forma (JSON), hisob ochilgach o'chiriladi
+    tg_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True, index=True)  # havolani ochgan Telegram hisobi
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)  # ochilgan hisob
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
 
 
 class ProductImage(Base):

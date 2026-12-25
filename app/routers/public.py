@@ -92,9 +92,15 @@ def register_page(request: Request, qadam: int = 1, db: Session = Depends(get_db
         return redirect("/royxat?qadam=2")
     step = qadam if qadam in REG_STEPS else 1
     ph = reg.get("phone", "")
+    channel, bot_url = sv.code_channel(), ""
+    if step == 3 and channel == "telegram":
+        if not sv.find_signup(db, reg.get("token", "")):
+            reg = {**reg, "token": sv.start_signup(db, reg)}
+            request.session["reg"] = reg
+        bot_url = f"https://t.me/{settings.TELEGRAM_BOT_NAME}?start=royxat_{reg['token']}"
     return render(request, "public/register.html", db, None, phone=sv.pretty_phone(ph) if ph else "",
-                  admin_phone=ADMIN_PHONE, admin_tg=ADMIN_TG, step=step, channel=sv.code_channel(),
-                  bot_url=f"https://t.me/{settings.TELEGRAM_BOT_NAME}?start=kod", steps=REG_STEPS, reg=reg, regions=sv.REGIONS)
+                  admin_phone=ADMIN_PHONE, admin_tg=ADMIN_TG, step=step, channel=channel,
+                  bot_url=bot_url, steps=REG_STEPS, reg=reg, regions=sv.REGIONS)
 
 
 @router.post("/royxat/1")
@@ -107,6 +113,7 @@ async def register_step1(request: Request, db: Session = Depends(get_db)):
     reg["agree"] = bool(form.get("agree"))
     ph = sv.normalize_phone(reg.get("phone", ""))
     reg["phone"] = ph
+    sv.drop_signup(db, reg.pop("token", ""))
     request.session["reg"] = reg
     if not reg["first_name"]:
         flash(request, "Ismingizni kiriting", "err")
@@ -117,8 +124,8 @@ async def register_step1(request: Request, db: Session = Depends(get_db)):
     if reg["district"] not in sv.REGIONS.get(reg["region"], []):
         flash(request, "Tumanni tanlang", "err")
         return redirect("/royxat")
-    if db.scalar(select(m.User.id).where(m.User.phone == ph)):
-        flash(request, "Bu raqam allaqachon ro'yxatdan o'tgan. Boshqa raqam kiriting.", "err")
+    if sv.phone_taken(db, ph):
+        flash(request, "Bu raqamda hisob mavjud. Kirish sahifasidan kiring yoki boshqa raqam yozing.", "err")
         return redirect("/royxat")
     if not reg["agree"]:
         flash(request, "Davom etish uchun roziligingizni belgilang", "err")
@@ -149,6 +156,7 @@ def register_step2(request: Request, username: str = Form(""), password: str = F
         return redirect("/royxat")
     username = username.strip().lstrip("@").lower()
     reg["username"] = username
+    sv.drop_signup(db, reg.pop("token", ""))
     request.session["reg"] = reg
     problem = _username_problem(db, username)
     if not problem and len(password) < 6:
@@ -160,8 +168,9 @@ def register_step2(request: Request, username: str = Form(""), password: str = F
         return redirect("/royxat?qadam=2")
     reg["password_hash"] = sv.hash_password(password)
     request.session["reg"] = reg
-    code = sv.send_sms_code(db, ph)
-    if sv.code_channel() == "test":
+    channel = sv.code_channel()
+    code = sv.send_sms_code(db, ph) if channel != "telegram" else ""
+    if channel == "test":
         flash(request, f"Sinov rejimi: tasdiqlash kodi — {code}", "info")
     return redirect("/royxat?qadam=3")
 
@@ -170,13 +179,35 @@ def register_step2(request: Request, username: str = Form(""), password: str = F
 def register_resend(request: Request, db: Session = Depends(get_db)):
     reg = request.session.get("reg") or {}
     ph = reg.get("phone", "")
-    if not ph:
-        return redirect("/royxat")
-    code = sv.send_sms_code(db, ph)
     channel = sv.code_channel()
-    flash(request, {"test": f"Yangi kod: {code}", "sms": "Kod qayta yuborildi"}.get(
-        channel, "Yangi kod tayyor. Botga kelmagan bo'lsa, raqamingizni botda qayta yuboring"), "info")
+    if not ph or channel == "telegram":
+        return redirect("/royxat?qadam=3" if ph else "/royxat")
+    code = sv.send_sms_code(db, ph)
+    flash(request, f"Yangi kod: {code}" if channel == "test" else "Kod qayta yuborildi", "info")
     return redirect("/royxat?qadam=3")
+
+
+@router.post("/royxat/holat")
+def register_status(request: Request, db: Session = Depends(get_db)):
+    """3-qadam sahifasi kutadi: botda raqam tasdiqlansa, shu brauzer hisobga kiradi."""
+    reg = request.session.get("reg") or {}
+    row = sv.find_signup(db, reg.get("token", ""))
+    if not row:
+        return {"url": "/app" if current_user(request, db) else "/royxat?qadam=3"}
+    if row.user_id:
+        u = db.get(m.User, row.user_id)
+        if not u or u.is_blocked:
+            request.session.pop("reg")
+            return {"url": "/kirish"}
+        home = sign_in(request, u)
+        return {"url": "/royxat/tayyor" if home == ROLE_HOME[u.role] else home}
+    if sv.phone_taken(db, row.phone):
+        flash(request, sv.PHONE_TAKEN, "err")
+        return {"url": "/kirish"}
+    if _username_problem(db, reg.get("username", "")):
+        flash(request, "Bu login band bo'lib qoldi. Boshqasini tanlang", "err")
+        return {"url": "/royxat?qadam=2"}
+    return {"url": ""}
 
 
 @router.post("/royxat/3")
@@ -185,28 +216,23 @@ def register_finish(request: Request, code: str = Form(""), db: Session = Depend
     ph = reg.get("phone", "")
     if not ph or not reg.get("password_hash"):
         return redirect("/kirish")
+    if sv.code_channel() == "telegram":  # kod yo'q: raqam faqat botda tasdiqlanadi
+        return redirect("/royxat?qadam=3")
     ip, key = request.client.host if request.client else "", "sms:" + ph
     if sv.too_many_fails(ip, key):
         flash(request, sv.TOO_MANY, "err")
         return redirect("/royxat?qadam=3")
-    confirmed = sv.check_sms_code(db, ph, code)
-    if not confirmed:
+    if not sv.check_sms_code(db, ph, code):
         sv.add_fail(ip, key)
         flash(request, "Kod noto'g'ri yoki eskirgan", "err")
         return redirect("/royxat?qadam=3")
-    if db.scalar(select(m.User.id).where(m.User.phone == ph)):
-        flash(request, "Bu raqam allaqachon ro'yxatdan o'tgan. Kiring.", "err")
+    if sv.phone_taken(db, ph):
+        flash(request, sv.PHONE_TAKEN, "err")
         return redirect("/kirish")
     if _username_problem(db, reg.get("username", "")):
         flash(request, "Bu login band bo'lib qoldi. Boshqasini tanlang", "err")
         return redirect("/royxat?qadam=2")
-    u = m.User(phone=ph, role=m.CLIENT, first_name=reg["first_name"], last_name=reg.get("last_name", ""),
-               birth_date=reg.get("birth_date", ""), region=reg.get("region", ""), district=reg.get("district", ""),
-               username=reg["username"], password_hash=reg["password_hash"], referral_code=sv.gen_code(6))
-    sv.create_client(db, u, reg.get("referral", ""))
-    if confirmed.tg_id and not db.scalar(select(m.User.id).where(m.User.telegram_id == confirmed.tg_id)):
-        u.telegram_id = confirmed.tg_id  # yozilish va eslatmalar ham shu botga keladi
-    sv.notify_new_user(db, u)
+    u = sv.open_account(db, reg)
     db.commit()
     home = sign_in(request, u)
     return redirect("/royxat/tayyor" if home == ROLE_HOME[u.role] else home)

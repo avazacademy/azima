@@ -203,3 +203,10 @@
 .rg a.rg-tg{display:flex;align-items:center;justify-content:center;gap:12px;max-width:430px;min-height:58px;margin:0 auto 20px;padding:8px 18px;border-radius:16px;background:#1c7fb8;color:#fff;font-size:17px;font-weight:700;text-decoration:none}
 .rg a.rg-tg:hover{filter:brightness(1.08)}
 .rg-confirm>p.rg-then{margin-bottom:12px}
+.rg-how{counter-reset:h;list-style:none;max-width:430px;margin:0 auto 22px;padding:0;text-align:left;display:grid;gap:12px}
+.rg-how li{counter-increment:h;position:relative;min-height:30px;padding:4px 0 0 44px;font-size:16px;line-height:1.4;color:#3b2a2f}
+.rg-how li:before{content:counter(h);position:absolute;left:0;top:0;width:30px;height:30px;border-radius:50%;background:#f7e3e6;color:#7a1638;font-weight:700;display:flex;align-items:center;justify-content:center}
+.rg-confirm>p.rg-wait:not([hidden]){display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:14px;color:#7a1638;font-weight:600}
+.rg-wait i{flex:none;width:18px;height:18px;border:2.5px solid #ecc9d0;border-top-color:#7a1638;border-radius:50%;animation:rgspin .9s linear infinite}
+@keyframes rgspin{to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:reduce){.rg-wait i{animation-duration:4s}}
