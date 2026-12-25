@@ -9,7 +9,7 @@
   ('windows', 'Windows', 'Azima.exe', 'windows', 'Dastur yangi versiyani fonda yuklab oladi. Keyingi ochilganda yangisi ishlaydi.')] %}
 <section class="a-card stack s10">
   <h2 style="margin:0">{{ title }}</h2>
-  <div class="rl-now"><b>{{ now[kind].version }}</b><span class="small muted">hozir tarqatilayotgan versiya · {{ '%.1f'|format(now[kind].size / 1048576) }} MB · <a href="/ilova/{{ kind }}">yuklab olish</a></span></div>
+  <div class="rl-now"><b>{{ now[kind].version }}</b><span class="small muted">hozir tarqatilayotgan versiya · {{ '%.1f'|format(now[kind].size / 1048576) }} MB · <a href="/ilova/{{ kind }}"{{ ' download' if kind == 'windows' }}>yuklab olish</a></span></div>
   <form method="post" action="/admin/ilovalar/{{ kind }}" enctype="multipart/form-data" class="stack s10" onsubmit="this.querySelector('button').disabled=true">
     <label class="f1">Yangi fayl ({{ '.apk' if kind == 'android' else '.exe' }})<input class="in" type="file" name="file" required accept="{{ '.apk' if kind == 'android' else '.exe' }}"></label>
     <label class="f1">Nima yangilandi<textarea class="in" name="notes" rows="2" maxlength="500" placeholder="Masalan: tezroq ochiladi"></textarea></label>

@@ -26,7 +26,7 @@ body{background:#fdf3f2}
   <p>Azima bir bosishda ochiladi, har safar qayta kirish shart emas.</p>
   <nav class="ap-tabs"><a href="/ilova?tur=android" class="{{ 'on' if tur == 'android' }}">Android</a><a href="/ilova?tur=windows" class="{{ 'on' if tur == 'windows' }}">Windows</a></nav>
   <section class="ap-box">
-    <a class="ap-btn" href="/ilova/{{ tur }}">{{ 'Android uchun yuklab olish' if tur == 'android' else 'Windows uchun yuklab olish' }}</a>
+    <a class="ap-btn" href="/ilova/{{ tur }}"{{ ' download' if tur == 'windows' }}>{{ 'Android uchun yuklab olish' if tur == 'android' else 'Windows uchun yuklab olish' }}</a>
     <small>{{ 'Android 7 va undan yangi' if tur == 'android' else 'Windows 10 va 11' }}</small>
     <ol>
     {% if tur == 'android' %}

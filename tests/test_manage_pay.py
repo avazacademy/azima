@@ -758,6 +758,10 @@ old = {"User-Agent": "Mozilla/5.0 (Linux; Android 14) AzimaApp/1.0"}
 ok("intent://" in cl.get("/ilova", headers=old).text or "appold" in cl.get("/", headers=old).text, "1.0 ilovaga yangilash taklifi")
 ok("appold" not in cl.get("/", headers={"User-Agent": "Mozilla/5.0 (Linux; Android 14) AzimaApp/1.1"}).text, "1.1 da taklif chiqmaydi")
 
+win_old = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Edg/120 AzimaApp/1.0"}
+ok('href="/ilova/windows" download' in cl.get("/", headers=win_old).text and 'href="/ilova/windows" download' in cl.get("/ilova?tur=windows").text
+   and 'href="/ilova/windows" download' in admin.get("/admin/ilovalar").text, "Windows fayli sahifa o'tishisiz yuklanadi (aks holda dastur «Internet yo'q» deydi)")
+
 print("Xarita: joy belgilash, faqat tizimdagi joylar")
 with SessionLocal() as s:
     act = s.scalar(select(m.Salon).where(m.Salon.status == "active"))

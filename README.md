@@ -128,6 +128,6 @@ Saytda beriladigan fayllar: `app/static/ilova/azima.apk` va `Azima.exe`, yoki ad
 
 1. `android/yig.sh` da `KOD` va `VERSIYA` ni (yoki `windows/yig.sh` da `VERSIYA` ni) oshiring va skriptni ishga tushiring.
 2. Tayyor fayl (`android/chiqish/azima-<versiya>.apk` yoki `windows/chiqish/Azima.exe`) ni asosiy admin **Admin panel → Ilovalar** bo'limida joylaydi.
-3. Ilovalar `/ilova/{android|windows}/versiya` ni 6 soatda bir tekshiradi. Android yuklab olib «Yangilash» tugmasini ko'rsatadi; Windows fonda almashtiradi, keyingi ochilishda yangisi ishlaydi.
+3. Ilovalar `/ilova/{android|windows}/versiya` ni 6 soatda bir tekshiradi. Android yuklab olib «Yangilash» tugmasini ko'rsatadi; Windows fonda almashtiradi, keyingi ochilishda yangisi ishlaydi. 1.2 dan boshlab dastur ichida yuklab olish bosilsa, shu zahoti yangilanadi; eski versiya ochiq turganda yangi fayl ochilsa, eskisi o'zi yopiladi.
 
 Windows fayli `windows.pem` kaliti bilan imzolanadi, ochiq kalit `app/static/ilova/windows-kalit.txt`. Sayt ham, dastur ham imzosiz faylni rad etadi. Ikkala kalit `~/azima-android-kalit/` da. 1.0 versiya o'zini yangilay olmaydi: undagilarga sayt qo'lda o'rnatishni taklif qiladi.

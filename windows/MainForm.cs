@@ -26,6 +26,7 @@ class MainForm : Form
     readonly Button button = new() { AutoSize = true, Anchor = AnchorStyles.None, Font = new Font("Segoe UI", 11, FontStyle.Bold), BackColor = Wine, ForeColor = Color.White, FlatStyle = FlatStyle.Flat, TextAlign = ContentAlignment.MiddleCenter, Padding = new Padding(18, 8, 18, 8), Cursor = Cursors.Hand };
     Action onButton;
     string failedUrl;
+    DateTime downloadAt, abortAt;
 
     public MainForm()
     {
@@ -102,6 +103,7 @@ class MainForm : Form
             e.Handled = true;
             if (Inside(e.Uri)) core.Navigate(e.Uri); else Outside(e.Uri);
         };
+        core.DownloadStarting += (_, e) => Downloading(e);
         core.NavigationCompleted += (_, e) => Finished(e);
         core.DocumentTitleChanged += (_, _) => Text = string.IsNullOrWhiteSpace(core.DocumentTitle) ? "Azima" : core.DocumentTitle;
         core.ProcessFailed += (_, e) =>
@@ -113,6 +115,35 @@ class MainForm : Form
         core.Navigate(Start);
     }
 
+    /// <summary>Yuklash ham sahifa o'tishi bo'lib boshlanib, "uzilib" tugaydi. Bu internet xatosi emas.</summary>
+    void Downloading(CoreWebView2DownloadStartingEventArgs e)
+    {
+        downloadAt = DateTime.UtcNow;
+        if (Recent(abortAt)) panel.Visible = false;
+        if (!Ours(e.DownloadOperation.Uri) || new Uri(e.DownloadOperation.Uri).AbsolutePath != "/ilova/windows") return;
+        e.Cancel = e.Handled = true;  // dasturning o'zini fayl qilib yuklash shart emas: shu yerda yangilanadi
+        _ = UpdateNow();
+    }
+
+    static bool Recent(DateTime t) => DateTime.UtcNow - t < TimeSpan.FromSeconds(5);
+
+    async Task UpdateNow()
+    {
+        void Back() => panel.Visible = false;
+        Message("Yangilanmoqda", "Yangi versiya yuklanyapti, bir daqiqacha kuting.", null, null);
+        try
+        {
+            if (await Task.Run(() => Updater.Now("https://" + Host)))
+                Message("Yangi versiya tayyor", "Azima qayta ochilsa, yangisi ishlaydi.", "Qayta ochish", Program.Restart);
+            else Message("Sizda eng yangi versiya", "Hech narsa yuklash shart emas.", "Davom etish", Back);
+        }
+        catch (Exception e)
+        {
+            Program.Log(e);
+            Message("Yangilab bo'lmadi", "Internetni tekshirib, keyinroq qayta urinib ko'ring.\nHozirgi versiya ishlayveradi.", "Davom etish", Back);
+        }
+    }
+
     void Finished(CoreWebView2NavigationCompletedEventArgs e)
     {
         if (e.IsSuccess || e.HttpStatusCode != 0)
@@ -120,8 +151,10 @@ class MainForm : Form
             panel.Visible = false;
             web.Focus();
         }
+        else if (e.WebErrorStatus == CoreWebView2WebErrorStatus.ConnectionAborted && Recent(downloadAt)) { }
         else if (e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled)  // bekor qilingani: havola tashqarida ochildi
         {
+            abortAt = e.WebErrorStatus == CoreWebView2WebErrorStatus.ConnectionAborted ? DateTime.UtcNow : default;
             failedUrl = Ours(web.Source?.ToString()) ? web.Source.ToString() : Start;
             Message("Internet yo'q", "Sahifa ochilmadi. Internetni tekshirib, qayta urinib ko'ring.", "Qayta urinish", () =>
             {

@@ -17,6 +17,8 @@ static class Program
 
     static readonly Dictionary<string, Assembly> Loaded = new();
 
+    static Mutex one;
+
     [STAThread]
     static void Main()
     {
@@ -33,12 +35,8 @@ static class Program
         };
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
-        using var one = new Mutex(true, "Local\\Azima.uz", out var first);
-        if (!first)
-        {
-            ShowRunning();
-            return;
-        }
+        one = new Mutex(true, "Local\\Azima.uz", out var first);
+        if (!first && !Replace()) return;
         Directory.CreateDirectory(Home);
         try { Installer.Offer(); } catch (Exception e) { Log(e); }  // o'rnatilmasa ham dastur ochilaveradi
         Run();
@@ -61,14 +59,50 @@ static class Program
         try { File.WriteAllText(Path.Combine(Home, "xato.txt"), DateTime.Now + "\r\n" + e); } catch (IOException) { } catch (UnauthorizedAccessException) { }
     }
 
-    /// <summary>Dastur ochiq bo'lsa, ikkinchisi ochilmaydi, borining oynasi oldinga chiqadi.</summary>
-    static void ShowRunning()
+    /// <summary>Dastur ochiq turibdi. Ochig'i eski versiya bo'lsa, u yopilib o'rniga shu ochiladi (true);
+    /// aks holda ikkinchisi ochilmaydi, borining oynasi oldinga chiqadi.</summary>
+    static bool Replace()
     {
-        var me = Process.GetCurrentProcess();
-        var p = Process.GetProcessesByName(me.ProcessName).FirstOrDefault(x => x.Id != me.Id && x.MainWindowHandle != IntPtr.Zero);
-        if (p == null) return;
+        var self = Process.GetCurrentProcess().Id;
+        // yuklangan fayl nomi "Azima (1).exe" bo'lishi mumkin
+        var p = Process.GetProcesses().FirstOrDefault(x => x.Id != self && x.ProcessName.StartsWith("Azima", StringComparison.OrdinalIgnoreCase)
+                                                           && x.MainWindowHandle != IntPtr.Zero && VersionOf(x) != null);
+        if (p == null) return Wait(3);  // hozirgina yopilayotgan bo'lsa
+        if (VersionOf(p) < Assembly.GetExecutingAssembly().GetName().Version)
+        {
+            p.CloseMainWindow();
+            if (Wait(10)) return true;
+            MessageBox.Show("Ochiq turgan Azima'ni yoping, keyin bu faylni qaytadan oching.", "Azima", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return false;
+        }
         if (IsIconic(p.MainWindowHandle)) ShowWindow(p.MainWindowHandle, 9);
         SetForegroundWindow(p.MainWindowHandle);
+        return false;
+    }
+
+    static bool Wait(int seconds)
+    {
+        try { return one.WaitOne(TimeSpan.FromSeconds(seconds)); }
+        catch (AbandonedMutexException) { return true; }
+    }
+
+    static Version VersionOf(Process p)
+    {
+        try
+        {
+            var v = p.MainModule.FileVersionInfo;
+            return v.ProductName == "Azima" ? new Version(v.FileMajorPart, v.FileMinorPart, v.FileBuildPart, v.FilePrivatePart) : null;
+        }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or FileNotFoundException) { return null; }
+    }
+
+    /// <summary>Almashtirilgan faylni ochib, o'zi yopiladi.</summary>
+    public static void Restart()
+    {
+        one.ReleaseMutex();
+        one.Dispose();
+        Process.Start(Assembly.GetExecutingAssembly().Location);
+        Application.Exit();
     }
 
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);

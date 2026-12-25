@@ -16,14 +16,26 @@ static class Updater
     static readonly TimeSpan Every = TimeSpan.FromHours(6);
     static readonly byte[] Magic = Encoding.ASCII.GetBytes("AZIMASIG");
 
+    static readonly string me = Assembly.GetExecutingAssembly().Location;
+    static readonly object one = new();
+    static Version have = Assembly.GetExecutingAssembly().GetName().Version;
+
+    /// <summary>Hozir tekshiradi. true: diskda yangi versiya turibdi, dasturni qayta ochish kifoya.</summary>
+    public static bool Now(string site)
+    {
+        lock (one)
+        {
+            have = Check(site, me, have);
+            return Full(have) > Full(Assembly.GetExecutingAssembly().GetName().Version);
+        }
+    }
+
     public static async Task Loop(string site)
     {
-        var me = Assembly.GetExecutingAssembly().Location;
         try { File.Delete(me + ".eski"); } catch (IOException) { } catch (UnauthorizedAccessException) { }
-        var have = Assembly.GetExecutingAssembly().GetName().Version;
         while (true)
         {
-            try { have = await Task.Run(() => Check(site, me, have)); }
+            try { await Task.Run(() => Now(site)); }
             catch (WebException) { }  // internet yo'q: keyinroq
             catch (Exception e) { Program.Log(e); }  // yangilanmasa ham dastur ishlayveradi
             await Task.Delay(Every);

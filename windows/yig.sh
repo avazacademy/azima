@@ -2,7 +2,7 @@
 # Windows dasturini yig'adi va imzolaydi: windows/yig.sh  →  windows/chiqish/Azima.exe
 # Yangi versiyada VERSIYA ni oshiring. Imzosiz faylni na sayt, na o'rnatilgan dastur qabul qiladi.
 set -euo pipefail
-VERSIYA=1.1
+VERSIYA=1.2
 cd "$(dirname "$0")"
 KALIT=${AZIMA_KALIT:-$HOME/azima-android-kalit}/windows.pem
 [ -f "$KALIT" ] || { echo "Imzo kaliti topilmadi: $KALIT"; exit 1; }
