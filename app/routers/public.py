@@ -1,10 +1,11 @@
 import os
+from datetime import datetime, timezone
 from fastapi import APIRouter, Request, Depends, Form
 from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy import select, func
 from sqlalchemy.orm import Session
 from ..db import get_db
-from .. import models as m, services as sv, payments as pay, releases as rel
+from .. import cardpay, models as m, services as sv, payments as pay, releases as rel
 from ..config import settings
 from ..web import render, redirect, flash, current_user, sign_in, app_offer, ROLE_HOME
 
@@ -274,7 +275,7 @@ def logout(request: Request):
 def pay_page(pid: int, request: Request, db: Session = Depends(get_db)):
     user = current_user(request, db)
     p = db.get(m.Payment, pid)
-    if settings.PAYMENT_MODE != "test" or not user or not p or p.user_id != user.id:
+    if settings.PAYMENT_MODE != "test" or not user or not p or p.user_id != user.id or p.provider == "karta":
         return redirect("/")
     return render(request, "public/pay.html", db, user, p=p, back=request.session.get("pay_back", "/"))
 
@@ -284,7 +285,7 @@ def pay_do(pid: int, request: Request, result: str = Form("ok"), db: Session = D
     user = current_user(request, db)
     p = db.get(m.Payment, pid)
     # Haqiqiy rejimda to'lovni faqat Click/Payme tasdiqlaydi, mijozning o'zi emas
-    if settings.PAYMENT_MODE != "test" or not user or not p or p.user_id != user.id:
+    if settings.PAYMENT_MODE != "test" or not user or not p or p.user_id != user.id or p.provider == "karta":
         return redirect("/")
     back = request.session.pop("pay_back", None) or ROLE_HOME[user.role]
     if result == "ok":
@@ -309,6 +310,58 @@ def pay_status(pid: int, request: Request, db: Session = Depends(get_db)):
         back = request.session.pop("pay_back", None) or ROLE_HOME[user.role]
         return redirect(request.session.pop("pay_next", None) or back)
     return render(request, "public/pay_status.html", db, user, p=p, back=request.session.get("pay_back", "/"))
+
+
+def _card_payment(pid: int, request: Request, db: Session):
+    user = current_user(request, db)
+    p = db.get(m.Payment, pid)
+    return (user, p) if user and p and p.user_id == user.id and p.provider == "karta" else (user, None)
+
+
+@router.get("/tolov/{pid}/karta")
+def card_page(pid: int, request: Request, db: Session = Depends(get_db)):
+    """Karta raqami va aynan o'tkaziladigan summa."""
+    user, p = _card_payment(pid, request, db)
+    if not p:
+        return redirect("/")
+    x, problem = None, ""
+    if p.status != "paid":
+        if not pay.payable(db, p):
+            problem = "Buyurtma bekor qilingan, pul o'tkazmang."
+        elif "karta" not in pay.card_methods() and not cardpay.last_tx(db, p):
+            problem = "Bu to'lov usuli hozir o'chirilgan. Boshqa usulni tanlang."
+        else:
+            try:
+                x = cardpay.invoice(db, p)
+            except cardpay.CardPayError as e:
+                problem = str(e)
+            db.refresh(p)
+    if p.status == "paid":
+        return redirect(f"/tolov/{p.id}/holat")
+    left = max(0, int((datetime.fromisoformat(x["amal_qiladi"]) - datetime.now(timezone.utc)).total_seconds())) if x else 0
+    resp = render(request, "public/pay_card.html", db, user, p=p, x=x, left=left, problem=problem, back=request.session.get("pay_back", "/"))
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+@router.post("/tolov/{pid}/karta")
+def card_renew(pid: int, request: Request, db: Session = Depends(get_db)):
+    """Vaqti tugagach yangi summa oladi."""
+    _, p = _card_payment(pid, request, db)
+    if not p:
+        return redirect("/")
+    if "karta" in pay.card_methods() and pay.payable(db, p):
+        try:
+            cardpay.invoice(db, p, renew=True)
+        except cardpay.CardPayError as e:
+            flash(request, str(e), "err")
+    return redirect(f"/tolov/{p.id}/karta")
+
+
+@router.get("/tolov/{pid}/karta/holat")
+def card_state(pid: int, request: Request, db: Session = Depends(get_db)):
+    _, p = _card_payment(pid, request, db)
+    return {"tolandi": bool(p and p.status == "paid")}
 
 
 @router.get("/xabarlar")

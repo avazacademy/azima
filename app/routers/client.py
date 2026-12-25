@@ -476,7 +476,13 @@ def order_pay_again(oid: int, request: Request, db: Session = Depends(get_db), u
     rows = db.scalars(select(m.Payment).where(m.Payment.user_id == user.id, m.Payment.purpose == "order",
                                               m.Payment.status != "paid").order_by(m.Payment.id.desc())).all()
     p = next((x for x in rows if any(o.id == oid for o in pay.payment_orders(db, x)) and pay.payable(db, x)), None)
-    if not p or p.provider not in pay.card_methods():
+    methods = pay.card_methods()
+    if p and methods and p.provider not in methods and p.status != "processing":  # tanlangan usul o'chirilgan: ishlayotganiga o'tadi
+        p.provider = methods[0]
+        for o in pay.payment_orders(db, p):
+            o.method = methods[0]
+        db.commit()
+    if not p or p.provider not in methods:
         flash(request, "Bu buyurtmani to'lab bo'lmaydi", "err")
         return redirect("/app/yozilishlarim#buyurtmalar")
     request.session["pay_back"] = request.session["pay_next"] = "/app/yozilishlarim#buyurtmalar"
@@ -670,8 +676,12 @@ def subscription_pay(request: Request, method: str = Form("click"), db: Session 
         return redirect("/app/obuna")
     amount = sv.PLAN_PRICES["premium"]
     days = sv.PLAN_DAYS
-    p = pay.create_payment(db, user, "subscription", amount, f"Azima obuna · {days} kun", method,
-                           meta=f"plan=premium;days={days}")
+    meta = f"plan=premium;days={days}"
+    p = db.scalar(select(m.Payment).where(
+        m.Payment.user_id == user.id, m.Payment.purpose == "subscription", m.Payment.provider == "karta", m.Payment.status == "pending",
+        m.Payment.amount == amount, m.Payment.meta == meta, m.Payment.created_at > datetime.now() - timedelta(days=1),
+    ).order_by(m.Payment.id.desc())) if method == "karta" else None  # tugma qayta bosilsa, o'sha summa turadi
+    p = p or pay.create_payment(db, user, "subscription", amount, f"Azima obuna · {days} kun", method, meta=meta)
     request.session["pay_back"] = "/app/obuna"
     request.session["pay_next"] = "/app"
     return redirect(pay.checkout_url(p))

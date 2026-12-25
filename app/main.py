@@ -8,7 +8,7 @@ from .db import Base, engine
 from .config import settings
 from .web import LoginRequired, Forbidden, templates
 from .routers import public, client, salon, seller, admin, telegram, chat, pay as pay_api
-from . import live, tg
+from . import cardpay, live, tg
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 
@@ -17,7 +17,9 @@ logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 async def lifespan(_app):
     tg.start()
     live.start()
+    cardpay.start()
     yield
+    cardpay.stop()
 
 
 app = FastAPI(title="Azima", docs_url=None, redoc_url=None, lifespan=lifespan)

@@ -32,6 +32,9 @@ class Settings:
     CLICK_SECRET_KEY = os.getenv("CLICK_SECRET_KEY", "")
     PAYME_MERCHANT_ID = os.getenv("PAYME_MERCHANT_ID", "")
     PAYME_KEY = os.getenv("PAYME_KEY", "")
+    # Card Pay: kartaga to'g'ridan-to'g'ri o'tkazma (Click/Payme ishlamay qolganda ham)
+    CARDPAY_API_KEY = os.getenv("CARDPAY_API_KEY", "").strip()
+    CARDPAY_URL = os.getenv("CARDPAY_URL", "").strip() or "https://cardpay.cyberrs.uz"
     SMS_TOKEN = os.getenv("SMS_TOKEN", "")
     TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
     TELEGRAM_BOT_NAME = os.getenv("TELEGRAM_BOT_NAME", "azimasalon_bot")

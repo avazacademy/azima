@@ -2,6 +2,7 @@
 
 PAYMENT_MODE=test — Click/Payme o'rniga sinov sahifasi, pul yechilmaydi.
 PAYMENT_MODE=live — faqat .env da kalitlari bor provayderlar ko'rinadi; to'lovni routers/pay.py dagi so'rovlar tasdiqlaydi.
+"karta" — Card Pay (cardpay.py), har ikki rejimda ham haqiqiy pul. Admin istalgan usulni panelda o'chirib qo'ya oladi.
 """
 import base64
 from datetime import datetime, timedelta
@@ -10,8 +11,9 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 from . import models as m, services as sv
 from .config import settings
+from .db import SessionLocal
 
-NAMES = {"click": "Click", "payme": "Payme", "naqd": "Naqd", "uzum": "Uzum"}
+NAMES = {"click": "Click", "payme": "Payme", "karta": "Karta", "naqd": "Naqd", "uzum": "Uzum"}
 NO_CARD = "Karta orqali to'lov hali ulanmagan. Admin bilan bog'laning."
 
 
@@ -22,11 +24,23 @@ def configured() -> list[str]:
         out.append("click")
     if settings.PAYME_MERCHANT_ID and settings.PAYME_KEY:
         out.append("payme")
+    if settings.CARDPAY_API_KEY:
+        out.append("karta")
     return out
 
 
+def switched_off() -> set[str]:
+    """Admin vaqtincha o'chirib qo'ygan usullar."""
+    with SessionLocal() as db:
+        return set(filter(None, sv.get_setting(db, "pay_off").split(",")))
+
+
 def card_methods() -> list[str]:
-    return ["click", "payme"] if settings.PAYMENT_MODE == "test" else configured()
+    out = configured()
+    if settings.PAYMENT_MODE == "test":
+        out = ["click", "payme"] + [k for k in out if k == "karta"]
+    off = switched_off() if out else set()
+    return [k for k in out if k not in off]
 
 
 def create_payment(db: Session, user: m.User, purpose: str, amount: int, description: str,
@@ -39,6 +53,8 @@ def create_payment(db: Session, user: m.User, purpose: str, amount: int, descrip
 
 
 def checkout_url(p: m.Payment) -> str:
+    if p.provider == "karta":
+        return f"/tolov/{p.id}/karta"
     if settings.PAYMENT_MODE == "test":
         return f"/tolov/{p.id}"
     back = f"{settings.PUBLIC_URL.rstrip('/')}/tolov/{p.id}/holat"
@@ -139,6 +155,10 @@ def expire_orders(db: Session, minutes: int = 60):
     busy = {o.id for p in db.scalars(select(m.Payment).where(
         m.Payment.purpose == "order", m.Payment.status == "processing", m.Payment.created_at > now - timedelta(hours=13)))
         for o in payment_orders(db, p)}
+    # karta orqali summa olgan mijoz hozir pul o'tkazayotgan bo'lishi mumkin
+    busy |= {o.id for p in db.scalars(select(m.Payment).join(m.PaymentTx, m.PaymentTx.payment_id == m.Payment.id).where(
+        m.Payment.purpose == "order", m.PaymentTx.provider == "karta", m.PaymentTx.state == 1,
+        m.PaymentTx.provider_time > now.timestamp() * 1000)) for o in payment_orders(db, p)}
     for o in rows:
         if o.id not in busy and sv.cancel_order(db, o, ("new",)):
             sv.notify(db, o.client_id, f"Buyurtma #{o.id} to'lanmagani uchun bekor qilindi")

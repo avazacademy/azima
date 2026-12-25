@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Karta orqali to'lov{% endblock %}
+{% block content %}
+<div class="card pad24 stack s12 center" style="max-width:460px;margin:20px auto">
+{% if problem %}<h2>To'lab bo'lmaydi</h2><p class="muted">{{ problem }}</p>
+{% elif x.holat != 'kutilmoqda' %}<h2>Vaqt tugadi</h2><p class="muted">Eski summani endi o'tkazmang, yangisini oling. Pulni yuborib bo'lgan bo'lsangiz, kuting: tushishi bilan o'zi hisoblanadi.</p>
+  <form method="post"><button class="btn bp lg full">Yangi summa olish</button></form>
+{% else %}
+  <div class="small muted">{{ p.description }}</div>
+  <div><div class="small b">Aynan shu summani o'tkazing</div><div style="font-size:38px;font-weight:800;line-height:1.2">{{ money(x.tolash_kerak) }} so'm</div></div>
+  <button type="button" class="btn bg full" data-copy="{{ x.tolash_kerak }}">Summani nusxalash</button>
+  <div class="banner bn-warn small" style="text-align:left"><b>1 so'm ham farq qilmasin.</b> To'lovingiz shu summadan taniladi, shuning uchun {{ money(p.amount) }} so'mga {{ x.tolash_kerak - p.amount }} so'm qo'shildi.</div>
+  <div style="background:linear-gradient(120deg,#7a1638,#b0406a);color:#fff;border-radius:16px;padding:18px 20px;text-align:left"><div class="small">Karta raqami</div><div style="font-size:21px;font-weight:700;letter-spacing:1px;margin:8px 0 2px;white-space:nowrap">{{ x.karta[:4] }} {{ x.karta[4:8] }} {{ x.karta[8:12] }} {{ x.karta[12:] }}</div><div class="small">{{ x.karta_egasi }}</div></div>
+  <button type="button" class="btn bp lg full" data-copy="{{ x.karta }}">Karta raqamini nusxalash</button>
+  <p class="small">Click, Payme yoki bankingiz ilovasidan o'tkazing. Qolgan vaqt: <b id="left" data-s="{{ left }}" style="font-variant-numeric:tabular-nums"></b></p>
+  <p class="small muted">Pul tushishi bilan sahifa o'zi yangilanadi.</p>
+{% endif %}
+  <a class="btn bg full" href="{{ back }}">Orqaga</a>
+</div>
+{% if x and not problem %}<script>
+document.querySelectorAll('[data-copy]').forEach(function (b) { var t = b.textContent; b.addEventListener('click', function () { navigator.clipboard.writeText(b.dataset.copy).then(function () { b.textContent = 'Nusxalandi'; setTimeout(function () { b.textContent = t; }, 1500); }); }); });
+(function () {
+  var l = document.getElementById('left'), end = l && Date.now() + l.dataset.s * 1000;
+  function tick() { var s = Math.max(0, Math.round((end - Date.now()) / 1000)); l.textContent = Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2); if (!s) { clearInterval(iv); setTimeout(function () { location.reload(); }, 4000); } }
+  if (l) { var iv = setInterval(tick, 1000); tick(); }
+  setInterval(function () { if (document.hidden) return; fetch('/tolov/{{ p.id }}/karta/holat').then(function (r) { return r.json(); }).then(function (d) { if (d.tolandi) location.href = '/tolov/{{ p.id }}/holat'; }).catch(function () {}); }, 4000);
+})();
+</script>{% endif %}
+{% endblock %}

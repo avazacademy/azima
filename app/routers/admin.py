@@ -4,7 +4,7 @@ from fastapi import APIRouter, Request, Depends, Form, UploadFile, File
 from sqlalchemy import select, func, or_, update
 from sqlalchemy.orm import Session
 from ..db import get_db
-from .. import models as m, services as sv, payments as pay, releases as rel, tg
+from .. import cardpay, models as m, services as sv, payments as pay, releases as rel, tg
 from ..config import settings
 from ..web import render, redirect, flash, require, current_user, answer, Forbidden
 from .public import _username_problem
@@ -769,8 +769,26 @@ def payments(request: Request, holat: str = "", db: Session = Depends(get_db), u
     failed = db.scalar(select(func.count(m.Payment.id)).where(m.Payment.status == "failed"))
     return render(request, "admin/payments.html", db, user, "tolovlar", src=src, total=total,
                   providers={k: round(v * 100 / n) for k, v in providers.items()}, rows=rows, failed=failed,
-                  refunds=db.scalars(select(m.Order).where(m.Order.refund == "due")).all(), ready=pay.configured(),
+                  refunds=db.scalars(select(m.Order).where(m.Order.refund == "due")).all(), ready=pay.configured(), off=pay.switched_off(),
                   holat=holat, month=sv.MONTHS[date.today().month - 1].capitalize())
+
+
+@router.post("/tolovlar/usul")
+def payment_switch(request: Request, usul: str = Form(""), yoq: int = Form(0), db: Session = Depends(get_db), user=Depends(A)):
+    """Usulni mijozlardan vaqtincha yashiradi yoki qaytaradi. Boshlangan to'lovlar baribir qabul qilinadi."""
+    if usul in ("click", "payme", "karta"):
+        off = pay.switched_off() - {usul} if yoq else pay.switched_off() | {usul}
+        sv.set_setting(db, "pay_off", ",".join(sorted(off)))
+        db.commit()
+        flash(request, pay.NAMES[usul] + (": yoqildi" if yoq else ": o'chirildi"), "ok")
+    return redirect("/admin/tolovlar")
+
+
+@router.post("/tolovlar/karta-tekshir")
+def cardpay_check(request: Request, user=Depends(A)):
+    problem = cardpay.check() if settings.CARDPAY_API_KEY else "CARDPAY_API_KEY kiritilmagan"
+    flash(request, f"Card Pay: {problem}" if problem else "Card Pay ulangan, kalit to'g'ri", "err" if problem else "ok")
+    return redirect("/admin/tolovlar")
 
 
 @router.post("/tolovlar/qayta")
@@ -778,7 +796,7 @@ def retry_failed(request: Request, db: Session = Depends(get_db), user=Depends(A
     if settings.PAYMENT_MODE != "test":  # pul yechilmasdan "to'langan" bo'lib qolmasin
         flash(request, "Qayta urinish faqat sinov rejimida ishlaydi", "err")
         return redirect("/admin/tolovlar")
-    rows = db.scalars(select(m.Payment).where(m.Payment.status == "failed")).all()
+    rows = db.scalars(select(m.Payment).where(m.Payment.status == "failed", m.Payment.provider != "karta")).all()
     ok = 0
     for p in rows:
         # Sinov rejimida: har ikkinchi urinish muvaffaqiyatli deb hisoblanadi
