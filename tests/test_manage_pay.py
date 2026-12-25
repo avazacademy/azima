@@ -721,5 +721,35 @@ async def feel():
 ok(asyncio.run(feel()), "javob yozilishi bilan mijoz sahifasiga turtki boradi")
 live._loop = None
 
+print("Ilovalar: versiya, imzo, joylash")
+from app import releases as rel  # noqa: E402
+for kind in rel.KINDS:
+    v = cl.get(f"/ilova/{kind}/versiya").json()
+    body = cl.get(f"/ilova/{kind}").content
+    ok(v["code"] > 1 and v["sha256"] == hashlib.sha256(body).hexdigest() and v["size"] == len(body), f"{kind}: {v['version']} versiyasi va xeshi faylga mos")
+apk, exe = (open(rel.bundled(k), "rb").read() for k in ("android", "windows"))
+ok((cl.get("/ilova/windows/versiya").json()["version"] + ".0").encode("utf-16-le") in exe, "exe versiyasi ichidagi kutubxonaniki emas, o'ziniki")
+bad_exe = exe[:5000] + bytes([exe[5000] ^ 1]) + exe[5001:]
+ok(rel.signed_by_us(exe) and not rel.signed_by_us(bad_exe) and not rel.signed_by_us(exe[:-392]), "o'zgartirilgan yoki imzosiz exe o'tmaydi")
+ok(len(rel._apk_cert(apk)) > 300, "APK sertifikati o'qiladi")
+put = lambda c, kind, b, name="f.bin": (c.post(f"/admin/ilovalar/{kind}", files={"file": (name, b)}, data={"notes": "Sinov"}), get(m.AppRelease))[1]  # noqa: E731
+ok(not put(admin, "windows", exe) and not put(admin, "android", b"salom"), "eski versiya va begona fayl qabul qilinmaydi")
+real = rel.current
+rel.current = lambda db, kind: {**real(db, kind), "code": 0}
+ok(not put(admin, "windows", bad_exe) and not put(admin, "android", exe), "buzilgan fayl qabul qilinmaydi")
+with SessionLocal() as s:
+    s.get(m.User, k1).is_admin = True
+    s.commit()
+ok(not put(ka, "windows", exe) and ka.get("/admin/ilovalar", follow_redirects=False).status_code == 303 and "/admin/ilovalar" not in ka.get("/admin").text, "faqat asosiy admin joylaydi")
+row = put(admin, "android", apk)
+page_ = admin.get("/admin/ilovalar").text
+ok(row and row.version in page_ and "Sinov" in page_ and "yig.sh" in page_, "asosiy admin joylaydi, qo'llanma bor")
+rel.current = real
+post(admin, f"/admin/ilovalar/{row.id}/olish")
+ok(not get(m.AppRelease) and not os.path.exists(os.path.join(rel.STORE, row.file)), "qaytarib olinadi")
+old = {"User-Agent": "Mozilla/5.0 (Linux; Android 14) AzimaApp/1.0"}
+ok("intent://" in cl.get("/ilova", headers=old).text or "appold" in cl.get("/", headers=old).text, "1.0 ilovaga yangilash taklifi")
+ok("appold" not in cl.get("/", headers={"User-Agent": "Mozilla/5.0 (Linux; Android 14) AzimaApp/1.1"}).text, "1.1 da taklif chiqmaydi")
+
 print(f"\nNatija: {passed} o'tdi, {failed} xato")
 sys.exit(1 if failed else 0)

@@ -5,7 +5,7 @@
     <LangVersion>10</LangVersion>
     <RootNamespace>Azima</RootNamespace>
     <AssemblyName>Azima</AssemblyName>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <Product>Azima</Product>
     <Company>Azima</Company>
     <AssemblyTitle>Azima</AssemblyTitle>
@@ -31,5 +31,6 @@
     <EmbeddedResource Include="$(PkgMicrosoft_Web_WebView2)/runtimes/win-x64/native/WebView2Loader.dll" LogicalName="loader.X64" />
     <EmbeddedResource Include="$(PkgMicrosoft_Web_WebView2)/runtimes/win-x86/native/WebView2Loader.dll" LogicalName="loader.X86" />
     <EmbeddedResource Include="$(PkgMicrosoft_Web_WebView2)/runtimes/win-arm64/native/WebView2Loader.dll" LogicalName="loader.Arm64" />
+    <EmbeddedResource Include="../app/static/ilova/windows-kalit.txt" LogicalName="kalit" />
   </ItemGroup>
 </Project>

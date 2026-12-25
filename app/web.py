@@ -64,6 +64,7 @@ NAV = {
         ("mahsulotlar", "Mahsulotlar", "/admin/mahsulotlar", "grid"),
         ("yozishmalar", "Yozishmalar", "/admin/yozishmalar", "send"),
         ("kosmetolog", "Kosmetolog", "/admin/kosmetolog", "chat"),
+        ("ilovalar", "Ilovalar", "/admin/ilovalar", "phone"),
     ],
 }
 
@@ -118,6 +119,12 @@ def app_offer(request: Request) -> str:
     return "android" if "Android" in ua else "windows" if "Windows NT 1" in ua else ""
 
 
+def old_app(request: Request) -> str:
+    """1.0 ilova o'zini yangilay olmaydi: undagilarga yangisini qo'lda o'rnatish taklif qilinadi."""
+    ua = request.headers.get("user-agent", "")
+    return "" if "AzimaApp/1.0" not in ua else "windows" if "Windows" in ua else "android"
+
+
 def render(request: Request, name: str, db: Session, user: m.User | None = None, active: str = "", **ctx):
     flashes = [] if request.headers.get("x-live") else request.session.pop("flash", [])  # fondagi yangilanish xabarni yutib yubormasin
     plan = sv.user_plan(db, user) if user else ""
@@ -136,7 +143,7 @@ def render(request: Request, name: str, db: Session, user: m.User | None = None,
                 switch = ("Mijoz bo'limi", "/app", "user")
         admin_link = user.is_admin and role != m.ADMIN
         ui_role = role
-        nav = NAV.get(role, [])
+        nav = [n for n in NAV.get(role, []) if n[0] != "ilovalar" or user.role == m.ADMIN]
         tab_ids = TABS.get(role, [])
         menu_item = ("menu", "Ko'proq", "/salon/menu", "menu")
         all_items = {n[0]: n for n in nav + [menu_item]}
@@ -147,7 +154,7 @@ def render(request: Request, name: str, db: Session, user: m.User | None = None,
         unread = db.scalar(select(func.count(m.Notification.id)).where(
             m.Notification.user_id == user.id, m.Notification.read == False)) or 0  # noqa
     return templates.TemplateResponse(request, name, {
-        "user": user, "ui_role": ui_role, "switch": switch, "admin_link": admin_link, "app_offer": app_offer(request), "plan": plan, "is_premium": sv.has_premium(plan), "nav": nav, "tabs": tabs,
+        "user": user, "ui_role": ui_role, "switch": switch, "admin_link": admin_link, "app_offer": app_offer(request), "old_app": old_app(request), "plan": plan, "is_premium": sv.has_premium(plan), "nav": nav, "tabs": tabs,
         "active": active, "flashes": flashes, "unread": unread, **ctx,
     })
 

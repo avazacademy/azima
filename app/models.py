@@ -509,6 +509,18 @@ class SmsCode(Base):
     used: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
+class AppRelease(Base):
+    """Admin yuklagan ilova versiyasi; o'rnatilgan ilovalar shunga yangilanadi."""
+    __tablename__ = "app_releases"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    kind: Mapped[str] = mapped_column(String(10), index=True)  # android, windows
+    code: Mapped[int] = mapped_column(Integer)
+    version: Mapped[str] = mapped_column(String(20))
+    file: Mapped[str] = mapped_column(String(100))
+    notes: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+
+
 class Signup(Base):
     """Saytda to'ldirilgan, Telegramda raqam tasdiqlanishini kutayotgan ro'yxat."""
     __tablename__ = "signups"

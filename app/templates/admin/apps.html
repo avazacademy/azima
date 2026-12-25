@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Ilovalar{% endblock %}
+{% block content %}
+<div class="page-h"><h1>Ilovalar</h1></div>
+<p class="muted" style="margin:0 0 18px;max-width:70ch">Yangi faylni shu yerga joylasangiz, o'rnatilgan ilovalar uni o'zi topib yangilanadi. Sayt o'zgarganda bu shart emas: ilova saytni ko'rsatadi, u o'zi yangilanadi.</p>
+<div class="rl-g">
+{% for kind, title, file, folder, how in [
+  ('android', 'Android', 'azima-1.2.apk', 'android', 'Ilova ochilganda yangi versiyani o\'zi topadi (6 soatda bir tekshiradi), yuklab oladi va «Yangilash» tugmasini ko\'rsatadi.'),
+  ('windows', 'Windows', 'Azima.exe', 'windows', 'Dastur yangi versiyani fonda yuklab oladi. Keyingi ochilganda yangisi ishlaydi.')] %}
+<section class="a-card stack s10">
+  <h2 style="margin:0">{{ title }}</h2>
+  <div class="rl-now"><b>{{ now[kind].version }}</b><span class="small muted">hozir tarqatilayotgan versiya · {{ '%.1f'|format(now[kind].size / 1048576) }} MB · <a href="/ilova/{{ kind }}">yuklab olish</a></span></div>
+  <form method="post" action="/admin/ilovalar/{{ kind }}" enctype="multipart/form-data" class="stack s10" onsubmit="this.querySelector('button').disabled=true">
+    <label class="f1">Yangi fayl ({{ '.apk' if kind == 'android' else '.exe' }})<input class="in" type="file" name="file" required accept="{{ '.apk' if kind == 'android' else '.exe' }}"></label>
+    <label class="f1">Nima yangilandi<textarea class="in" name="notes" rows="2" maxlength="500" placeholder="Masalan: tezroq ochiladi"></textarea></label>
+    <button class="btn bp full">Joylash</button>
+  </form>
+  <p class="small muted" style="margin:0">{{ how }}</p>
+  {% for r in rows[kind] %}<div class="rl-r"><div class="grow"><b class="small">{{ r.version }}</b> <span class="xs muted">{{ r.created_at.strftime('%d.%m.%Y %H:%M') }}</span>{% if r.notes %}<div class="small" style="white-space:pre-line;overflow-wrap:anywhere">{{ r.notes }}</div>{% endif %}</div>
+    <form method="post" action="/admin/ilovalar/{{ r.id }}/olish" onsubmit="return confirm('{{ r.version }} tarqatilmaydigan bo\'ladi. O\'rnatib bo\'lganlarda qoladi. Davom etasizmi?')"><button class="btn bg sm">Qaytarib olish</button></form></div>{% endfor %}
+  <details><summary>Faylni qayerdan olaman?</summary>
+    <ol>
+      <li>Loyiha papkasidagi <code>{{ folder }}/yig.sh</code> faylini oching. {% if kind == 'android' %}<code>KOD</code> ni bittaga oshiring (2 → 3), <code>VERSIYA</code> ga yangi raqam yozing (1.1 → 1.2).{% else %}<code>VERSIYA</code> ga yangi raqam yozing (1.1 → 1.2).{% endif %}</li>
+      <li>Loyiha papkasida terminal ochib yozing: <code>{{ folder }}/yig.sh</code></li>
+      <li>Tayyor fayl: <code>{{ folder }}/chiqish/{{ file }}</code>. Shuni yuqoridagi maydonga tanlab, «Joylash» ni bosing.</li>
+    </ol>
+    <p class="small">Fayl faqat imzo kaliti bor kompyuterda yig'iladi (<code>azima-android-kalit</code> papkasi). Boshqa faylni sayt qabul qilmaydi. Shu papkaning nusxasini saqlang: yo'qolsa, ilovalarni yangilab bo'lmaydi.</p>
+  </details>
+</section>
+{% endfor %}
+</div>
+<style>
+.rl-g{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));align-items:start}
+.rl-now b{display:block;font-size:30px;line-height:1.2}
+.rl-g textarea.in{height:auto;min-height:64px;padding:10px 12px;resize:vertical}.rl-g input[type=file]{height:auto;padding:10px}
+.rl-r{display:flex;gap:10px;align-items:flex-start;padding-top:12px;border-top:1px solid var(--line)}.rl-r form{margin:0}.rl-r .grow{min-width:0}
+.rl-g details{border-top:1px solid var(--line);padding-top:12px}.rl-g summary{cursor:pointer;font-weight:700;min-height:28px}
+.rl-g ol{padding-left:20px;margin:10px 0;display:grid;gap:8px;font-size:14px;line-height:1.5}
+.rl-g code{background:var(--bg);padding:1px 6px;border-radius:6px;font-size:13px;overflow-wrap:anywhere}
+</style>
+{% endblock %}

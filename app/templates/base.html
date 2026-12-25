@@ -72,7 +72,7 @@
 {% else %}
 {% block public %}{% endblock %}
 {% endif %}
-{% if app_offer and not hide_offer %}{% include "partials/app_offer.html" %}{% endif %}
+{% if old_app and not hide_offer %}{% include "partials/app_old.html" %}{% elif app_offer and not hide_offer %}{% include "partials/app_offer.html" %}{% endif %}
 {% include "partials/tg.html" %}
 {% if user %}<script src="/static/js/live.js?v=1"></script>{% endif %}
 </body>

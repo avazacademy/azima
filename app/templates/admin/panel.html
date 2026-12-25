@@ -1,6 +1,8 @@
 {% extends "base.html" %}
 {% block title %}Admin panel{% endblock %}
 {% block content %}
+<nav class="hide-d ad-more" aria-label="Boshqa bo'limlar">{% for id, label, href, ic in nav if id not in tabs|map('first')|list %}<a href="{{ href }}" class="btn bg sm">{{ icon(ic, 16, 2) }} {{ label }}</a>{% endfor %}</nav>
+<style>.ad-more{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}</style>
 {% macro kpi(href, cls, ic, label, value, note) %}<a class="a-kpi {{ cls }}" href="{{ href }}"><i>{{ icon(ic, 22) }}</i><span><small>{{ label }}</small><b>{{ value }}</b><em>{{ note }}</em></span></a>{% endmacro %}
 <div class="a-hero"><div><h1>Boshqaruv paneli</h1><p>Salonlar, do'konlar va to'lovlar bir joyda</p></div>
   <div class="acts"><a class="btn bp" href="/admin/salonlar/yangi">{{ icon('plus', 18, 2.4) }} Salon qo'shish</a><a class="btn bg" href="/admin/dokonlar/yangi">{{ icon('plus', 18, 2.4) }} Do'kon qo'shish</a></div></div>

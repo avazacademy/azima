@@ -1,10 +1,10 @@
 import os
 from fastapi import APIRouter, Request, Depends, Form
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy import select, func
 from sqlalchemy.orm import Session
 from ..db import get_db
-from .. import models as m, services as sv, payments as pay
+from .. import models as m, services as sv, payments as pay, releases as rel
 from ..config import settings
 from ..web import render, redirect, flash, current_user, sign_in, app_offer, ROLE_HOME
 
@@ -26,21 +26,26 @@ def landing(request: Request, db: Session = Depends(get_db)):
                   prices=sv.PLAN_PRICES)
 
 
-APPS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "static", "ilova")
-APPS = {"android": ("azima.apk", "application/vnd.android.package-archive"), "windows": ("Azima.exe", "application/vnd.microsoft.portable-executable")}
-
-
 @router.get("/ilova")
 def apps_page(request: Request, tur: str = "", db: Session = Depends(get_db)):
-    return render(request, "public/apps.html", db, None, tur=tur if tur in APPS else app_offer(request) or "android", hide_offer=True)
+    return render(request, "public/apps.html", db, None, tur=tur if tur in rel.KINDS else app_offer(request) or "android", hide_offer=True)
 
 
 @router.get("/ilova/{tur}")
-def app_file(tur: str):
-    if tur not in APPS:
+def app_file(tur: str, db: Session = Depends(get_db)):
+    if tur not in rel.KINDS:
         return redirect("/ilova")
-    name, mime = APPS[tur]
-    return FileResponse(os.path.join(APPS_DIR, name), media_type=mime, filename=name, headers={"Cache-Control": "no-cache"})
+    name, mime = rel.KINDS[tur]
+    return FileResponse(rel.current(db, tur)["path"], media_type=mime, filename=name, headers={"Cache-Control": "no-cache"})
+
+
+@router.get("/ilova/{tur}/versiya")
+def app_version(tur: str, db: Session = Depends(get_db)):
+    """O'rnatilgan ilovalar shu yerdan yangi versiya borligini biladi."""
+    if tur not in rel.KINDS:
+        return redirect("/ilova")
+    now = rel.current(db, tur)
+    return JSONResponse({k: now[k] for k in ("code", "version", "size", "sha256", "notes")}, headers={"Cache-Control": "no-cache"})
 
 
 @router.get("/kirish")

@@ -43,6 +43,7 @@ public class MainActivity extends Activity {
     private LinearLayout offline;
     private String failedUrl;
     private ValueCallback<Uri[]> fileCallback;
+    private Updater updater;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -61,6 +62,7 @@ public class MainActivity extends Activity {
         setContentView(root);
         buildWeb();
         buildOverlay();
+        updater = new Updater(this, "https://" + HOST);
         if (state == null || web.restoreState(state) == null) web.loadUrl(START);
     }
 
@@ -284,5 +286,12 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         web.onResume();
+        updater.check();
+    }
+
+    @Override
+    protected void onDestroy() {
+        updater.close();
+        super.onDestroy();
     }
 }

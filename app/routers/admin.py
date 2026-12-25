@@ -1,11 +1,11 @@
 from datetime import datetime, date, timedelta
-from fastapi import APIRouter, Request, Depends, Form
+from fastapi import APIRouter, Request, Depends, Form, UploadFile, File
 from sqlalchemy import select, func, or_, update
 from sqlalchemy.orm import Session
 from ..db import get_db
-from .. import models as m, services as sv, payments as pay, tg
+from .. import models as m, services as sv, payments as pay, releases as rel, tg
 from ..config import settings
-from ..web import render, redirect, flash, require, current_user, answer
+from ..web import render, redirect, flash, require, current_user, answer, Forbidden
 from .public import _username_problem
 
 router = APIRouter(prefix="/admin")
@@ -912,3 +912,44 @@ def unlink_telegram(request: Request, db: Session = Depends(get_db), user=Depend
     db.commit()
     flash(request, "Telegram uzildi", "ok")
     return redirect("/admin/yozishmalar")
+
+
+# ---------------- Ilovalar: yangi versiyani faqat asosiy admin tarqatadi ----------------
+def M(user=Depends(A)):
+    if user.role != m.ADMIN:
+        raise Forbidden("/admin")
+    return user
+
+
+@router.get("/ilovalar")
+def app_releases(request: Request, db: Session = Depends(get_db), user=Depends(M)):
+    rows = db.scalars(select(m.AppRelease).order_by(m.AppRelease.code.desc())).all()
+    return render(request, "admin/apps.html", db, user, "ilovalar", now={k: rel.current(db, k) for k in rel.KINDS},
+                  rows={k: [r for r in rows if r.kind == k] for k in rel.KINDS})
+
+
+@router.post("/ilovalar/{kind}")
+async def app_release_add(kind: str, request: Request, file: UploadFile = File(...), notes: str = Form(""),
+                          db: Session = Depends(get_db), user=Depends(M)):
+    if kind not in rel.KINDS:
+        return redirect("/admin/ilovalar")
+    data = await file.read(rel.MAX_SIZE + 1)
+    try:
+        if len(data) > rel.MAX_SIZE:
+            raise rel.BadFile("Fayl juda katta (48 MB dan oshmasin)")
+        row = rel.add(db, kind, data, notes)
+        db.commit()
+        flash(request, f"{row.version} versiyasi joylandi. O'rnatilgan ilovalar uni o'zi topadi", "ok")
+    except rel.BadFile as e:
+        flash(request, str(e), "err")
+    return redirect("/admin/ilovalar")
+
+
+@router.post("/ilovalar/{rid}/olish")
+def app_release_remove(rid: int, request: Request, db: Session = Depends(get_db), user=Depends(M)):
+    row = db.get(m.AppRelease, rid)
+    if row:
+        rel.remove(db, row)
+        db.commit()
+        flash(request, f"{row.version} versiyasi qaytarib olindi", "ok")
+    return redirect("/admin/ilovalar")

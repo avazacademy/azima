@@ -48,7 +48,11 @@ class MainForm : Form
         Controls.Add(panel);
         Controls.Add(web);
         Message("Azima", "Ochilmoqda...", null, null);
-        Load += async (_, _) => await Open();
+        Load += async (_, _) =>
+        {
+            _ = Updater.Loop("https://" + Host);
+            await Open();
+        };
     }
 
     void Message(string head, string body, string action, Action run)

@@ -9,3 +9,4 @@ android/chiqish/
 *.jks
 windows/bin/
 windows/obj/
+windows/chiqish/
