@@ -646,7 +646,7 @@ def user_admin(uid: int, request: Request, berish: int = Form(0), db: Session = 
         flash(request, "Avval blokdan chiqaring", "err")
     elif u.is_admin != bool(berish):
         u.is_admin = bool(berish)
-        sv.notify(db, uid, "Sizga adminlik huquqi berildi. Azima'ga kirib, «Admin panel» tugmasini bosing." if berish
+        sv.notify(db, uid, "Sizga adminlik huquqi berildi. Azima'ga kirib, «Admin panel» tugmasini bosing (telefonda tepadagi qalqon belgisi)." if berish
                   else "Adminlik huquqingiz olib qo'yildi.")
         db.commit()
         flash(request, f"{u.full_name}: adminlik huquqi " + ("berildi" if berish else "olib qo'yildi"), "ok")
