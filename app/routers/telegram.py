@@ -5,7 +5,7 @@ from fastapi import APIRouter, Request, Depends, Form, Body, Header, HTTPExcepti
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 from ..db import get_db
-from .. import models as m, services as sv, tg
+from .. import live, models as m, services as sv, tg
 from ..config import settings
 from ..web import render, redirect, flash, current_user, sign_in, ROLE_HOME
 
@@ -184,6 +184,7 @@ def _on_message(db, chat_id: int, text: str, is_text: bool):
     text = text[:3500]
     last = db.scalar(select(m.AdminMessage).where(m.AdminMessage.user_id == u.id).order_by(m.AdminMessage.id.desc()))
     db.add(m.AdminMessage(user_id=u.id, from_user=True, text=text))
+    live.poke(db, *sv.admin_ids(db))
     sv.notify_admins(db, f"{u.full_name} yozdi:\n{text}", u)
     if not is_text:
         say("Adminga faqat matn yuborildi, rasm va fayllar hozircha yetib bormaydi.")

@@ -34,6 +34,9 @@
     {% if place %}<a class="btn bg full" href="{{ place[0] }}">{{ place[1] }}</a>{% endif %}
     <a class="btn bg full" href="/admin/yozishmalar?u={{ u.id }}">Xabar yozish</a>
     <form method="post" action="{{ P }}/blok"><input type="hidden" name="back" value="1"><button class="btn {{ 'bok' if u.is_blocked else 'bg' }} full">{{ 'Blokdan chiqarish' if u.is_blocked else 'Bloklash' }}</button></form></section>
+  <section class="a-card"><h2>{{ icon('chat', 20) }} Kosmetolog</h2>
+    <p class="small muted" style="margin:0 0 12px">{{ "Kosmetolog: siz ulagan mijozlarning savoliga javob yozadi." if u.is_cosmet else "Siz ulagan mijozlar savolini ko'radi va javob yozadi. Admin panelga kirmaydi, roli o'zgarmaydi." }}</p>
+    <form method="post" action="{{ P }}/kosmetolog"><input type="hidden" name="berish" value="{{ 0 if u.is_cosmet else 1 }}"><button class="btn {{ 'bg' if u.is_cosmet else 'bs' }} full">{{ 'Kosmetologlikdan olish' if u.is_cosmet else 'Kosmetolog qilish' }}</button></form></section>
   {% if user.role == 'admin' %}<section class="a-card"><h2>{{ icon('shield', 20) }} Adminlik huquqi</h2>
     <p class="small muted" style="margin:0 0 12px">{% if u.is_admin %}U admin panelga kira oladi.{% else %}Admin panelni to'liq ochadi: salonlar, do'konlar, foydalanuvchilar, to'lovlar va xabarlar. Hozirgi roli o'zgarmaydi. Boshqalarga adminlik bera olmaydi.{% endif %}</p>
     <form method="post" action="{{ P }}/admin"><input type="hidden" name="berish" value="{{ 0 if u.is_admin else 1 }}"><button class="btn {{ 'bg' if u.is_admin else 'bs' }} full" onclick="return confirm('{{ 'Adminlik huquqi olib qo\'yilsinmi?' if u.is_admin else 'Bu odam admin paneldagi hamma narsani ko\'radi va o\'zgartira oladi. Huquq berilsinmi?' }}')">{{ 'Adminlikni olib qo\'yish' if u.is_admin else 'Admin qilish' }}</button></form></section>{% endif %}

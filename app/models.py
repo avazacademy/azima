@@ -15,6 +15,8 @@ class User(Base):
     phone: Mapped[str] = mapped_column(String(20), unique=True, index=True)
     role: Mapped[str] = mapped_column(String(10), default=CLIENT)
     is_admin: Mapped[bool] = mapped_column(Boolean, default=False)  # asosiy admin bergan huquq; roli o'zgarmaydi
+    is_cosmet: Mapped[bool] = mapped_column(Boolean, default=False)  # kosmetolog: ulangan mijozlar savoliga javob beradi
+    cosmet_id: Mapped[int | None] = mapped_column(Integer, nullable=True)  # mijozning savollari kimga ulangan; bo'sh — admin
     first_name: Mapped[str] = mapped_column(String(60), default="")
     last_name: Mapped[str] = mapped_column(String(60), default="")
     birth_date: Mapped[str] = mapped_column(String(20), default="")
@@ -443,6 +445,7 @@ class ChatMessage(Base):
     image: Mapped[str] = mapped_column(String(200), default="")
     product_id: Mapped[int | None] = mapped_column(ForeignKey("products.id"), nullable=True)
     paid_extra: Mapped[bool] = mapped_column(Boolean, default=False)
+    author_id: Mapped[int | None] = mapped_column(Integer, nullable=True)  # javobni kim yozgan (admin yoki kosmetolog)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
 
     product = relationship("Product")

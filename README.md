@@ -57,6 +57,12 @@ Admin har bir do'konga ikki shartdan birini tanlaydi:
 
 Karta puli platformaga, naqd pul do'konga tushadi. Qoldiq = karta tushumi + bonus bilan yopilgan qism − komissiya − oylik − do'konga berilgan pul + do'kondan olingan pul. Berilgan va olingan pulni admin `/admin/dokonlar/ID/hisob` sahifasida yozadi; xato yozuv o'chirilmaydi, bekor qilinadi. Do'kon egasi shu hisobni `/sotuvchi/hisob` da ko'radi va provayder ulangan bo'lsa qarzini Click/Payme orqali to'laydi.
 
+## Kosmetolog chati
+
+Premium mijoz kosmetologga kuniga 5 ta xabar yozadi (`CHAT_PER_DAY`), hisob har kuni yangilanadi. Savol avval adminga keladi (sayt va bot). Admin `/admin/kosmetolog` da suhbatni kosmetologga ulaydi yoki o'zi javob beradi; ulangandan keyin ham admin yozishi mumkin. Kosmetologni admin foydalanuvchi sahifasida tayinlaydi, u faqat o'ziga ulangan mijozlarni `/kosmetolog` da ko'radi.
+
+Xabarlar ochiq sahifada yangilamasdan chiqadi: `/jonli` (SSE, `app/live.py`). Turtkilar jarayon xotirasida, shuning uchun uvicorn bitta worker bilan ishlashi kerak.
+
 ## Raqamni tasdiqlash
 
 Ro'yxatdan o'tishda kod yo'q: mijoz saytdagi «Telegram orqali tasdiqlash» tugmasi bilan botni ochadi va kontaktini yuboradi. Raqam saytda yozilganiga teng bo'lsa hisob ochiladi va sayt o'zi hisobga kiradi; raqamda hisob bo'lsa «Bu raqamda hisob mavjud» deyiladi. Havola 30 daqiqa ishlaydi va faqat shu ro'yxatga tegishli. Buning uchun `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_NAME` va webhook kerak. `SMS_MODE=live` va `SMS_TOKEN` yozilsa o'rniga SMS kod ishlaydi. Bot ham, SMS ham bo'lmasa kod ekranda ko'rinadi (faqat kompyuterda sinash uchun).

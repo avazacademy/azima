@@ -1,7 +1,7 @@
 """Shablonlar, sessiya, foydalanuvchini aniqlash va rol tekshiruvi."""
 import os
 from fastapi import Request, Depends
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 from .db import get_db
@@ -119,7 +119,7 @@ def app_offer(request: Request) -> str:
 
 
 def render(request: Request, name: str, db: Session, user: m.User | None = None, active: str = "", **ctx):
-    flashes = request.session.pop("flash", [])
+    flashes = [] if request.headers.get("x-live") else request.session.pop("flash", [])  # fondagi yangilanish xabarni yutib yubormasin
     plan = sv.user_plan(db, user) if user else ""
     nav, tabs, ui_role, switch, admin_link = [], [], "", None, False
     if user:
@@ -162,3 +162,12 @@ def sign_in(request: Request, u: m.User) -> str:
 
 def redirect(url: str):
     return RedirectResponse(url, status_code=303)
+
+
+def answer(request: Request, url: str):
+    """Chat formasi: live.js yuborsa JSON (sahifa almashmaydi), oddiy yuborilsa odatdagi yo'naltirish."""
+    page = request.headers.get("x-live")
+    if not page:
+        return redirect(url)
+    same = url.split("?")[0] == page
+    return JSONResponse({"url": url, "same": same, "flash": request.session.pop("flash", []) if same else []})

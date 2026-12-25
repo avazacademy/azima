@@ -9,7 +9,7 @@
   <a href="/admin/telegram" target="_blank" rel="noopener" class="btn bp sm">Telegramni ulash</a>{% endif %}
 </div>
 <div class="grid ad-chat am {{ 'has-cur' if cur }}" style="align-items:start">
-  <div class="card padx list am-list">
+  <div class="card padx list am-list" id="threads" data-live>
     {% for t in threads %}{% set p = people[t.user_id] %}
     <a href="?u={{ p.id }}" class="li {{ 'on' if cur and p.id == cur.id }}">
       <span class="av">{{ p.initials }}</span><span class="grow"><b class="small">{{ p.full_name }}</b><span class="xs muted cut">{{ '' if t.from_user else 'Siz: ' }}{{ t.text }}</span></span>
@@ -26,47 +26,17 @@
     <div class="row pad" style="border-bottom:1px solid var(--line)"><a href="/admin/yozishmalar" class="am-back" aria-label="Orqaga">{{ icon('back', 20, 2) }}</a><span class="av">{{ cur.initials }}</span>
       <div class="grow"><b>{{ cur.full_name }}</b><div class="xs muted">{{ ROLE_NAMES[cur.role] }} · {{ pretty_phone(cur.phone) }}{% if cur.district %} · {{ cur.district }}{% endif %}</div></div></div>
     {% if not cur.telegram_id %}<div class="small am-warn">Bu odam Telegramini ulamagan: xabaringiz faqat saytdagi "Xabarlar" bo'limiga tushadi va u botdan javob yoza olmaydi.</div>{% endif %}
-    <div class="col gap8 am-feed" id="feed">
+    <div class="col gap8 am-feed" id="feed" data-live data-feed>
       {% for x in msgs %}
       <div class="{{ 'msg-them' if x.from_user else 'msg-me' }}"><div class="am-t">{{ x.text }}</div><div class="msg-t">{{ x.created_at.strftime('%d.%m %H:%M') }}{% if not x.from_user %} · {{ {'wait': 'yuborilmoqda', 'sent': 'botga bordi', 'fail': "botga bormadi"}.get(x.tg_status, 'saytda') }}{% endif %}</div></div>
       {% else %}<div class="empty small">Hali yozishma yo'q. Birinchi xabarni yozing.</div>{% endfor %}
     </div>
-    <form method="post" action="/admin/yozishmalar/{{ cur.id }}" class="stack s10 pad" style="border-top:1px solid var(--line)">
-      <textarea name="text" class="in" required maxlength="3500" aria-label="Xabar" placeholder="Xabar yozing…" style="min-height:70px"></textarea>
+    <form method="post" action="/admin/yozishmalar/{{ cur.id }}" data-chat class="stack s10 pad" style="border-top:1px solid var(--line)">
+      <textarea name="text" class="in" required maxlength="3500" aria-label="Xabar" placeholder="Xabar yozing… (Enter — yuborish)" style="min-height:70px"></textarea>
       <button class="btn bp">Yuborish</button>
     </form>
   </div>
   {% else %}<div class="card empty am-none">Yozish uchun chapdan odamni tanlang</div>{% endif %}
 </div>
-<style>
-.am-tg{flex-wrap:wrap;gap:12px;margin-bottom:16px}.am-tg form{margin:0}.am-tg .grow{min-width:220px}
-.am-list .li{text-decoration:none;color:var(--ink);margin:0 -16px;padding:12px 16px}
-.am-list .li.on{background:var(--plum-xl)}
-.am-list .grow{min-width:0}
-.cut{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.am-sub{padding:14px 0 6px;font-weight:700}
-.am-warn{padding:10px 16px;background:#fff4e0;color:#7a4b00}
-.am-feed{padding:16px;background:var(--bg);min-height:300px;max-height:58vh;overflow-y:auto}
-.am-t{white-space:pre-line;overflow-wrap:anywhere}
-.am-back{display:none;color:inherit}
-@media(max-width:860px){.am.has-cur .am-list,.am-none{display:none}.am-back{display:flex}}
-</style>
-<script>
-(function () {
-  var f = document.getElementById('feed');
-  if (!f) return;
-  f.scrollTop = f.scrollHeight;
-  // yangi javoblarni sahifani yangilamasdan ko'rsatish
-  setInterval(function () {
-    if (document.hidden) return;
-    fetch(location.href).then(function (r) { return r.text(); }).then(function (h) {
-      var n = new DOMParser().parseFromString(h, 'text/html').getElementById('feed');
-      if (!n || n.innerHTML === f.innerHTML) return;
-      var low = f.scrollHeight - f.scrollTop - f.clientHeight < 60;
-      f.innerHTML = n.innerHTML;
-      if (low) f.scrollTop = f.scrollHeight;
-    }).catch(function () {});
-  }, 6000);
-})();
-</script>
+{% include "admin/_chat_css.html" %}
 {% endblock %}

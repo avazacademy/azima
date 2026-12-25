@@ -137,11 +137,12 @@ def _send(client: httpx.Client, chat_id: int, text: str, button: tuple | dict | 
 
 
 def _mark(msg_id: int, ok: bool):
-    from . import models as m
+    from . import live, models as m, services as sv
     with SessionLocal() as db:
         msg = db.get(m.AdminMessage, msg_id)
         if msg:
             msg.tg_status = "sent" if ok else "fail"
+            live.poke(db, *sv.admin_ids(db))
             db.commit()
 
 

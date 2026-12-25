@@ -3,7 +3,7 @@ import json, logging, os, random, re, secrets, string, threading, time as _clock
 from datetime import datetime, date, time, timedelta
 from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.orm import Session
-from . import models as m, tg
+from . import live, models as m, tg
 from .config import settings
 
 log = logging.getLogger("azima")
@@ -17,7 +17,7 @@ REVIEW_BONUS = 500
 SELLER_COMMISSION = 10
 SHOP_KINDS = ["Kosmetika", "Parfyumeriya", "Soch mahsulotlari", "Tirnoq va manikyur", "Go'zallik jihozlari",
               "Sovg'alar", "Boshqa"]
-EXTRA_QUESTION_PRICE = 15000
+CHAT_PER_DAY = 5  # Premium mijoz kosmetologga kuniga nechta xabar yozadi
 CATEGORIES = [
     "Soch", "Manikyur", "Pedikyur", "Qosh",
     "Kiprik", "Makiyaj", "Permanent makiyaj", "Yuz parvarishi",
@@ -685,6 +685,7 @@ def notify(db: Session, user_id: int | None, text: str, button: tuple | None = N
     if not user_id:
         return
     db.add(m.Notification(user_id=user_id, text=text[:1000], image=image))
+    live.poke(db, user_id)
     log.info("[XABAR -> %s]", user_id)  # matnda shaxsiy yozishma bo'lishi mumkin
     u = db.get(m.User, user_id)
     chat = u and (u.telegram_id or u.notify_tg)
@@ -720,6 +721,7 @@ def admin_write(db: Session, u: m.User, text: str):
     msg = m.AdminMessage(user_id=u.id, text=text, tg_status="wait" if u.telegram_id else "")
     db.add(msg)
     db.add(m.Notification(user_id=u.id, text=f"Admin: {text}"[:300]))
+    live.poke(db, u.id, *admin_ids(db))
     db.flush()
     if u.telegram_id:
         tg.queue_message(db, u.telegram_id, f"💬 Azima admini:\n\n{text}\n\nJavobingizni shu yerga yozing.", msg_id=msg.id)
@@ -884,6 +886,73 @@ def add_fail(ip: str, login: str):
 def clear_fails(ip: str, login: str):
     with _fails_lock:
         _fails.pop((ip, login), None)
+
+
+# ---------- kosmetolog chati ----------
+def cosmetologists(db: Session) -> list[m.User]:
+    return db.scalars(select(m.User).where(m.User.is_cosmet == True, m.User.is_blocked == False)  # noqa: E712
+                      .order_by(m.User.first_name)).all()
+
+
+def cosmetologist_of(db: Session, client: m.User) -> m.User | None:
+    c = db.get(m.User, client.cosmet_id) if client.cosmet_id else None
+    return c if c and c.is_cosmet and not c.is_blocked else None
+
+
+def chat_left(db: Session, user: m.User, plan: str) -> int:
+    """Bugun yana nechta xabar yozish mumkin; har kuni yarim tunda yangilanadi."""
+    if not has_premium(plan):
+        return 0
+    used = db.scalar(select(func.count(m.ChatMessage.id)).where(
+        m.ChatMessage.client_id == user.id, m.ChatMessage.from_client == True, m.ChatMessage.paid_extra == False,  # noqa: E712
+        m.ChatMessage.created_at >= datetime.combine(date.today(), time.min))) or 0
+    return max(0, CHAT_PER_DAY - used)
+
+
+def chat_authors(db: Session, msgs) -> dict[int, str]:
+    ids = {x.author_id for x in msgs if x.author_id}
+    return {u.id: "Azima admini" if u.role == m.ADMIN else u.full_name
+            for u in db.scalars(select(m.User).where(m.User.id.in_(ids)))} if ids else {}
+
+
+def _chat_button(path: str) -> tuple:
+    return "Suhbatni ochish", settings.PUBLIC_URL.rstrip("/") + path
+
+
+def _poke_chat(db: Session, client: m.User):
+    live.poke(db, client.id, client.cosmet_id, *admin_ids(db))
+
+
+def client_question(db: Session, client: m.User, text: str, image: str = ""):
+    """Savol ulangan kosmetologga, u bo'lmasa hamma adminga xabar qilinadi."""
+    db.add(m.ChatMessage(client_id=client.id, from_client=True, text=text, image=image))
+    _poke_chat(db, client)
+    note = f"{client.full_name} kosmetologga yozdi:\n{text[:700] or '[rasm]'}"
+    cosmet = cosmetologist_of(db, client)
+    if cosmet:
+        return notify(db, cosmet.id, note, _chat_button(f"/kosmetolog?c={client.id}"))
+    for aid in admin_ids(db):
+        if aid != client.id:
+            notify(db, aid, note, _chat_button(f"/admin/kosmetolog?c={client.id}"))
+
+
+def chat_reply(db: Session, client: m.User, author: m.User, text: str, product_id: int = 0):
+    text, product = text.strip()[:3500], db.get(m.Product, product_id) if product_id else None
+    if not text and not product:
+        return
+    db.add(m.ChatMessage(client_id=client.id, from_client=False, text=text, product_id=product and product.id, author_id=author.id))
+    _poke_chat(db, client)
+    notify(db, client.id, f"Kosmetolog savolingizga javob berdi:\n{text[:700] or product.name}", _chat_button("/app/kosmetolog"))
+
+
+def assign_cosmetologist(db: Session, client: m.User, cosmet: m.User | None):
+    _poke_chat(db, client)  # avvalgi kosmetolog ro'yxatidan ham shu zahoti chiqadi
+    client.cosmet_id = cosmet.id if cosmet else None
+    if cosmet:
+        last = db.scalar(select(m.ChatMessage).where(m.ChatMessage.client_id == client.id, m.ChatMessage.from_client == True)  # noqa: E712
+                         .order_by(m.ChatMessage.id.desc()))
+        notify(db, cosmet.id, f"Sizga mijoz ulandi: {client.full_name}\n{(last and last.text or '')[:700]}".strip(),
+               _chat_button(f"/kosmetolog?c={client.id}"))
 
 
 # ---------- raqamni tasdiqlash: Telegram bot (kodsiz), SMS yoki sinov kodi ----------

@@ -656,5 +656,70 @@ for t, name, head in (("android", "azima.apk", b"PK"), ("windows", "Azima.exe", 
 ok(nt.get("/ilova/../../config.py", follow_redirects=False).status_code != 200 and nt.get("/ilova/boshqa", follow_redirects=False).status_code == 303
    and nt.get("/ilova?tur=<x>").status_code == 200, "boshqa fayl berilmaydi")
 
+print("Kosmetolog chati: admin, ulash, kunlik 5 ta, jonli yangilanish")
+import asyncio  # noqa: E402
+from app import live  # noqa: E402
+settings.TELEGRAM_BOT_TOKEN = ""
+with SessionLocal() as s:
+    for name, ph in (("mijozk", "+998935550781"), ("kosma", "+998935550782"), ("kosmb", "+998935550783")):
+        s.add(m.User(phone=ph, first_name=name.title(), role="client", username=name, password_hash=sv.hash_password("parol123")))
+    s.commit()
+uid = lambda n: get(m.User, m.User.username == n).id  # noqa: E731
+kid, k1, k2 = uid("mijozk"), uid("kosma"), uid("kosmb")
+mj, ka, kb_ = login("mijozk"), login("kosma"), login("kosmb")
+mine = lambda: get(m.ChatMessage, m.ChatMessage.client_id == kid)  # noqa: E731
+last_note = lambda who: (get(m.Notification, m.Notification.user_id == who) or m.Notification(text="")).text  # noqa: E731
+adm = get(m.User, m.User.role == "admin").id
+ok(post(mj, "/app/kosmetolog", text="Salom") == "/app/obuna" and not mine(), "Premiumsiz yozib bo'lmaydi")
+with SessionLocal() as s:
+    sv.extend_subscription(s, s.get(m.User, kid), "premium", 30)
+    s.commit()
+post(mj, "/app/kosmetolog", text="Yuzim quruq")
+ok("Yuzim quruq" in last_note(adm) and "Yuzim quruq" not in last_note(k1), "savol avval adminga keladi")
+ok(post(ka, f"/admin/kosmetolog/{kid}/ulash", cosmet_id=k1) != f"/admin/kosmetolog?c={kid}" and not get(m.User, m.User.id == kid).cosmet_id, "ulashni faqat admin qiladi")
+ok(ka.get("/kosmetolog", follow_redirects=False).status_code == 303, "oddiy mijozga kosmetolog bo'limi yopiq")
+post(admin, f"/admin/kosmetolog/{kid}/ulash", cosmet_id=k1)
+ok(not get(m.User, m.User.id == kid).cosmet_id, "kosmetolog bo'lmagan odamga ulab bo'lmaydi")
+for k in (k1, k2):
+    post(admin, f"/admin/foydalanuvchilar/{k}/kosmetolog", berish=1)
+ok("Mijoz savollari" in ka.get("/app").text and "Kosmetologlikdan olish" in admin.get(f"/admin/foydalanuvchilar/{k1}").text, "admin kosmetolog tayinlaydi")
+ok("Yuzim quruq" not in ka.get(f"/kosmetolog?c={kid}").text, "ulanmaguncha kosmetolog ko'rmaydi")
+post(admin, f"/admin/kosmetolog/{kid}/ulash", cosmet_id=k1)
+ok("Yuzim quruq" in last_note(k1) and "Yuzim quruq" in ka.get(f"/kosmetolog?c={kid}").text, "ulangach kosmetologga keladi")
+post(ka, f"/kosmetolog/{kid}", text="Namlantiruvchi krem oling")
+post(admin, f"/admin/kosmetolog/{kid}", text="Admin ham shu yerda")
+html = mj.get("/app/kosmetolog").text
+ok("Namlantiruvchi krem oling" in html and "Kosma" in html and "Admin ham shu yerda" in html and "Azima admini" in html, "bir suhbatga admin ham, kosmetolog ham yozadi")
+was = mine().id
+post(kb_, f"/kosmetolog/{kid}", text="begona")
+ok(mine().id == was and "Yuzim quruq" not in kb_.get(f"/kosmetolog?c={kid}").text, "boshqa kosmetolog ko'rmaydi va yozolmaydi")
+for i in range(2, 7):
+    r = mj.post("/app/kosmetolog", data={"text": f"savol {i}"}, headers={"X-Live": "/app/kosmetolog"}).json()
+ok(r["same"] and "tugadi" in r["flash"][0][1] and mine().text == "savol 5", "kuniga 5 ta xabar, oltinchisi o'tmaydi")
+ok("savol 5" in last_note(k1) and "savol 5" not in last_note(adm), "ulangandan keyin xabar kosmetologga boradi")
+with SessionLocal() as s:
+    s.query(m.ChatMessage).filter(m.ChatMessage.client_id == kid).update({"created_at": datetime.now() - timedelta(days=1)})
+    s.commit()
+ok("Bugun <b>5 ta</b>" in mj.get("/app/kosmetolog").text, "ertasi kuni yana 5 ta")
+post(admin, f"/admin/foydalanuvchilar/{k1}/kosmetolog", berish=0)
+post(mj, "/app/kosmetolog", text="yangi kun")
+ok("yangi kun" in last_note(adm) and not get(m.User, m.User.id == kid).cosmet_id, "kosmetologlikdan olinsa suhbat adminga qaytadi")
+ok(TestClient(app).get("/jonli").status_code == 204 and mj.get("/jonli/soni").json()["n"] > 0, "jonli ulanish faqat kirganlarga")
+
+
+async def feel():
+    live._loop, live._stop = asyncio.get_running_loop(), False
+    g = live.stream(kid)
+    await anext(g)
+    nxt = asyncio.ensure_future(anext(g))
+    await asyncio.sleep(0.05)
+    quiet = not nxt.done()
+    await asyncio.to_thread(post, admin, f"/admin/kosmetolog/{kid}", text="jonli")
+    got = await asyncio.wait_for(nxt, 3)
+    await g.aclose()
+    return quiet and got.startswith("data") and kid not in live._subs
+ok(asyncio.run(feel()), "javob yozilishi bilan mijoz sahifasiga turtki boradi")
+live._loop = None
+
 print(f"\nNatija: {passed} o'tdi, {failed} xato")
 sys.exit(1 if failed else 0)

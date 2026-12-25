@@ -7,8 +7,8 @@ from starlette.middleware.sessions import SessionMiddleware
 from .db import Base, engine
 from .config import settings
 from .web import LoginRequired, Forbidden, templates
-from .routers import public, client, salon, seller, admin, telegram, pay as pay_api
-from . import tg
+from .routers import public, client, salon, seller, admin, telegram, chat, pay as pay_api
+from . import live, tg
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 
@@ -16,6 +16,7 @@ logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 @asynccontextmanager
 async def lifespan(_app):
     tg.start()
+    live.start()
     yield
 
 
@@ -42,7 +43,7 @@ with SessionLocal() as _db:
     if settings.DEMO_LOGINS:
         _sv.ensure_demo_logins(_db)
 
-for r in (pay_api, public, client, salon, seller, admin, telegram):
+for r in (pay_api, public, client, salon, seller, admin, telegram, chat, live):
     app.include_router(r.router)
 
 

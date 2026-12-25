@@ -5,7 +5,7 @@ from sqlalchemy import select, func, or_
 from sqlalchemy.orm import Session
 from ..db import get_db
 from .. import models as m, services as sv, payments as pay
-from ..web import render, redirect, flash, require
+from ..web import render, redirect, flash, require, answer
 
 router = APIRouter(prefix="/app")
 C = require(m.CLIENT, m.SALON_OWNER, m.SELLER)  # salonchi/sotuvchi ham mijoz bo'limidan foydalanadi
@@ -539,55 +539,30 @@ def skin_result(request: Request, db: Session = Depends(get_db), user=Depends(C)
 
 
 # ---------------- Kosmetolog ----------------
-def free_questions_left(db, user, plan):
-    if not sv.has_premium(plan):
-        return 0
-    start = datetime.combine(date.today().replace(day=1), datetime.min.time())
-    used = db.scalar(select(func.count(m.ChatMessage.id)).where(
-        m.ChatMessage.client_id == user.id, m.ChatMessage.from_client == True,  # noqa
-        m.ChatMessage.paid_extra == False, m.ChatMessage.created_at >= start)) or 0  # noqa
-    return max(0, 1 - used)
-
-
 @router.get("/kosmetolog")
 def cosmetologist(request: Request, db: Session = Depends(get_db), user=Depends(C)):
     plan = sv.user_plan(db, user)
     msgs = db.scalars(select(m.ChatMessage).where(m.ChatMessage.client_id == user.id).order_by(m.ChatMessage.id)).all()
     return render(request, "client/chat.html", db, user, "kosmetolog", msgs=msgs, sub=sv.active_subscription(db, user),
-                  left=free_questions_left(db, user, plan), premium=sv.has_premium(plan),
-                  extra_price=sv.EXTRA_QUESTION_PRICE)
+                  left=sv.chat_left(db, user, plan), per_day=sv.CHAT_PER_DAY, premium=sv.has_premium(plan),
+                  cosmet=sv.cosmetologist_of(db, user), authors=sv.chat_authors(db, msgs))
 
 
 @router.post("/kosmetolog")
 async def cosmetologist_send(request: Request, text: str = Form(""), image: UploadFile | None = File(None),
                              db: Session = Depends(get_db), user=Depends(C)):
-    plan = sv.user_plan(db, user)
+    plan, text = sv.user_plan(db, user), text.strip()[:3500]
     if not sv.has_premium(plan):
         flash(request, "Kosmetolog maslahati Premium tarifda mavjud", "err")
-        return redirect("/app/obuna")
-    path = await sv.save_upload(image) if image else ""
-    if not text.strip() and not path:
-        return redirect("/app/kosmetolog")
-    left = free_questions_left(db, user, plan)
-    last = db.scalar(select(m.ChatMessage).where(m.ChatMessage.client_id == user.id).order_by(m.ChatMessage.id.desc()))
-    # bitta savol ichidagi qo'shimcha xabarlar (javob kelmaguncha) hisoblanmaydi
-    continuing = last is not None and last.from_client and (datetime.now() - last.created_at) < timedelta(hours=1)
-    paid_extra = False
-    if left <= 0 and not continuing:
-        if not pay.card_methods():
-            flash(request, "Bu oy bepul savol tugagan. Keyingi oy yana so'rashingiz mumkin.", "info")
-            return redirect("/app/kosmetolog")
-        p = pay.create_payment(db, user, "question", sv.EXTRA_QUESTION_PRICE, "Kosmetologga qo'shimcha savol", pay.card_methods()[0],
-                                 meta=text.strip()[:290])
-        request.session["pay_back"] = "/app/kosmetolog"
-        request.session["pay_next"] = "/app/kosmetolog"
-        flash(request, "Bu oy bepul savol tugagan. Qo'shimcha savol — 15 000 so'm", "info")
-        return redirect(pay.checkout_url(p))
-    if continuing:
-        paid_extra = last.paid_extra or (left <= 0)
-    db.add(m.ChatMessage(client_id=user.id, from_client=True, text=text.strip(), image=path, paid_extra=paid_extra))
-    db.commit()
-    return redirect("/app/kosmetolog")
+        return answer(request, "/app/obuna")
+    path = await sv.save_upload(image) if image and sv.chat_left(db, user, plan) else ""
+    if not sv.chat_left(db, user, plan):
+        flash(request, f"Bugungi {sv.CHAT_PER_DAY} ta xabaringiz tugadi. Ertaga yana {sv.CHAT_PER_DAY} ta yoza olasiz.", "info")
+    elif text or path:
+        sv.client_question(db, user, text, path)
+        db.commit()
+    return answer(request, "/app/kosmetolog")
+
 
 
 # ---------------- To'y paketi ----------------

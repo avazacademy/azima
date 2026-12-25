@@ -1,11 +1,11 @@
 from datetime import datetime, date, timedelta
 from fastapi import APIRouter, Request, Depends, Form
-from sqlalchemy import select, func, or_
+from sqlalchemy import select, func, or_, update
 from sqlalchemy.orm import Session
 from ..db import get_db
 from .. import models as m, services as sv, payments as pay, tg
 from ..config import settings
-from ..web import render, redirect, flash, require, current_user
+from ..web import render, redirect, flash, require, current_user, answer
 from .public import _username_problem
 
 router = APIRouter(prefix="/admin")
@@ -653,6 +653,24 @@ def user_admin(uid: int, request: Request, berish: int = Form(0), db: Session = 
     return redirect(f"/admin/foydalanuvchilar/{uid}")
 
 
+@router.post("/foydalanuvchilar/{uid}/kosmetolog")
+def grant_cosmet(uid: int, request: Request, berish: int = Form(0), db: Session = Depends(get_db), user=Depends(A)):
+    u = db.get(m.User, uid)
+    if not _may_edit(user, u):
+        return redirect("/admin/foydalanuvchilar")
+    if berish and u.is_blocked:
+        flash(request, "Avval blokdan chiqaring", "err")
+    elif u.is_cosmet != bool(berish):
+        u.is_cosmet = bool(berish)
+        if not berish:  # suhbatlari adminga qaytadi
+            db.execute(update(m.User).where(m.User.cosmet_id == uid).values(cosmet_id=None))
+        sv.notify(db, uid, "Siz Azima kosmetologi bo'ldingiz. Admin ulagan mijozlar savoli «Mijoz savollari» bo'limida chiqadi." if berish
+                  else "Kosmetologlik huquqingiz olib qo'yildi.")
+        db.commit()
+        flash(request, f"{u.full_name}: " + ("endi kosmetolog" if berish else "kosmetologlikdan olindi"), "ok")
+    return redirect(f"/admin/foydalanuvchilar/{uid}")
+
+
 @router.post("/foydalanuvchilar/{uid}/{action}")
 def user_action(uid: int, action: str, request: Request, days: int = Form(7), role: str = Form(""), name: str = Form(""),
                 back: str = Form(""), db: Session = Depends(get_db), user=Depends(A)):
@@ -846,29 +864,6 @@ def product_action(pid: int, action: str, request: Request, db: Session = Depend
     return redirect("/admin/mahsulotlar")
 
 
-# ---------------- Kosmetolog ----------------
-@router.get("/kosmetolog")
-def chats(request: Request, c: int = 0, db: Session = Depends(get_db), user=Depends(A)):
-    last_ids = db.scalars(select(func.max(m.ChatMessage.id)).group_by(m.ChatMessage.client_id)).all()
-    threads = db.scalars(select(m.ChatMessage).where(m.ChatMessage.id.in_(last_ids)).order_by(m.ChatMessage.id.desc())).all()
-    clients = {t.client_id: db.get(m.User, t.client_id) for t in threads}
-    cur = c or (threads[0].client_id if threads else 0)
-    msgs = db.scalars(select(m.ChatMessage).where(m.ChatMessage.client_id == cur).order_by(m.ChatMessage.id)).all() if cur else []
-    products = db.scalars(select(m.Product).where(m.Product.status == "active")).all()
-    return render(request, "admin/chats.html", db, user, "kosmetolog", threads=threads, clients=clients, cur=cur,
-                  cur_user=clients.get(cur), msgs=msgs, products=products)
-
-
-@router.post("/kosmetolog/{cid}")
-def chat_reply(cid: int, request: Request, text: str = Form(""), product_id: int = Form(0), db: Session = Depends(get_db),
-               user=Depends(A)):
-    if text.strip() or product_id:
-        db.add(m.ChatMessage(client_id=cid, from_client=False, text=text.strip(), product_id=product_id or None))
-        sv.notify(db, cid, "Kosmetolog savolingizga javob berdi")
-        db.commit()
-    return redirect(f"/admin/kosmetolog?c={cid}")
-
-
 # ---------------- Yozishmalar: admin saytdan, foydalanuvchi botdan yozadi ----------------
 @router.get("/yozishmalar")
 def messages(request: Request, u: int = 0, db: Session = Depends(get_db), user=Depends(A)):
@@ -902,7 +897,7 @@ def message_send(uid: int, request: Request, text: str = Form(""), db: Session =
     if text:
         sv.admin_write(db, u, text)
         db.commit()
-    return redirect(f"/admin/yozishmalar?u={uid}")
+    return answer(request, f"/admin/yozishmalar?u={uid}")
 
 
 @router.get("/telegram")
