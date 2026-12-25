@@ -5,7 +5,7 @@
 {% block content %}
 {% macro v(k) %}{{ old[k] if k in old else (u[k] or '') }}{% endmacro %}
 {% set P = '/admin/foydalanuvchilar/' ~ u.id %}
-<div class="a-hero"><div class="row"><span class="av">{{ u.initials }}</span><div><h1>{{ u.full_name }}</h1><p>{{ ROLE_NAMES[u.role] }} · ro'yxatdan o'tgan: {{ u.created_at.strftime('%d.%m.%Y') }}{% if u.telegram_id %} · Telegram ulangan{% endif %}{% if u.is_blocked %} <span class="chip c-err">Bloklangan</span>{% endif %}</p></div></div></div>
+<div class="a-hero"><div class="row"><span class="av">{{ u.initials }}</span><div><h1>{{ u.full_name }}</h1><p>{{ ROLE_NAMES[u.role] }} · ro'yxatdan o'tgan: {{ u.created_at.strftime('%d.%m.%Y') }}{% if u.telegram_id %} · Telegram ulangan{% endif %}{% if u.is_admin %} <span class="chip c-plum">Admin</span>{% endif %}{% if u.is_blocked %} <span class="chip c-err">Bloklangan</span>{% endif %}</p></div></div></div>
 <div class="a-two"><div class="a-col">
   <form method="post" action="{{ P }}/tahrir" class="a-col" autocomplete="off">
     <section class="a-card"><h2>{{ icon('user', 20) }} Ma'lumotlari</h2><div class="a-form">
@@ -34,5 +34,8 @@
     {% if place %}<a class="btn bg full" href="{{ place[0] }}">{{ place[1] }}</a>{% endif %}
     <a class="btn bg full" href="/admin/yozishmalar?u={{ u.id }}">Xabar yozish</a>
     <form method="post" action="{{ P }}/blok"><input type="hidden" name="back" value="1"><button class="btn {{ 'bok' if u.is_blocked else 'bg' }} full">{{ 'Blokdan chiqarish' if u.is_blocked else 'Bloklash' }}</button></form></section>
+  {% if user.role == 'admin' %}<section class="a-card"><h2>{{ icon('shield', 20) }} Adminlik huquqi</h2>
+    <p class="small muted" style="margin:0 0 12px">{% if u.is_admin %}U admin panelga kira oladi.{% else %}Admin panelni to'liq ochadi: salonlar, do'konlar, foydalanuvchilar, to'lovlar va xabarlar. Hozirgi roli o'zgarmaydi. Boshqalarga adminlik bera olmaydi.{% endif %}</p>
+    <form method="post" action="{{ P }}/admin"><input type="hidden" name="berish" value="{{ 0 if u.is_admin else 1 }}"><button class="btn {{ 'bg' if u.is_admin else 'bs' }} full" onclick="return confirm('{{ 'Adminlik huquqi olib qo\'yilsinmi?' if u.is_admin else 'Bu odam admin paneldagi hamma narsani ko\'radi va o\'zgartira oladi. Huquq berilsinmi?' }}')">{{ 'Adminlikni olib qo\'yish' if u.is_admin else 'Admin qilish' }}</button></form></section>{% endif %}
 </div></div>
 {% endblock %}

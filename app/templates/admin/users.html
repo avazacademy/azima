@@ -13,19 +13,19 @@
   <table class="t" style="min-width:980px">
     <thead><tr><th scope="col" style="width:25%">Foydalanuvchi</th><th scope="col" style="width:14%">Telefon</th><th scope="col" style="width:15%">{{ 'Obuna' if rol == 'client' else "Ro'yxatdan o'tgan" }}</th><th scope="col" style="width:26%">Rol</th><th scope="col" style="width:20%">Amal</th></tr></thead>
     <tbody>
-    {% for i in items %}
+    {% for i in items %}{% set may = i.u.role != 'admin' and (not i.u.is_admin or user.role == 'admin') %}
     <tr>
-      <th scope="row" style="text-align:left;font-weight:400"><div class="row"><span class="av">{{ i.u.initials }}</span><div>{% if i.u.role != 'admin' %}<a href="/admin/foydalanuvchilar/{{ i.u.id }}" style="color:inherit"><b>{{ i.u.full_name }}</b></a>{% else %}<b>{{ i.u.full_name }}</b>{% endif %}{% if i.u.is_blocked %} <span class="chip c-err">Bloklangan</span>{% endif %}<div class="xs muted">{% if i.u.username %}@{{ i.u.username }} · {% endif %}{{ i.u.shop_name if rol == 'seller' else (i.u.district or i.u.mahalla) }}{% if rol == 'client' %} · {{ i.visits }} yozilish{% if i.invited %} · taklif: {{ i.invited }}{% endif %}{% endif %}</div></div></div></th>
+      <th scope="row" style="text-align:left;font-weight:400"><div class="row"><span class="av">{{ i.u.initials }}</span><div>{% if may %}<a href="/admin/foydalanuvchilar/{{ i.u.id }}" style="color:inherit"><b>{{ i.u.full_name }}</b></a>{% else %}<b>{{ i.u.full_name }}</b>{% endif %}{% if i.u.is_admin %} <span class="chip c-plum">Admin</span>{% endif %}{% if i.u.is_blocked %} <span class="chip c-err">Bloklangan</span>{% endif %}<div class="xs muted">{% if i.u.username %}@{{ i.u.username }} · {% endif %}{{ i.u.shop_name if rol == 'seller' else (i.u.district or i.u.mahalla) }}{% if rol == 'client' %} · {{ i.visits }} yozilish{% if i.invited %} · taklif: {{ i.invited }}{% endif %}{% endif %}</div></div></div></th>
       <td class="small">{{ pretty_phone(i.u.phone) }}</td>
-      <td>{% if rol == 'client' %}<span class="chip {{ PL[i.state][0] }}">{{ PL[i.state][1] }}</span>{% if i.sub %}<div class="xs muted mt4">{{ (i.sub.expires_at - now).days + 1 }} kun qoldi · <a href="/admin/foydalanuvchilar/{{ i.u.id }}#premium">Qaytarib olish</a></div>{% elif i.failed %}<div class="xs err mt4">To'lov o'tmadi · {{ i.failed }} urinish</div>{% endif %}{% else %}<span class="small">{{ i.u.created_at.strftime('%d.%m.%Y') }}</span>{% endif %}</td>
-      <td>{% if i.u.role != 'admin' %}
+      <td>{% if rol == 'client' %}<span class="chip {{ PL[i.state][0] }}">{{ PL[i.state][1] }}</span>{% if i.sub %}<div class="xs muted mt4">{{ (i.sub.expires_at - now).days + 1 }} kun qoldi{% if may %} · <a href="/admin/foydalanuvchilar/{{ i.u.id }}#premium">Qaytarib olish</a>{% endif %}</div>{% elif i.failed %}<div class="xs err mt4">To'lov o'tmadi · {{ i.failed }} urinish</div>{% endif %}{% else %}<span class="small">{{ i.u.created_at.strftime('%d.%m.%Y') }}</span>{% endif %}</td>
+      <td>{% if may %}
         <form method="post" action="/admin/foydalanuvchilar/{{ i.u.id }}/rol" class="rolef">
           <select name="role" aria-label="Rol: {{ i.u.full_name }}">{% for k, t in [('client','Mijoz'),('salon','Salonchi'),('seller','Sotuvchi')] %}<option value="{{ k }}" {{ 'selected' if i.u.role == k }}>{{ t }}</option>{% endfor %}</select>
           <input name="name" maxlength="80" aria-label="Salon yoki do'kon nomi" placeholder="Salon / do'kon nomi">
           <button class="btn sm bok">Saqlash</button>
-        </form>{% else %}<span class="small muted">Admin</span>{% endif %}</td>
-      <td><div class="row" style="gap:6px;flex-wrap:wrap">{% if i.u.role != 'admin' %}<a href="/admin/foydalanuvchilar/{{ i.u.id }}" class="btn bs sm">{{ icon('edit', 14) }} Tahrirlash</a><a href="/admin/yozishmalar?u={{ i.u.id }}" class="btn bp sm">Yozish</a>{% endif %}{% if rol == 'client' %}<form method="post" action="/admin/foydalanuvchilar/{{ i.u.id }}/premium" class="row" style="gap:4px"><input type="hidden" name="days" value="7"><button class="btn bg sm">+7 kun Premium</button></form>{% endif %}
-        <form method="post" action="/admin/foydalanuvchilar/{{ i.u.id }}/blok"><button class="btn sm {{ 'bok' if i.u.is_blocked else 'bg' }}">{{ 'Blokdan chiqarish' if i.u.is_blocked else 'Bloklash' }}</button></form></div></td>
+        </form>{% else %}<span class="small muted">{{ 'Asosiy admin' if i.u.role == 'admin' else 'Admin' }}</span>{% endif %}</td>
+      <td><div class="row" style="gap:6px;flex-wrap:wrap">{% if may %}<a href="/admin/foydalanuvchilar/{{ i.u.id }}" class="btn bs sm">{{ icon('edit', 14) }} Tahrirlash</a><a href="/admin/yozishmalar?u={{ i.u.id }}" class="btn bp sm">Yozish</a>{% endif %}{% if rol == 'client' and may %}<form method="post" action="/admin/foydalanuvchilar/{{ i.u.id }}/premium" class="row" style="gap:4px"><input type="hidden" name="days" value="7"><button class="btn bg sm">+7 kun Premium</button></form>{% endif %}
+{% if may %}<form method="post" action="/admin/foydalanuvchilar/{{ i.u.id }}/blok"><button class="btn sm {{ 'bok' if i.u.is_blocked else 'bg' }}">{{ 'Blokdan chiqarish' if i.u.is_blocked else 'Bloklash' }}</button></form>{% endif %}</div></td>
     </tr>
     {% else %}<tr><td colspan="5"><div class="empty">Topilmadi</div></td></tr>{% endfor %}
     </tbody>

@@ -1,7 +1,7 @@
 """Biznes qoidalari: obuna, narx/chegirma, bo'sh vaqtlar, bonus, xabarnoma, to'lov (sinov rejimi)."""
 import logging, os, random, re, secrets, string, threading, time as _clock, uuid
 from datetime import datetime, date, time, timedelta
-from sqlalchemy import select, func
+from sqlalchemy import select, func, or_
 from sqlalchemy.orm import Session
 from . import models as m, tg
 from .config import settings
@@ -692,11 +692,22 @@ def notify(db: Session, user_id: int | None, text: str, button: tuple | None = N
         tg.queue_message(db, chat, text, button)
 
 
+def can_admin(u: m.User) -> bool:
+    """Asosiy admin yoki undan huquq olgan foydalanuvchi."""
+    return u.role == m.ADMIN or u.is_admin
+
+
+def admin_ids(db: Session) -> list[int]:
+    return db.scalars(select(m.User.id).where(or_(m.User.role == m.ADMIN, m.User.is_admin == True),  # noqa: E712
+                                              m.User.is_blocked == False)).all()  # noqa: E712
+
+
 def notify_admins(db: Session, text: str, about: m.User):
     """Adminlarga xabar; tugma shu foydalanuvchi bilan yozishmani ochadi."""
     button = ("Unga yozish", f"{settings.PUBLIC_URL.rstrip('/')}/admin/yozishmalar?u={about.id}")
-    for aid in db.scalars(select(m.User.id).where(m.User.role == m.ADMIN)).all():
-        notify(db, aid, text, button)
+    for aid in admin_ids(db):
+        if aid != about.id:
+            notify(db, aid, text, button)
 
 
 def notify_new_user(db: Session, u: m.User):
@@ -796,7 +807,7 @@ def draw_giveaway(db: Session, g: m.Giveaway) -> list[m.User]:
 
 def _tell_admins(db: Session, text: str):
     button = ("O'yinlarni ochish", f"{settings.PUBLIC_URL.rstrip('/')}/admin/sovga")
-    for aid in db.scalars(select(m.User.id).where(m.User.role == m.ADMIN)).all():
+    for aid in admin_ids(db):
         notify(db, aid, text, button)
 
 

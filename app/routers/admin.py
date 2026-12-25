@@ -21,7 +21,7 @@ def paying_users(db):
 @router.get("")
 def panel(request: Request, db: Session = Depends(get_db)):
     user = current_user(request, db)
-    if not user or user.role != m.ADMIN:
+    if not user or not sv.can_admin(user):
         return render(request, "admin/login.html", db, None, last=request.session.pop("admin_last", ""))
     subs = paying_users(db)
     latest = {}
@@ -81,7 +81,8 @@ def admin_login(request: Request, username: str = Form(""), password: str = Form
     if sv.too_many_fails(ip, key):
         flash(request, sv.TOO_MANY, "err")
         return redirect("/admin")
-    u = db.scalar(select(m.User).where(m.User.username == username.strip().lower(), m.User.role == m.ADMIN))
+    u = db.scalar(select(m.User).where(m.User.username == username.strip().lower(), m.User.is_blocked == False,  # noqa: E712
+                                         or_(m.User.role == m.ADMIN, m.User.is_admin == True)))  # noqa: E712
     if not u or not sv.verify_password(password, u.password_hash or ""):
         sv.add_fail(ip, key)
         request.session["admin_last"] = username.strip()[:40]
@@ -89,7 +90,7 @@ def admin_login(request: Request, username: str = Form(""), password: str = Form
         return redirect("/admin")
     sv.clear_fails(ip, key)
     request.session.clear()
-    request.session["uid"] = u.id
+    request.session["uid"], request.session["v"] = u.id, u.session_ver
     return redirect("/admin")
 
 
@@ -527,7 +528,7 @@ def salon_action(sid: int, action: str, request: Request, note: str = Form(""), 
 # ---------------- Foydalanuvchilar ----------------
 @router.get("/foydalanuvchilar")
 def users(request: Request, f: str = "", q: str = "", rol: str = "client", db: Session = Depends(get_db), user=Depends(A)):
-    query = select(m.User).where(m.User.role == rol)
+    query = select(m.User).where(or_(m.User.role == m.ADMIN, m.User.is_admin == True) if rol == m.ADMIN else m.User.role == rol)  # noqa: E712
     if q:
         like = f"%{q}%"
         digits = "".join(ch for ch in q if ch.isdigit())
@@ -561,10 +562,15 @@ def users(request: Request, f: str = "", q: str = "", rol: str = "client", db: S
                   roles={k: v for k, v in m.ROLE_NAMES.items() if k != m.MASTER}, now=datetime.now())
 
 
+def _may_edit(actor: m.User, u: m.User | None) -> bool:
+    """Asosiy adminni hech kim (paroli serverdagi sozlamada), huquq berilgan adminni faqat asosiy admin o'zgartiradi."""
+    return bool(u) and u.role != m.ADMIN and (not u.is_admin or actor.role == m.ADMIN)
+
+
 @router.get("/foydalanuvchilar/{uid}")
 def user_edit(uid: int, request: Request, db: Session = Depends(get_db), user=Depends(A)):
     u = db.get(m.User, uid)
-    if not u or u.role == m.ADMIN:  # admin paroli serverdagi sozlamada
+    if not _may_edit(user, u):
         return redirect("/admin/foydalanuvchilar")
     salon, old = sv.owner_salon(db, uid), request.session.pop("user_form", {})
     place = ((f"/admin/salonlar/{salon.id}", f"Saloni: {salon.name}") if u.role == m.SALON_OWNER and salon
@@ -580,7 +586,7 @@ def user_save(uid: int, request: Request, first_name: str = Form(""), last_name:
               birth_date: str = Form(""), district: str = Form(""), address: str = Form(""), username: str = Form(""),
               password: str = Form(""), db: Session = Depends(get_db), user=Depends(A)):
     u = db.get(m.User, uid)
-    if not u or u.role == m.ADMIN:
+    if not _may_edit(user, u):
         return redirect("/admin/foydalanuvchilar")
     first_name, ph, login = first_name.strip()[:60], sv.normalize_phone(phone), username.strip().lstrip("@").lower()
     problem = ""
@@ -616,7 +622,7 @@ def user_save(uid: int, request: Request, first_name: str = Form(""), last_name:
 @router.post("/foydalanuvchilar/{uid}/premium-olish")
 def user_premium_revoke(uid: int, request: Request, reason: str = Form(""), db: Session = Depends(get_db), user=Depends(A)):
     u, reason = db.get(m.User, uid), " ".join(reason.split())
-    if not u or u.role == m.ADMIN:
+    if not _may_edit(user, u):
         return redirect("/admin/foydalanuvchilar")
     if len(reason) < 3:
         flash(request, "Sababini yozing", "err")
@@ -628,11 +634,30 @@ def user_premium_revoke(uid: int, request: Request, reason: str = Form(""), db: 
     return redirect(f"/admin/foydalanuvchilar/{uid}#premium")
 
 
+@router.post("/foydalanuvchilar/{uid}/admin")
+def user_admin(uid: int, request: Request, berish: int = Form(0), db: Session = Depends(get_db), user=Depends(A)):
+    u = db.get(m.User, uid)
+    if user.role != m.ADMIN:
+        flash(request, "Adminlik huquqini faqat asosiy admin beradi yoki oladi", "err")
+        return redirect("/admin/foydalanuvchilar")
+    if not u or u.role == m.ADMIN:
+        return redirect("/admin/foydalanuvchilar")
+    if berish and u.is_blocked:
+        flash(request, "Avval blokdan chiqaring", "err")
+    elif u.is_admin != bool(berish):
+        u.is_admin = bool(berish)
+        sv.notify(db, uid, "Sizga adminlik huquqi berildi. Azima'ga kirib, «Admin panel» tugmasini bosing." if berish
+                  else "Adminlik huquqingiz olib qo'yildi.")
+        db.commit()
+        flash(request, f"{u.full_name}: adminlik huquqi " + ("berildi" if berish else "olib qo'yildi"), "ok")
+    return redirect(f"/admin/foydalanuvchilar/{uid}")
+
+
 @router.post("/foydalanuvchilar/{uid}/{action}")
 def user_action(uid: int, action: str, request: Request, days: int = Form(7), role: str = Form(""), name: str = Form(""),
                 back: str = Form(""), db: Session = Depends(get_db), user=Depends(A)):
     u = db.get(m.User, uid)
-    if not u or u.role == m.ADMIN:
+    if not _may_edit(user, u):
         return redirect("/admin/foydalanuvchilar")
     if action == "rol":
         if role not in (m.CLIENT, m.SALON_OWNER, m.SELLER):

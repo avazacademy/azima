@@ -104,7 +104,7 @@ def require(*roles):
         u = current_user(request, db)
         if not u:
             raise LoginRequired()
-        if roles and u.role not in roles:
+        if roles and u.role not in roles and not (m.ADMIN in roles and u.is_admin):
             raise Forbidden(ROLE_HOME.get(u.role, "/"))
         return u
     return dep
@@ -113,16 +113,20 @@ def require(*roles):
 def render(request: Request, name: str, db: Session, user: m.User | None = None, active: str = "", **ctx):
     flashes = request.session.pop("flash", [])
     plan = sv.user_plan(db, user) if user else ""
-    nav, tabs, ui_role, switch = [], [], "", None
+    nav, tabs, ui_role, switch, admin_link = [], [], "", None, False
     if user:
         role = user.role if user.role != m.MASTER else m.CLIENT
-        if role in (m.SALON_OWNER, m.SELLER):
+        if user.is_admin and request.url.path.startswith("/admin"):
+            switch = ({m.SALON_OWNER: "Salon paneli", m.SELLER: "Do'kon paneli"}.get(role, "Mijoz bo'limi"), ROLE_HOME[role], "user")
+            role = m.ADMIN
+        elif role in (m.SALON_OWNER, m.SELLER):
             if request.url.path.startswith("/app"):
                 switch = ("Salon paneli" if role == m.SALON_OWNER else "Do'kon paneli", ROLE_HOME[role],
                           "building" if role == m.SALON_OWNER else "box")
                 role = m.CLIENT
             else:
                 switch = ("Mijoz bo'limi", "/app", "user")
+        admin_link = user.is_admin and role != m.ADMIN
         ui_role = role
         nav = NAV.get(role, [])
         tab_ids = TABS.get(role, [])
@@ -135,7 +139,7 @@ def render(request: Request, name: str, db: Session, user: m.User | None = None,
         unread = db.scalar(select(func.count(m.Notification.id)).where(
             m.Notification.user_id == user.id, m.Notification.read == False)) or 0  # noqa
     return templates.TemplateResponse(request, name, {
-        "user": user, "ui_role": ui_role, "switch": switch, "plan": plan, "is_premium": sv.has_premium(plan), "nav": nav, "tabs": tabs,
+        "user": user, "ui_role": ui_role, "switch": switch, "admin_link": admin_link, "plan": plan, "is_premium": sv.has_premium(plan), "nav": nav, "tabs": tabs,
         "active": active, "flashes": flashes, "unread": unread, **ctx,
     })
 

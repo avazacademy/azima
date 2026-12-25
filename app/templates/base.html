@@ -27,6 +27,7 @@
     <a href="{{ href }}" class="{{ 'on' if active == id }}">{{ icon(ic, 18, 2) }}{{ label }}{% if id == 'buyurtmalar' and new_count %}<em class="nav-n">{{ new_count }}</em>{% endif %}</a>
     {% endfor %}
     {% if switch %}<a href="{{ switch[1] }}" class="nav-switch">{{ icon(switch[2], 18, 2) }}{{ switch[0] }}</a>{% endif %}
+    {% if admin_link %}<a href="/admin" class="nav-switch">{{ icon('shield', 18, 2) }}Admin panel</a>{% endif %}
   </nav>
   <div class="me">
     <span class="av" style="width:36px;height:36px;font-size:12px">{{ user.initials }}</span>
@@ -43,6 +44,7 @@
     <div class="in-top">
       {% block topleft %}{% if ui_role in ('client', 'master') %}<form action="/app/salonlar" class="search grow">{{ icon('search', 18, 2) }}<input name="q" aria-label="Qidirish" placeholder="Salon, xizmat yoki krem qidiring..."></form>{% else %}<div class="grow"></div>{% endif %}{% endblock %}
       {% if switch %}<a href="{{ switch[1] }}" class="top-switch hide-d">{{ icon(switch[2], 16, 2) }}<span>{{ switch[0] }}</span></a>{% endif %}
+      {% if admin_link %}<a href="/admin" class="top-switch hide-d" aria-label="Admin panel">{{ icon('shield', 16, 2) }}{% if not switch and ui_role != 'client' %}<span>Admin</span>{% endif %}</a>{% endif %}
       <a href="/xabarlar" class="iconbtn" aria-label="Xabarlar" style="position:relative">
         {{ icon('bell', 18, 2) }}
         {% if unread %}<span class="dot">{{ unread }}</span>{% endif %}

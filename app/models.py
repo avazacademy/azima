@@ -14,6 +14,7 @@ class User(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     phone: Mapped[str] = mapped_column(String(20), unique=True, index=True)
     role: Mapped[str] = mapped_column(String(10), default=CLIENT)
+    is_admin: Mapped[bool] = mapped_column(Boolean, default=False)  # asosiy admin bergan huquq; roli o'zgarmaydi
     first_name: Mapped[str] = mapped_column(String(60), default="")
     last_name: Mapped[str] = mapped_column(String(60), default="")
     birth_date: Mapped[str] = mapped_column(String(20), default="")

@@ -554,5 +554,39 @@ ok(plan() == "premium" and "kelmadi" not in nt.get("/app/obuna").text and "kelma
 for x in (vip, me.id):
     ok(admin.get(f"/admin/foydalanuvchilar/{x}").status_code == 200, "boshqa rollar sahifasi")
 
+print("13. Adminlik huquqi")
+AD = E + "/admin"
+nt = login("sabohat", "yangi777")
+post(nt, AD, berish="1")
+ok(not who().is_admin and nt.get("/admin/foydalanuvchilar", follow_redirects=False).status_code == 303 and "Admin panel" not in nt.get("/app").text,
+   "oddiy foydalanuvchi o'ziga huquq ololmaydi")
+ok("Admin qilish" in admin.get(E).text, "huquq berish tugmasi")
+post(admin, AD, berish="1")
+ok(who().is_admin and who().role == "client" and "adminlik huquqi berildi" in notes(sabo).text, "huquq berildi, roli o'zgarmadi, xabar bordi")
+ok("Admin panel" in nt.get("/app").text and all(nt.get(x, follow_redirects=False).status_code == 200 for x in
+   ("/admin", "/admin/salonlar", "/admin/dokonlar", "/admin/foydalanuvchilar", "/admin/tolovlar", "/admin/sovga", "/admin/yozishmalar", "/app/profil")), "panel ham, mijoz bo'limi ham ochiladi")
+ok("Mijoz bo" in nt.get("/admin").text and "Sabohat" in admin.get("/admin/foydalanuvchilar?rol=admin").text, "adminlar ro'yxatida")
+c2 = TestClient(app)
+post(c2, "/admin/kirish", username="sabohat", password="yangi777")
+ok("Admin kirishi" not in c2.get("/admin").text, "admin kirish sahifasidan ham kiradi")
+V = f"/admin/foydalanuvchilar/{vip}"
+post(nt, V + "/admin", berish="1")
+ok(not get(m.User, m.User.id == vip).is_admin and "Admin qilish" not in nt.get(V).text, "u boshqaga huquq bera olmaydi")
+post(admin, V + "/admin", berish="1")
+post(nt, V + "/tahrir", first_name="Buzildi", phone="+998900000771", username="lolaprem", password="buzildi1")
+post(nt, V + "/blok")
+post(nt, V + "/admin", berish="0")
+v = get(m.User, m.User.id == vip)
+ok(v.is_admin and not v.is_blocked and v.first_name == "Lola" and nt.get(V, follow_redirects=False).status_code == 303
+   and f'{V}/blok"' not in nt.get("/admin/foydalanuvchilar").text, "boshqa adminga tegolmaydi")
+post(admin, f"/admin/foydalanuvchilar/{aid}/admin", berish="1")
+ok(not get(m.User, m.User.id == aid).is_admin, "asosiy admin o'zgarmaydi")
+own = login("nargiza")
+post(admin, f"/admin/foydalanuvchilar/{me.id}/admin", berish="1")
+ok(all(own.get(x, follow_redirects=False).status_code == 200 for x in ("/salon", "/app", "/admin")) and "Salon paneli" in own.get("/admin").text, "salon egasi ham admin bo'la oladi")
+post(admin, AD, berish="0")
+ok(not who().is_admin and nt.get("/admin/tolovlar", follow_redirects=False).status_code == 303 and "Admin kirishi" in nt.get("/admin").text
+   and nt.get("/app", follow_redirects=False).status_code == 200, "huquq olinsa shu zahoti yopiladi")
+
 print(f"\nNatija: {passed} o'tdi, {failed} xato")
 sys.exit(1 if failed else 0)
