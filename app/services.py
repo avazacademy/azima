@@ -33,18 +33,33 @@ PRODUCT_CATEGORIES = [
 ]
 
 
-def product_categories(db, seller_id: int | None = None) -> list[str]:
-    """Asosiy kategoriyalar + sotuvchilar qo'shganlari. Begonaning tasdiqlanmagan mahsuloti hisobga olinmaydi."""
-    cond = m.Product.status == "active"
-    if seller_id:
-        cond = cond | (m.Product.seller_id == seller_id)
-    out = list(PRODUCT_CATEGORIES)
-    seen = {c.lower() for c in out}
-    for c in sorted(x for x in db.scalars(select(m.Product.category).where(cond).distinct()) if x):
-        if c.lower() not in seen:
-            seen.add(c.lower())
-            out.append(c)
-    return out
+MAX_CATEGORIES = 60
+
+
+def clean_category(name) -> str:
+    """Ortiqcha bo'shliqsiz, tutuq belgisi bir xil: qidiruv va solishtirish adashmasin."""
+    return " ".join(re.sub("[\u2018\u2019\u02bb\u02bc`]", "'", str(name or "")).split())[:40].strip()
+
+
+def product_categories(db, seller_id: int) -> list[str]:
+    """Sotuvchining ro'yxati (o'zgartirmagan bo'lsa tayyor ro'yxat) + mahsulotlarida ishlatilganlari."""
+    P, C = m.Product, m.ShopCategory
+    base = db.scalars(select(C.name).where(C.seller_id == seller_id).order_by(C.id)).all() or PRODUCT_CATEGORIES
+    used = db.scalars(select(P.category).where(P.seller_id == seller_id, P.status != "deleted").distinct()).all()
+    out = {}
+    for c in [*base, *sorted(x for x in used if x)]:
+        out.setdefault(c.lower(), c)
+    return list(out.values())
+
+
+def save_categories(db, seller_id: int, names: list[str]):
+    db.execute(delete(m.ShopCategory).where(m.ShopCategory.seller_id == seller_id))
+    db.add_all(m.ShopCategory(seller_id=seller_id, name=n) for n in names)
+
+
+def move_products(db, seller_id: int, old: str, new: str):
+    P = m.Product
+    db.execute(update(P).where(P.seller_id == seller_id, P.category == old).values(category=new))
 
 
 SKIN_TYPES = ["Quruq", "Yog'li", "Aralash", "Sezgir", "Normal"]
@@ -1261,6 +1276,7 @@ def _drop_shop(db: Session, uid: int, nobody: int) -> list[str]:
     run(delete(P).where(P.seller_id == uid, P.id.not_in(select(m.OrderItem.product_id))))
     run(update(P).where(P.seller_id == uid).values(seller_id=nobody, status="hidden", image="", certificate="", description=""))
     run(update(m.Order).where(m.Order.seller_id == uid).values(seller_id=nobody))
+    run(delete(m.ShopCategory).where(m.ShopCategory.seller_id == uid))
     shop = db.scalar(select(m.Shop).where(m.Shop.owner_id == uid))
     if shop:
         files.append(shop.logo)

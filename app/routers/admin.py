@@ -482,7 +482,8 @@ async def shop_product(hid: int, request: Request, pid: int = 0, db: Session = D
         flash(request, "Mahsulot nomi va narxini kiriting", "err")
         return redirect(f"/admin/dokonlar/{hid}#mahsulotlar")
     p.name, p.price, p.brand = name, price, (f.get("brand") or "").strip()[:60]
-    p.category = " ".join((f.get("category") or "").split())[:40] or sv.PRODUCT_CATEGORIES[0]
+    cat, cats = sv.clean_category(f.get("category")), sv.product_categories(db, sh.owner_id)
+    p.category = next((c for c in cats if c.lower() == cat.lower()), cat) or cats[0]
     p.member_price = sv.to_int(f.get("member_price"), price, 0, price) or price
     p.stock, p.description = sv.to_int(f.get("stock"), 0, 0, 100000), (f.get("description") or "").strip()[:3000]
     if pid and p.status in ("active", "hidden"):

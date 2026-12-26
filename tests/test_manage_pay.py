@@ -247,7 +247,45 @@ post(seller, "/sotuvchi/profil", name="Atir Olami", kind="Parfyumeriya", cash_on
 n = get(m.Order).id
 order("click")
 ok(get(m.Order).id == n, "do'kon kartani o'chirsa, karta bilan buyurtma berilmaydi")
-for u in ("/sotuvchi", "/sotuvchi/mahsulotlar", "/sotuvchi/mijozlar", "/sotuvchi/hisob", "/sotuvchi/profil"):
+K, PM = "/sotuvchi/kategoriyalar", "/sotuvchi/mahsulotlar"
+with SessionLocal() as s:
+    AZ_ = s.get(m.Shop, sh.id).owner_id
+cats = lambda uid=None: sv.product_categories(SessionLocal(), uid or AZ_)
+pcat = lambda: get(m.Product, m.Product.id == pr.id).category
+ok(cats()[:15] == sv.PRODUCT_CATEGORIES and "1 ta mahsulot" in seller.get(K).text, "kategoriyalar: boshida tayyor ro'yxat")
+post(seller, K, names="Lab  parvarishi\r\nVitaminlar, Qo\u2019l kremi\nvitaminlar\nparfyumeriya\n\n<b>x</b>")
+ok(cats()[15:] == ["Lab parvarishi", "Vitaminlar", "Qo'l kremi", "<b>x</b>"] and "<b>x</b>" not in seller.get(K).text, "bir yo'la bir nechta qo'shish, takrori tushib qoladi")
+ok("Lab parvarishi" in seller.get(PM).text and len(cats(1)) == 15, "mahsulot formasida ko'rinadi, boshqa sotuvchiga tegmaydi")
+post(seller, K + "/nomi", old="Parfyumeriya", name="Atirlar")
+ok(pcat() == "Atirlar" and "Parfyumeriya" not in cats() and cats()[2] == "Atirlar", "nomi o'zgarsa mahsulot ham birga o'tadi")
+post(seller, K + "/nomi", old="Atirlar", name="VITAMINLAR")
+post(seller, K + "/nomi", old="Atirlar", name=" ")
+post(seller, K + "/nomi", old="Yo'q narsa", name="Yangi")
+post(seller, K + "/ochir", old="Atirlar")
+post(seller, K + "/ochir", old="Atirlar", to="Yo'q narsa")
+ok(pcat() == "Atirlar" and len(cats()) == 19, "bor nom, bo'sh nom, mahsulotli kategoriyani joy ko'rsatmay o'chirish o'tmaydi")
+post(seller, K + "/ochir", old="Atirlar", to="Vitaminlar")
+post(seller, K + "/ochir", old="Soch parvarishi")
+ok(pcat() == "Vitaminlar" and len(cats()) == 17 and "Soch parvarishi" not in cats(), "o'chirilsa mahsulot tanlangan joyga o'tadi")
+pz = get(m.Product, m.Product.id == pr.id)
+base_ = dict(stock=pz.stock, price=pz.price, member_price=pz.member_price)
+post(seller, f"{PM}/{pr.id}", **base_, category="Lab parvarishi")
+post(seller, f"{PM}/{pr.id}", **base_, category="Begona")
+ok(pcat() == "Lab parvarishi", "mahsulotning kategoriyasi tahrirda o'zgaradi")
+seller.post(PM, data=dict(name="Balzam", brand="B", price="1000", member_price="900", stock="1", category="__new", new_category="Balzamlar", skin="Hammasi"),
+            files={"certificate": ("c.png", b"\x89PNG\r\n\x1a\n" + b"0" * 40, "image/png")})
+with SessionLocal() as s:
+    ok("Balzamlar" in s.scalars(sv.select(m.ShopCategory.name).where(m.ShopCategory.seller_id == AZ_)).all(), "formada yozilgan yangi kategoriya ham ro'yxatga tushadi")
+    s.delete(s.scalar(sv.select(m.Product).where(m.Product.name == "Balzam")))
+    s.commit()
+post(seller, K, names="\n".join(f"Tur {i}" for i in range(90)))
+ok(len(cats()) == sv.MAX_CATEGORIES, "eng ko'pi 60 ta")
+with SessionLocal() as s:
+    sv.save_categories(s, AZ_, [])
+    s.get(m.Product, pr.id).category = "Parfyumeriya"
+    s.commit()
+ok(cl.get(K, follow_redirects=False).status_code == 303, "mijozga yopiq")
+for u in (K, "/sotuvchi", "/sotuvchi/mahsulotlar", "/sotuvchi/mijozlar", "/sotuvchi/hisob", "/sotuvchi/profil"):
     ok(seller.get(u).status_code == 200, u)
 for u in ("/salon", "/salon/xizmatlar", "/salon/jadval", "/salon/menu", "/salon/statistika", "/salon/profil", "/salon/aksiya", "/salon/sharhlar", "/salon/mijozlar"):
     ok(owner.get(u).status_code == 200, u)

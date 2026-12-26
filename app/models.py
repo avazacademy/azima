@@ -88,6 +88,14 @@ class Shop(Base):
     owner = relationship("User", back_populates="shop")
 
 
+class ShopCategory(Base):
+    """Sotuvchining o'z kategoriyalari. Yozuv bo'lmasa, tayyor ro'yxat ishlaydi (sv.product_categories)."""
+    __tablename__ = "shop_categories"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    seller_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    name: Mapped[str] = mapped_column(String(40))
+
+
 class ShopEntry(Base):
     """Do'kon bilan hisob-kitob daftari. O'chirilmaydi, xato yozuv bekor qilinadi (void)."""
     __tablename__ = "shop_entries"

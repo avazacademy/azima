@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Kategoriyalar{% endblock %}
+{% block content %}
+<div class="s-head">{{ icon('tag', 38, 1.6) }}<div><h1>Kategoriyalar ({{ rows|length }})</h1><p>Mahsulot qo'shayotganda shu ro'yxatdan tanlaysiz</p><a class="soft-btn" href="/sotuvchi/mahsulotlar" style="margin-top:10px">{{ icon('box', 18, 1.8) }} Mahsulotlarga qaytish</a></div></div>
+<div class="s-prod">
+  <section class="s-table pad">
+    {% for c in rows %}{% set n = used.get(c, 0) %}
+    <details class="s-p" name="kat">
+      <summary><span class="grow"><b>{{ c }}</b><small>{{ n ~ ' ta mahsulot' if n else "Mahsulot yo'q" }}</small></span><span class="s-chg">O'zgartirish</span></summary>
+      <form method="post" action="/sotuvchi/kategoriyalar/nomi" class="s-catf"><input type="hidden" name="old" value="{{ c }}">
+        <label>Nomi<input name="name" value="{{ c }}" required maxlength="40"></label><button class="wine-btn">Saqlash</button></form>
+      {% if rows|length > 1 %}<form method="post" action="/sotuvchi/kategoriyalar/ochir" class="s-catf" onsubmit="return confirm('Kategoriya o\'chirilsinmi?')"><input type="hidden" name="old" value="{{ c }}">
+        {% if n %}<label>O'chirsangiz, {{ n }} ta mahsulot qayerga o'tsin?<select name="to" required><option value="">Tanlang</option>{% for x in rows if x != c %}<option>{{ x }}</option>{% endfor %}</select></label>{% endif %}<button class="soft-btn">O'chirish</button></form>{% endif %}
+    </details>
+    {% endfor %}
+  </section>
+  <form method="post" class="s-form s-first">
+    <h2>{{ icon('plus', 24, 2) }} Yangi kategoriyalar</h2>
+    <label class="wide">Nomlari<textarea name="names" rows="5" required maxlength="2000" placeholder="Lab parvarishi&#10;Quyoshdan himoya&#10;Vitaminlar"></textarea></label>
+    <p class="wide small muted" style="margin:0">Bir nechtasini birdan qo'shsa bo'ladi: har birini yangi qatorga yoki vergul bilan yozing.</p>
+    <button class="wine-btn wide">{{ icon('plus', 20, 2) }} Qo'shish</button>
+  </form>
+</div>
+{% endblock %}

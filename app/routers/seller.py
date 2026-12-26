@@ -116,11 +116,15 @@ async def product_add(request: Request, db: Session = Depends(get_db), user=Depe
         return redirect("/sotuvchi/mahsulotlar")
     category = (f.get("category") or "").strip()
     if category == "__new":
-        category = " ".join((f.get("new_category") or "").split())[:40]
+        category = sv.clean_category(f.get("new_category"))
         if not category:
             flash(request, "Yangi kategoriya nomini kiriting", "err")
             return redirect("/sotuvchi/mahsulotlar")
-        category = next((c for c in sv.product_categories(db, user.id) if c.lower() == category.lower()), category)
+        mine = sv.product_categories(db, user.id)
+        same = next((c for c in mine if c.lower() == category.lower()), "")
+        if not same and len(mine) < sv.MAX_CATEGORIES:
+            sv.save_categories(db, user.id, mine + [category])
+        category = same or category
     skin = (f.get("skin") or "").strip()
     if skin == "__new":
         skin = " ".join((f.get("new_skin") or "").replace(",", " ").split())[:40]
@@ -141,7 +145,7 @@ async def product_add(request: Request, db: Session = Depends(get_db), user=Depe
                 saved.append(path)
     main_img = saved[0] if saved else ""
     p = m.Product(seller_id=user.id, name=f.get("name").strip(), brand=(f.get("brand") or "").strip(),
-                  category=category or sv.PRODUCT_CATEGORIES[0], price=price, member_price=min(mprice, price), stock=num("stock"),
+                  category=category[:40] or sv.product_categories(db, user.id)[0], price=price, member_price=min(mprice, price), stock=num("stock"),
                   skin_types=skin or "Hammasi", description=(f.get("description") or "").strip(),
                   usage=(f.get("usage") or "").strip(), expiry=(f.get("expiry") or "").strip(),
                   image=main_img, certificate=cert, status="pending")
@@ -156,9 +160,11 @@ async def product_add(request: Request, db: Session = Depends(get_db), user=Depe
 
 @router.post("/mahsulotlar/{pid}")
 def product_update(pid: int, request: Request, stock: int = Form(...), price: int = Form(...), member_price: int = Form(...),
-                   db: Session = Depends(get_db), user=Depends(S)):
+                   category: str = Form(""), db: Session = Depends(get_db), user=Depends(S)):
     p = db.get(m.Product, pid)
     if p and p.seller_id == user.id and p.status != "deleted":
+        if category in sv.product_categories(db, user.id):
+            p.category = category
         p.stock, p.price, p.member_price = max(0, stock), max(1, price), max(1, min(member_price, price))
         db.commit()
         flash(request, "Yangilandi", "ok")
@@ -182,6 +188,73 @@ def product_hide(pid: int, db: Session = Depends(get_db), user=Depends(S)):
         p.status = "hidden" if p.status == "active" else "active"
         db.commit()
     return redirect("/sotuvchi/mahsulotlar")
+
+
+# ---------------- Kategoriyalar ----------------
+@router.get("/kategoriyalar")
+def categories(request: Request, db: Session = Depends(get_db), user=Depends(S)):
+    P = m.Product
+    used = dict(db.execute(select(P.category, func.count(P.id)).where(P.seller_id == user.id, P.status != "deleted").group_by(P.category)).all())
+    return render(request, "seller/categories.html", db, user, "kategoriyalar", rows=sv.product_categories(db, user.id), used=used,
+                  new_count=new_orders(db, user))
+
+
+@router.post("/kategoriyalar")
+def categories_add(request: Request, names: str = Form(""), db: Session = Depends(get_db), user=Depends(S)):
+    """Bir yo'la bir nechta: har qatorda yoki vergul bilan."""
+    mine, added = sv.product_categories(db, user.id), []
+    seen = {c.lower() for c in mine}
+    asked = [c for c in map(sv.clean_category, names.replace(",", "\n").split("\n")) if c]
+    for c in asked:
+        if c.lower() not in seen and len(mine) + len(added) < sv.MAX_CATEGORIES:
+            seen.add(c.lower())
+            added.append(c)
+    if added:
+        sv.save_categories(db, user.id, mine + added)
+        db.commit()
+        flash(request, f"Qo'shildi: {', '.join(added)}"[:300], "ok")
+    elif not asked:
+        flash(request, "Kategoriya nomini yozing", "err")
+    elif len(mine) >= sv.MAX_CATEGORIES:
+        flash(request, f"Ko'pi bilan {sv.MAX_CATEGORIES} ta kategoriya bo'ladi", "err")
+    else:
+        flash(request, "Bu kategoriya ro'yxatda bor", "err")
+    return redirect("/sotuvchi/kategoriyalar")
+
+
+@router.post("/kategoriyalar/nomi")
+def category_rename(request: Request, old: str = Form(""), name: str = Form(""), db: Session = Depends(get_db), user=Depends(S)):
+    mine, name = sv.product_categories(db, user.id), sv.clean_category(name)
+    if old not in mine or not name:
+        flash(request, "Kategoriya nomini yozing" if old in mine else "Kategoriya topilmadi", "err")
+    elif any(c.lower() == name.lower() for c in mine if c != old):
+        flash(request, f"«{name}» ro'yxatda bor", "err")
+    elif name != old:
+        sv.save_categories(db, user.id, [name if c == old else c for c in mine])
+        sv.move_products(db, user.id, old, name)
+        db.commit()
+        flash(request, f"«{old}» endi «{name}»", "ok")
+    return redirect("/sotuvchi/kategoriyalar")
+
+
+@router.post("/kategoriyalar/ochir")
+def category_delete(request: Request, old: str = Form(""), to: str = Form(""), db: Session = Depends(get_db), user=Depends(S)):
+    mine = sv.product_categories(db, user.id)
+    rest = [c for c in mine if c != old]
+    busy = db.scalar(select(func.count(m.Product.id)).where(m.Product.seller_id == user.id, m.Product.category == old, m.Product.status != "deleted"))
+    if old not in mine:
+        flash(request, "Kategoriya topilmadi", "err")
+    elif not rest:
+        flash(request, "Kamida bitta kategoriya qolishi kerak", "err")
+    elif busy and to not in rest:
+        flash(request, "Mahsulotlarni qaysi kategoriyaga o'tkazishni tanlang", "err")
+    else:
+        if busy:
+            sv.move_products(db, user.id, old, to)
+        sv.save_categories(db, user.id, rest)
+        db.commit()
+        flash(request, f"«{old}» o'chirildi" + (f", {busy} ta mahsulot «{to}»ga o'tdi" if busy else ""), "ok")
+    return redirect("/sotuvchi/kategoriyalar")
 
 
 @router.get("/mijozlar")

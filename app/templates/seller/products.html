@@ -51,7 +51,7 @@
 {% set ART = {} %}
 <div class="s-prod">
   <div class="s-prod-main">
-    <div class="s-head">{{ icon('box', 38, 1.6) }}<div><h1>Mahsulotlar ({{ rows|length }})</h1><p>Sotuvga qo'yilgan mahsulotlaringiz ro'yxati</p></div></div>
+    <div class="s-head">{{ icon('box', 38, 1.6) }}<div><h1>Mahsulotlar ({{ rows|length }})</h1><p>Sotuvga qo'yilgan mahsulotlaringiz ro'yxati</p><a class="soft-btn" href="/sotuvchi/kategoriyalar" style="margin-top:10px">{{ icon('tag', 18, 1.8) }} Kategoriyalarni o'zgartirish</a></div></div>
     <section class="s-table pad">
       {% for p in rows %}
       <details class="s-p">
@@ -64,6 +64,7 @@
           <label>Narxi<input type="number" name="price" value="{{ p.price }}" min="1" required></label>
           <label>A'zo narxi<input type="number" name="member_price" value="{{ p.member_price }}" min="1" required></label>
           <label>Soni<input type="number" name="stock" value="{{ p.stock }}" min="0" required></label>
+          <label class="s-cat">Kategoriya<select name="category">{% for c in categories %}<option {{ 'selected' if c == p.category }}>{{ c }}</option>{% endfor %}</select></label>
           <button class="wine-btn">Saqlash</button>
         </form>
         <form method="post" action="/sotuvchi/mahsulotlar/{{ p.id }}/ochir" onsubmit="return confirm('Mahsulot o\'chirilsinmi?')" style="display:inline-block;margin-right:8px"><button class="soft-btn">O'chirish</button></form>

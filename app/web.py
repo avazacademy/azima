@@ -50,6 +50,7 @@ NAV = {
     m.SELLER: [
         ("buyurtmalar", "Buyurtmalar", "/sotuvchi", "bag"),
         ("mahsulotlar", "Mahsulotlar", "/sotuvchi/mahsulotlar", "box"),
+        ("kategoriyalar", "Kategoriyalar", "/sotuvchi/kategoriyalar", "tag"),
         ("mijozlar", "Mijozlar", "/sotuvchi/mijozlar", "users"),
         ("hisob", "Hisob", "/sotuvchi/hisob", "wallet"),
         ("dokonim", "Do'kon profili", "/sotuvchi/profil", "building"),
