@@ -275,16 +275,45 @@ ok(pcat() == "Lab parvarishi", "mahsulotning kategoriyasi tahrirda o'zgaradi")
 seller.post(PM, data=dict(name="Balzam", brand="B", price="1000", member_price="900", stock="1", category="__new", new_category="Balzamlar", skin="Hammasi"),
             files={"certificate": ("c.png", b"\x89PNG\r\n\x1a\n" + b"0" * 40, "image/png")})
 with SessionLocal() as s:
-    ok("Balzamlar" in s.scalars(sv.select(m.ShopCategory.name).where(m.ShopCategory.seller_id == AZ_)).all(), "formada yozilgan yangi kategoriya ham ro'yxatga tushadi")
+    ok("Balzamlar" in s.scalars(sv.select(m.ShopCategory.name).where(m.ShopCategory.seller_id == AZ_, m.ShopCategory.kind == "cat")).all(), "formada yozilgan yangi kategoriya ham ro'yxatga tushadi")
     s.delete(s.scalar(sv.select(m.Product).where(m.Product.name == "Balzam")))
     s.commit()
 post(seller, K, names="\n".join(f"Tur {i}" for i in range(90)))
 ok(len(cats()) == sv.MAX_CATEGORIES, "eng ko'pi 60 ta")
 with SessionLocal() as s:
-    sv.save_categories(s, AZ_, [])
+    sv.save_shop_list(s, AZ_, "cat", [])
     s.get(m.Product, pr.id).category = "Parfyumeriya"
     s.commit()
 ok(cl.get(K, follow_redirects=False).status_code == 303, "mijozga yopiq")
+N = "/sotuvchi/teri-turlari"
+skins, pskin = lambda: sv.shop_list(SessionLocal(), AZ_, "skin"), lambda: get(m.Product, m.Product.id == pr.id).skin_types
+ok(skins() == ["Hammasi"] + sv.SKIN_TYPES and "1 ta mahsulot" in seller.get(N).text and "Teri turlari (6)" in seller.get(N).text, "teri turlari: tayyor ro'yxat")
+post(seller, N, names="Muammoli, Yetuk\nquruq")
+ok(skins()[6:] == ["Muammoli", "Yetuk"] and "Muammoli" in seller.get(PM).text and "Muammoli" not in cats(), "teri turlari birdaniga qo'shiladi, kategoriyaga aralashmaydi")
+post(seller, f"{PM}/{pr.id}", **base_, category="Parfyumeriya", skin="Muammoli")
+ok(pskin() == "Muammoli" and pcat() == "Parfyumeriya", "mahsulotning teri turi tahrirda o'zgaradi")
+post(seller, N + "/nomi", old="Muammoli", name="Husnbuzarli, teri")
+ok(pskin() == "Husnbuzarli teri" and "Muammoli" not in skins(), "teri turi nomi mahsulotda ham o'zgaradi")
+post(seller, N + "/nomi", old="Quruq", name="Suhoy")
+post(seller, N + "/nomi", old="Hammasi", name="Barchasi")
+post(seller, N + "/ochir", old="Hammasi")
+ok("Quruq" in skins() and skins()[0] == "Hammasi", "teri testi nomlari va Hammasi himoyalangan")
+with SessionLocal() as s:
+    s.get(m.Product, pr.id).skin_types = "Quruq, Yetuk"
+    s.commit()
+post(seller, f"{PM}/{pr.id}", **base_, skin="Quruq, Yetuk")
+post(seller, N + "/ochir", old="Quruq")
+ok(pskin() == "Quruq, Yetuk" and "Quruq" in skins(), "band turni joy ko'rsatmay o'chirib bo'lmaydi")
+post(seller, N + "/ochir", old="Quruq", to="Yetuk")
+post(seller, N + "/ochir", old="Husnbuzarli teri")
+ok(pskin() == "Yetuk" and "Quruq" not in skins() and len(skins()) == 6, "ikki turli mahsulotda ham to'g'ri almashadi")
+seller.post(PM, data=dict(name="Sertifikatsiz", brand="B", price="1000", stock="1", category="__new", new_category="Arvoh", skin="__new", new_skin="Arvoh teri"))
+ok("Arvoh" not in cats() and "Arvoh teri" not in skins(), "mahsulot saqlanmasa yangi nomlar ro'yxatga tushmaydi")
+ok(cl.get(N, follow_redirects=False).status_code == 303 and seller.get(N).status_code == 200, "teri turlari: sahifa ochiladi, mijozga yopiq")
+with SessionLocal() as s:
+    sv.save_shop_list(s, AZ_, "skin", [])
+    s.get(m.Product, pr.id).skin_types = "Hammasi"
+    s.commit()
 for u in (K, "/sotuvchi", "/sotuvchi/mahsulotlar", "/sotuvchi/mijozlar", "/sotuvchi/hisob", "/sotuvchi/profil"):
     ok(seller.get(u).status_code == 200, u)
 for u in ("/salon", "/salon/xizmatlar", "/salon/jadval", "/salon/menu", "/salon/statistika", "/salon/profil", "/salon/aksiya", "/salon/sharhlar", "/salon/mijozlar"):

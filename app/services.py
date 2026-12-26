@@ -41,41 +41,65 @@ def clean_category(name) -> str:
     return " ".join(re.sub("[\u2018\u2019\u02bb\u02bc`]", "'", str(name or "")).split())[:40].strip()
 
 
-def product_categories(db, seller_id: int) -> list[str]:
-    """Sotuvchining ro'yxati (o'zgartirmagan bo'lsa tayyor ro'yxat) + mahsulotlarida ishlatilganlari."""
-    P, C = m.Product, m.ShopCategory
-    base = db.scalars(select(C.name).where(C.seller_id == seller_id).order_by(C.id)).all() or PRODUCT_CATEGORIES
-    used = db.scalars(select(P.category).where(P.seller_id == seller_id, P.status != "deleted").distinct()).all()
+SKIN_TYPES = ["Quruq", "Yog'li", "Aralash", "Sezgir", "Normal"]  # teri testi mahsulotni shu nomlar bilan topadi
+ALL_SKIN = "Hammasi"
+SHOP_LISTS = {"cat": ("category", PRODUCT_CATEGORIES), "skin": ("skin_types", [ALL_SKIN] + SKIN_TYPES)}  # Product ustuni, tayyor ro'yxat
+
+
+def _values(kind: str, raw: str) -> list[str]:
+    """Teri turi bir nechta bo'lishi mumkin: "Quruq, Sezgir"."""
+    return [x for x in ((c.strip() for c in raw.split(",")) if kind == "skin" else [raw]) if x]
+
+
+def _shop_products(db, seller_id: int, *where):
+    return db.scalars(select(m.Product).where(m.Product.seller_id == seller_id, *where)).all()
+
+
+def shop_list_used(db, seller_id: int, kind: str) -> dict[str, int]:
+    """Har birida nechta mahsulot bor."""
     out = {}
-    for c in [*base, *sorted(x for x in used if x)]:
+    for p in _shop_products(db, seller_id, m.Product.status != "deleted"):
+        for v in _values(kind, getattr(p, SHOP_LISTS[kind][0]) or ""):
+            out[v] = out.get(v, 0) + 1
+    return out
+
+
+def shop_list(db, seller_id: int, kind: str) -> list[str]:
+    """Sotuvchining ro'yxati (o'zgartirmagan bo'lsa tayyor ro'yxat) + mahsulotlarida ishlatilganlari."""
+    C = m.ShopCategory
+    base = db.scalars(select(C.name).where(C.seller_id == seller_id, C.kind == kind).order_by(C.id)).all() or SHOP_LISTS[kind][1]
+    out = {}
+    for c in [*base, *sorted(shop_list_used(db, seller_id, kind))]:
         out.setdefault(c.lower(), c)
     return list(out.values())
 
 
-def save_categories(db, seller_id: int, names: list[str]):
-    db.execute(delete(m.ShopCategory).where(m.ShopCategory.seller_id == seller_id))
-    db.add_all(m.ShopCategory(seller_id=seller_id, name=n) for n in names)
+def product_categories(db, seller_id: int) -> list[str]:
+    return shop_list(db, seller_id, "cat")
 
 
-def move_products(db, seller_id: int, old: str, new: str):
-    P = m.Product
-    db.execute(update(P).where(P.seller_id == seller_id, P.category == old).values(category=new))
+def save_shop_list(db, seller_id: int, kind: str, names: list[str]):
+    db.execute(delete(m.ShopCategory).where(m.ShopCategory.seller_id == seller_id, m.ShopCategory.kind == kind))
+    db.add_all(m.ShopCategory(seller_id=seller_id, kind=kind, name=n) for n in names)
 
 
-SKIN_TYPES = ["Quruq", "Yog'li", "Aralash", "Sezgir", "Normal"]
+def add_to_shop_list(db, seller_id: int, kind: str, name: str) -> str:
+    """Mahsulot formasida yozilgan yangi nom; ro'yxatda bori bo'lsa o'shani qaytaradi."""
+    mine = shop_list(db, seller_id, kind)
+    same = next((c for c in mine if c.lower() == name.lower()), "")
+    if not same and len(mine) < MAX_CATEGORIES:
+        save_shop_list(db, seller_id, kind, mine + [name])
+    return same or name
 
 
-def product_skin_types(db, seller_id: int) -> list[str]:
-    """"Hammasi" + asosiy teri turlari + shu sotuvchi o'zi qo'shganlari."""
-    out = ["Hammasi"] + SKIN_TYPES
-    seen = {c.lower() for c in out}
-    for row in db.scalars(select(m.Product.skin_types).where(m.Product.seller_id == seller_id).distinct()):
-        for c in (row or "").split(","):
-            c = c.strip()
-            if c and c.lower() not in seen:
-                seen.add(c.lower())
-                out.append(c)
-    return out
+def move_products(db, seller_id: int, kind: str, old: str, new: str):
+    attr = SHOP_LISTS[kind][0]
+    for p in _shop_products(db, seller_id):
+        vals = _values(kind, getattr(p, attr) or "")
+        if old in vals:
+            setattr(p, attr, ", ".join(dict.fromkeys(new if v == old else v for v in vals)))
+
+
 MAHALLALAR = ["Bo'ston", "Navro'z", "Markaz", "Guliston", "Yangiobod", "Mustaqillik"]
 REGIONS = {
     "Surxondaryo viloyati": ["Denov", "Sariosiyo", "Sho'rchi", "Termiz", "Uzun"],

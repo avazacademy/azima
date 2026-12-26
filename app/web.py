@@ -51,6 +51,7 @@ NAV = {
         ("buyurtmalar", "Buyurtmalar", "/sotuvchi", "bag"),
         ("mahsulotlar", "Mahsulotlar", "/sotuvchi/mahsulotlar", "box"),
         ("kategoriyalar", "Kategoriyalar", "/sotuvchi/kategoriyalar", "tag"),
+        ("teri-turlari", "Teri turlari", "/sotuvchi/teri-turlari", "leaf"),
         ("mijozlar", "Mijozlar", "/sotuvchi/mijozlar", "users"),
         ("hisob", "Hisob", "/sotuvchi/hisob", "wallet"),
         ("dokonim", "Do'kon profili", "/sotuvchi/profil", "building"),

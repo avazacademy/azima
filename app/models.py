@@ -89,10 +89,11 @@ class Shop(Base):
 
 
 class ShopCategory(Base):
-    """Sotuvchining o'z kategoriyalari. Yozuv bo'lmasa, tayyor ro'yxat ishlaydi (sv.product_categories)."""
+    """Sotuvchining o'z kategoriyalari va teri turlari. Yozuv bo'lmasa, tayyor ro'yxat ishlaydi (sv.shop_list)."""
     __tablename__ = "shop_categories"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     seller_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(8), default="cat")  # cat / skin
     name: Mapped[str] = mapped_column(String(40))
 
 
