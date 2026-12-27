@@ -22,9 +22,6 @@ def _secret(name: str, nbytes: int) -> str:
 
 class Settings:
     SECRET_KEY = _secret("SECRET_KEY", 32)
-    # SMS: "test" — kod ekranda va konsolda ko'rinadi. Haqiqiy provayder ulansa "live".
-    SMS_MODE = os.getenv("SMS_MODE", "test")
-    TEST_SMS_CODE = os.getenv("TEST_SMS_CODE", "1111")
     # To'lov: "test" — Click/Payme sahifasi imitatsiya qilinadi.
     PAYMENT_MODE = os.getenv("PAYMENT_MODE", "test")
     CLICK_SERVICE_ID = os.getenv("CLICK_SERVICE_ID", "")
@@ -35,7 +32,6 @@ class Settings:
     # Card Pay: kartaga to'g'ridan-to'g'ri o'tkazma (Click/Payme ishlamay qolganda ham)
     CARDPAY_API_KEY = os.getenv("CARDPAY_API_KEY", "").strip()
     CARDPAY_URL = os.getenv("CARDPAY_URL", "").strip() or "https://cardpay.cyberrs.uz"
-    SMS_TOKEN = os.getenv("SMS_TOKEN", "")
     TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
     TELEGRAM_BOT_NAME = os.getenv("TELEGRAM_BOT_NAME", "azimasalon_bot")
     ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "admin")

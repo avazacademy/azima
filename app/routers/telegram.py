@@ -16,15 +16,6 @@ CONTACT_AGE = 15 * 60
 BLOCKED = "Hisobingiz bloklangan. Admin bilan bog'laning."
 
 
-def _link(db, u: m.User, tg_id: int):
-    if u.telegram_id == tg_id:
-        return
-    db.execute(update(m.User).where(m.User.telegram_id == tg_id).values(telegram_id=None))
-    u.telegram_id = tg_id
-    db.flush()
-    sv.notify(db, u.id, f"{u.first_name}, hisobingiz Telegramga ulandi. Yozilish, buyurtma va eslatmalar shu yerga keladi.")
-
-
 def _login(request: Request, u: m.User):
     return {"ok": True, "url": sign_in(request, u)}
 
@@ -61,7 +52,7 @@ def tg_phone(request: Request, init: str = Form(""), contact: str = Form(""), db
             return {"ok": False, "msg": "Admin login va parol bilan kiradi"}
         if u.is_blocked:
             return {"ok": False, "msg": BLOCKED}
-        _link(db, u, who["id"])
+        sv.link_telegram(db, u, who["id"])
         db.commit()
         return _login(request, u)
     request.session["tg_reg"] = {"id": who["id"], "phone": ph, "first_name": (who.get("first_name") or "")[:60],
@@ -75,7 +66,7 @@ def tg_link(request: Request, init: str = Form(""), db: Session = Depends(get_db
     user, data = current_user(request, db), tg.verify(init, INIT_AGE)
     if not user or user.role == m.ADMIN or not data or "user" not in data:
         return {"ok": False, "msg": "Ulanmadi. Ilovani yopib, botdan qaytadan oching"}
-    _link(db, user, data["user"]["id"])
+    sv.link_telegram(db, user, data["user"]["id"])
     db.commit()
     return {"ok": True}
 
@@ -111,7 +102,7 @@ def tg_register_finish(request: Request, first_name: str = Form(""), last_name: 
     u = m.User(phone=reg["phone"], role=m.CLIENT, first_name=reg["first_name"], last_name=reg["last_name"],
                region=region, district=district, referral_code=sv.gen_code(6))
     sv.create_client(db, u, reg["referral"])
-    _link(db, u, reg["id"])
+    sv.link_telegram(db, u, reg["id"])
     sv.notify_new_user(db, u)
     db.commit()
     home = sign_in(request, u)
@@ -132,7 +123,7 @@ def tg_webhook(upd: dict = Body(...), x_telegram_bot_api_secret_token: str = Hea
     if uid in _seen or chat.get("type") != "private":
         return {"ok": True}
     if msg.get("contact"):
-        _on_contact(db, chat["id"], (msg.get("from") or {}).get("id"), msg["contact"])
+        tg.queue_message(db, chat["id"], OPEN_NOW, {"remove_keyboard": True})
     else:
         _on_message(db, chat["id"], (msg.get("text") or msg.get("caption") or "").strip(), "text" in msg)
     db.commit()
@@ -140,29 +131,33 @@ def tg_webhook(upd: dict = Body(...), x_telegram_bot_api_secret_token: str = Hea
     return {"ok": True}
 
 
-ASK_PHONE = {"keyboard": [[{"text": "📱 Raqamimni yuborish", "request_contact": True}]], "resize_keyboard": True, "one_time_keyboard": True}
+OPEN_NOW = ("Endi ro'yxatdan o'tishda Telegram orqali tasdiqlash shart emas: saytda login va parol yozsangiz, hisob darrov ochiladi.")
 
 
-def _on_contact(db, chat_id: int, sender: int | None, card: dict):
-    """Saytdagi ro'yxatni faqat raqamning haqiqiy egasi tasdiqlaydi."""
-    say = lambda t, kb={"remove_keyboard": True}: tg.queue_message(db, chat_id, t, kb)  # noqa: E731
-    if not sender or card.get("user_id") != sender:
-        return say("Faqat o'zingizning raqamingizni pastdagi tugma orqali yuboring.", ASK_PHONE)
-    ph = sv.normalize_phone(str(card.get("phone_number", "")))
-    done, answer = sv.confirm_signup(db, ph, sender)
-    say(answer) if done else say(answer, ASK_PHONE)
+def _link_from_site(db, chat_id: int, uid: int) -> str:
+    """Saytdagi «Telegramni ulash» tugmasidan kelgan."""
+    u = db.get(m.User, uid)
+    if not u or u.is_blocked or u.role == m.ADMIN:
+        return "Hisob topilmadi."
+    if u.telegram_id == chat_id:
+        return "Telegramingiz allaqachon ulangan."
+    if u.telegram_id:
+        return "Bu hisobga boshqa Telegram ulangan."
+    if db.scalar(select(m.User.id).where(m.User.telegram_id == chat_id)):
+        return "Bu Telegram boshqa hisobga ulangan."
+    sv.link_telegram(db, u, chat_id)
+    return ""
 
 
 def _on_message(db, chat_id: int, text: str, is_text: bool):
     say = lambda t: tg.queue_message(db, chat_id, t)  # noqa: E731
     if text.startswith("/start"):
         if text[6:].strip().startswith("royxat_"):
-            row = sv.open_signup_link(db, text[6:].strip()[7:], chat_id)
-            if not row:
-                return say("Havola eskirgan. Saytga qaytib, «Telegram orqali tasdiqlash» tugmasini qayta bosing.")
-            return tg.queue_message(db, chat_id, f"Azima saytida {sv.pretty_phone(row.phone)} raqamiga hisob ochilmoqda.\n\n"
-                                    "Tasdiqlash uchun pastdagi «Raqamimni yuborish» tugmasini bosing. "
-                                    "Saytda o'zingiz ro'yxatdan o'tmayotgan bo'lsangiz, raqamni yubormang.", ASK_PHONE)
+            return say(OPEN_NOW)
+        if text[6:].strip().startswith("ula_"):
+            uid = tg.read_link_code(text[6:].strip()[4:])
+            answer = _link_from_site(db, chat_id, uid) if uid else "Havola eskirgan. Saytdagi «Telegramni ulash» tugmasini qayta bosing."
+            return say(answer) if answer else None
         aid = tg.read_admin_code(text[6:].strip())
         admin = db.get(m.User, aid) if aid else None
         if admin and admin.role == m.ADMIN:

@@ -5,7 +5,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 from .db import get_db
-from . import models as m, services as sv, payments as pay
+from . import models as m, services as sv, payments as pay, tg
 from .config import settings
 
 TEMPLATES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "templates")
@@ -14,7 +14,7 @@ templates.env.globals.update(
     place_of=sv.place_of,
     money=sv.money, mln=sv.mln, dayname=sv.dayname, hm=sv.hm, duration_text=sv.duration_text,
     pretty_phone=sv.pretty_phone, masked_phone=sv.masked_phone, WEEKDAYS=sv.WEEKDAYS, ROLE_NAMES=m.ROLE_NAMES, SITE=settings.SITE_NAME,
-    MONTHS=sv.MONTHS, card_methods=pay.card_methods, PAY_NAMES=pay.NAMES, test_pay=lambda: settings.PAYMENT_MODE == "test",
+    MONTHS=sv.MONTHS, card_methods=pay.card_methods, tg_link=tg.link_url, PAY_NAMES=pay.NAMES, test_pay=lambda: settings.PAYMENT_MODE == "test",
 )
 
 ROLE_HOME = {

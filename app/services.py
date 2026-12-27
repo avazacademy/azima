@@ -1,5 +1,5 @@
 """Biznes qoidalari: obuna, narx/chegirma, bo'sh vaqtlar, bonus, xabarnoma, to'lov (sinov rejimi)."""
-import json, logging, os, random, re, secrets, string, threading, time as _clock, uuid
+import logging, os, random, re, secrets, string, threading, time as _clock, uuid
 from datetime import datetime, date, time, timedelta
 from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.orm import Session
@@ -841,18 +841,42 @@ def admin_write(db: Session, u: m.User, text: str):
     return msg
 
 
-def create_client(db: Session, u: m.User, ref: str = ""):
-    """Yangi mijoz: sinov obunasi va taklif kodi bonusi."""
+def create_client(db: Session, u: m.User, ref: str = "", verified: bool = True):
+    """Yangi mijoz: sinov obunasi va taklif kodi. Raqami tasdiqlanmagan bo'lsa taklif bonusi Telegram ulanishini kutadi:
+    aks holda o'ylab topilgan raqamlar bilan cheksiz bonus va Premium yig'ish mumkin."""
     db.add(u)
     db.flush()
     extend_subscription(db, u, "trial", settings.TRIAL_DAYS)
     inviter = db.scalar(select(m.User).where(m.User.referral_code == ref)) if ref else None
     if inviter and inviter.id != u.id:
-        u.referred_by_id = inviter.id
-        add_bonus(db, u, REFERRAL_BONUS, f"Taklif kodi · {inviter.first_name}")
-        add_bonus(db, inviter, REFERRAL_BONUS, f"Dugona taklifi · {u.first_name}")
-        extend_subscription(db, inviter, "premium", 7)
-        notify(db, inviter.id, f"{u.first_name} sizning kodingiz bilan qo'shildi: +5 000 bonus")
+        u.referred_by_id, u.ref_due = inviter.id, True
+        if verified:
+            pay_referral(db, u)
+
+
+def pay_referral(db: Session, u: m.User):
+    if not u.ref_due:
+        return
+    u.ref_due, inviter = False, db.get(m.User, u.referred_by_id) if u.referred_by_id else None
+    if not inviter:
+        return
+    add_bonus(db, u, REFERRAL_BONUS, f"Taklif kodi · {inviter.first_name}")
+    add_bonus(db, inviter, REFERRAL_BONUS, f"Dugona taklifi · {u.first_name}")
+    extend_subscription(db, inviter, "premium", 7)
+    notify(db, inviter.id, f"{u.first_name} sizning kodingiz bilan qo'shildi: +5 000 bonus")
+
+
+def link_telegram(db: Session, u: m.User, tg_id: int):
+    """Telegramni hisobga ulaydi. Bitta Telegram bitta hisobda bo'ladi, taklif bonusi ham bir Telegramga bir marta."""
+    if u.telegram_id == tg_id:
+        return
+    fresh = not db.scalar(select(m.User.id).where(m.User.telegram_id == tg_id))
+    db.execute(update(m.User).where(m.User.telegram_id == tg_id).values(telegram_id=None))
+    u.telegram_id = tg_id
+    db.flush()
+    notify(db, u.id, f"{u.first_name}, hisobingiz Telegramga ulandi. Yozilish, buyurtma va eslatmalar shu yerga keladi.")
+    if fresh:
+        pay_referral(db, u)
 
 
 # ---------- Premium imtiyozlari: aksiyalar va sovg'a o'yini ----------
@@ -1076,132 +1100,32 @@ def assign_cosmetologist(db: Session, client: m.User, cosmet: m.User | None):
                _chat_button(f"/kosmetolog?c={client.id}"))
 
 
-# ---------- raqamni tasdiqlash: Telegram bot (kodsiz), SMS yoki sinov kodi ----------
-CODE_MINUTES = 10
-SIGNUP_MINUTES = 30
+# ---------- ro'yxatdan o'tish ----------
 PHONE_TAKEN = "Bu raqamda hisob mavjud. Login va parolingiz bilan kiring."
+SIGNUP_LIMIT = 10  # bitta IP'dan 15 daqiqada ochiladigan hisoblar
 
 
-def code_channel() -> str:
-    """'sms' — token bilan live; 'telegram' — bot ulangan; 'test' — kod ekranda ko'rinadi (faqat botsiz kompyuterda)."""
-    if settings.SMS_MODE == "live" and (settings.SMS_TOKEN or not settings.TELEGRAM_BOT_TOKEN):
-        return "sms"
-    return "telegram" if settings.TELEGRAM_BOT_TOKEN else "test"
-
-
-def _last_code(db: Session, phone: str) -> m.SmsCode | None:
-    return db.scalar(select(m.SmsCode).where(m.SmsCode.phone == phone, m.SmsCode.used == False)  # noqa: E712
-                     .order_by(m.SmsCode.id.desc()))
-
-
-def send_sms_code(db: Session, phone: str) -> str:
-    channel = code_channel()
-    code = settings.TEST_SMS_CODE if channel == "test" else f"{secrets.randbelow(10000):04d}"
-    db.add(m.SmsCode(phone=phone, code=code))
-    db.commit()
-    if channel == "sms":
-        _send_sms(phone, f"Azima tasdiqlash kodi: {code}")
-    elif channel == "test":
-        log.warning("[SMS SINOV] %s raqamiga kod: %s", phone, code)
-    return code
+def signup_allowed(ip: str) -> bool:
+    now, key = _clock.monotonic(), ("signup", ip)
+    with _fails_lock:
+        if len(_recent(key, now)) >= SIGNUP_LIMIT:
+            return False
+        _fails.setdefault(key, []).append(now)
+        return True
 
 
 def phone_taken(db: Session, phone: str) -> bool:
     return db.scalar(select(m.User.id).where(m.User.phone == phone)) is not None
 
 
-def open_account(db: Session, reg: dict, tg_id: int | None = None) -> m.User:
-    """Ro'yxat formasidan mijoz hisobini ochadi. Raqam tasdiqlangan, raqam va login bo'sh bo'lishi kerak."""
-    u = m.User(phone=reg["phone"], role=m.CLIENT, first_name=reg["first_name"], last_name=reg.get("last_name", ""),
+def open_account(db: Session, reg: dict) -> m.User:
+    """Saytdagi formadan mijoz hisobini ochadi. Raqam va login bo'sh bo'lishi kerak."""
+    u = m.User(phone=reg["phone"], role=m.CLIENT, first_name=reg["first_name"][:60], last_name=reg.get("last_name", "")[:60],
                birth_date=reg.get("birth_date", ""), region=reg.get("region", ""), district=reg.get("district", ""),
                username=reg["username"], password_hash=reg["password_hash"], referral_code=gen_code(6))
-    create_client(db, u, reg.get("referral", ""))
-    if tg_id and not db.scalar(select(m.User.id).where(m.User.telegram_id == tg_id)):
-        u.telegram_id = tg_id  # yozilish va eslatmalar ham shu botga keladi
+    create_client(db, u, reg.get("referral", ""), verified=not settings.TELEGRAM_BOT_TOKEN)
     notify_new_user(db, u)
     return u
-
-
-def _signup_limit() -> datetime:
-    return datetime.now() - timedelta(minutes=SIGNUP_MINUTES)
-
-
-def find_signup(db: Session, token: str) -> m.Signup | None:
-    if not token:
-        return None
-    return db.scalar(select(m.Signup).where(m.Signup.token == token, m.Signup.created_at > _signup_limit()))
-
-
-def start_signup(db: Session, reg: dict) -> str:
-    """Botda tasdiqlash uchun kutish yozuvi. Eskirganlari (ichida parol xeshi bor) o'chiriladi."""
-    db.execute(delete(m.Signup).where(m.Signup.created_at <= _signup_limit()))
-    token = secrets.token_urlsafe(18)
-    db.add(m.Signup(token=token, phone=reg["phone"], data=json.dumps(reg)))
-    db.commit()
-    return token
-
-
-def drop_signup(db: Session, token: str):
-    """Forma qayta to'ldirilsa, eski havola bilan eski ma'lumotdagi hisob ochilmasin."""
-    if token:
-        db.execute(delete(m.Signup).where(m.Signup.token == token, m.Signup.user_id.is_(None)))
-        db.commit()
-
-
-def open_signup_link(db: Session, token: str, tg_id: int) -> m.Signup | None:
-    row = find_signup(db, token)
-    if not row or row.user_id:
-        return None
-    db.execute(update(m.Signup).where(m.Signup.tg_id == tg_id, m.Signup.id != row.id).values(tg_id=None))
-    row.tg_id = tg_id
-    return row
-
-
-def confirm_signup(db: Session, phone: str, tg_id: int) -> tuple[bool, str]:
-    """Botda o'z raqamini ulashgan odam: raqam saytdagiga teng bo'lsa hisob ochiladi. (tugadimi, javob)."""
-    if phone_taken(db, phone):
-        return True, PHONE_TAKEN
-    row = db.scalar(select(m.Signup).where(m.Signup.tg_id == tg_id, m.Signup.user_id.is_(None),
-                                           m.Signup.created_at > _signup_limit()).order_by(m.Signup.id.desc()))
-    if not row:
-        return True, "Avval saytda ro'yxatdan o'tish formasini to'ldiring, keyin u yerdagi «Telegram orqali tasdiqlash» tugmasini bosing."
-    if row.phone != phone:
-        return False, (f"Raqam mos kelmadi. Saytda {pretty_phone(row.phone)} yozilgan, Telegramingiz raqami esa {pretty_phone(phone)}. "
-                       "Saytda «Orqaga» qaytib raqamni to'g'rilang yoki shu raqamdagi Telegramdan tasdiqlang.")
-    reg = json.loads(row.data)
-    if db.scalar(select(m.User.id).where(m.User.username == reg["username"])):
-        return True, "Tanlagan loginingiz band bo'lib qoldi. Saytga qaytib boshqa login tanlang."
-    row.user_id, row.data = open_account(db, reg, tg_id).id, ""
-    return True, f"✅ Raqam tasdiqlandi, hisobingiz ochildi!\n\nLogin: {reg['username']}\n\nSaytga qayting, u yerda hisobingizga o'zi kiradi."
-
-
-def _send_sms(phone: str, text: str):
-    import httpx
-    digits = "".join(ch for ch in phone if ch.isdigit())
-    try:
-        resp = httpx.post(
-            "https://smsplatform.uz/api/v1/messages/user/send/",
-            json={"phone": digits, "text": text},
-            headers={"Authorization": f"Token {settings.SMS_TOKEN}"},
-            timeout=10,
-        )
-        if resp.status_code == 200:
-            log.info("[SMS] %s ga yuborildi", phone)
-        else:
-            log.error("[SMS] Xatolik %s: %s", resp.status_code, resp.text[:200])
-    except Exception as e:
-        log.error("[SMS] Yuborib bo'lmadi: %s", e)
-
-
-def check_sms_code(db: Session, phone: str, code: str) -> bool:
-    row = _last_code(db, phone)
-    if not row or row.code != code.strip():
-        return False
-    if datetime.now() - row.created_at > timedelta(minutes=CODE_MINUTES):
-        return False
-    row.used = True
-    db.commit()
-    return True
 
 
 def normalize_phone(raw: str) -> str:

@@ -41,7 +41,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&display=swap">
 <link rel="stylesheet" href="/static/css/landing.css?v=6">
-<link rel="stylesheet" href="/static/css/register.css?v=9">
+<link rel="stylesheet" href="/static/css/register.css?v=10">
 
 <div class="az rg">
   {% include "public/_azhead.html" %}
@@ -168,7 +168,7 @@
 
           <div class="rg-nav">
             <a class="rg-prev" href="/royxat">{{ ic('back', 20) }} Orqaga</a>
-            <button class="rg-submit" type="submit">Keyingi qadam {{ ic('arrow', 24) }}</button>
+            <button class="rg-submit" type="submit">Hisob yaratish {{ ic('check', 22) }}</button>
           </div>
         </form>
         <script>
@@ -182,6 +182,8 @@
               b.setAttribute('aria-label', show ? 'Parolni yashirish' : "Parolni ko'rsatish");
             });
           });
+          document.getElementById('acc').addEventListener('submit', function () { var b = this.querySelector('.rg-submit'); setTimeout(function () { b.disabled = true; }, 0); });
+          addEventListener('pageshow', function () { document.querySelector('#acc .rg-submit').disabled = false; });
           var pw = document.getElementById('pw'), pw2 = document.getElementById('pw2'), m = document.getElementById('match');
           function match() {
             if (!pw2.value) { m.hidden = true; return; }
@@ -209,84 +211,6 @@
         })();
         </script>
 
-        {% else %}
-        {% if channel == 'telegram' %}
-        <div class="rg-form rg-confirm">
-          <h2>Telegram orqali tasdiqlash</h2>
-          <p>Raqamingiz: <b>{{ phone }}</b></p>
-          <ol class="rg-how">
-            <li>Pastdagi tugma bilan botni oching va <b>Start</b> ni bosing</li>
-            <li>Botda <b>«Raqamimni yuborish»</b> tugmasini bosing</li>
-            <li>Raqam mos kelsa, hisobingiz shu zahoti ochiladi</li>
-          </ol>
-          <a class="rg-tg" id="tg-go" href="{{ bot_url }}" target="_blank" rel="noopener"><svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.9 4.300 18.700 19.400c-.2 1-.9 1.300-1.700.8l-4.800-3.500-2.300 2.200c-.3.3-.5.5-1 .5l.3-4.900 8.900-8c.4-.3-.1-.5-.6-.2l-11 6.900-4.700-1.500c-1-.3-1-1 .2-1.500l18.500-7.100c.9-.3 1.600.2 1.400 1.200z"/></svg> Telegram orqali tasdiqlash</a>
-          <p class="rg-wait" id="tg-wait" role="status" hidden><i aria-hidden="true"></i> <span>Telegramda tasdiqlashingizni kutyapmiz…</span></p>
-          <p class="rg-then">Telegramingiz boshqa raqamdami? Orqaga qaytib, o'sha raqamni yozing.</p>
-          <div class="rg-nav one">
-            <a class="rg-prev" href="/royxat">{{ ic('back', 20) }} Raqamni o'zgartirish</a>
-          </div>
-        </div>
-        <script>
-        (function () {
-          var wait = document.getElementById('tg-wait'), busy = false, gone = false, timer;
-          document.getElementById('tg-go').addEventListener('click', function () { wait.hidden = false; });
-          function check() {
-            if (busy || gone) return;
-            busy = true;
-            clearTimeout(timer);
-            fetch('/royxat/holat', {method: 'POST'}).then(function (r) { return r.json(); }).then(function (d) {
-              if (d.url) { gone = true; location.replace(d.url); }
-            }).catch(function () {}).then(function () {
-              busy = false;
-              if (!gone && !document.hidden) timer = setTimeout(check, 2500);
-            });
-          }
-          document.addEventListener('visibilitychange', function () { if (!document.hidden) check(); });
-          window.addEventListener('focus', check);
-          timer = setTimeout(check, 2500);
-        })();
-        </script>
-        {% else %}
-        <form method="post" action="/royxat/3" class="rg-form rg-confirm">
-          <div class="rg-phone" aria-hidden="true">{{ ic('smsphone', 74) }}<span>•••</span></div>
-          <h2>Tasdiqlash kodi</h2>
-          {% if channel == 'sms' %}<p><b>{{ phone }}</b> raqamingizga 4 xonali tasdiqlash kodi yuborildi. Iltimos, kodni kiriting.</p>
-          {% else %}<p>Sinov rejimi: xabar yuborilmaydi, kod ekranda ko'rsatiladi.</p>{% endif %}
-          <div class="rg-otp">
-            <input id="code" name="code" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="one-time-code" aria-label="4 xonali tasdiqlash kodi" required autofocus>
-            <span></span><span></span><span></span><span></span>
-          </div>
-          <p class="rg-timer">{{ ic('clock', 20) }} <span id="tm-wrap">Yangi kod olish: <b id="timer">01:00</b></span>
-            <button type="submit" form="resend-form" id="resend" hidden>Yangi kod olish</button></p>
-          <div class="rg-nav">
-            <a class="rg-prev" href="/royxat?qadam=2">{{ ic('back', 20) }} Orqaga</a>
-            <button class="rg-submit" type="submit">Ro'yxatdan o'tishni yakunlash {{ ic('check', 22) }}</button>
-          </div>
-        </form>
-        <form method="post" action="/royxat/kod" id="resend-form"></form>
-        <script>
-        (function () {
-          var input = document.getElementById('code'), cells = document.querySelectorAll('.rg-otp span');
-          function paint() {
-            input.value = input.value.replace(/\D/g, '').slice(0, 4);
-            cells.forEach(function (c, i) {
-              c.textContent = input.value[i] || '';
-              c.classList.toggle('on', document.activeElement === input && i === Math.min(input.value.length, 3));
-            });
-          }
-          ['input', 'focus', 'blur'].forEach(function (e) { input.addEventListener(e, paint); });
-          paint();
-          var left = 60, out = document.getElementById('timer');
-          (function tick() {
-            out.textContent = '00:' + String(left).padStart(2, '0');
-            if (left === 60) out.textContent = '01:00';
-            if (left-- > 0) return setTimeout(tick, 1000);
-            document.getElementById('tm-wrap').hidden = true;
-            document.getElementById('resend').hidden = false;
-          })();
-        })();
-        </script>
-        {% endif %}
         {% endif %}
       </main>
     </div>

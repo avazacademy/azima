@@ -52,6 +52,7 @@
     </section>
     <section class="panel">
       {% if user.role == 'client' %}<a class="line" href="/app/salon-ochish">{{ icon('building', 22) }}<span class="grow"><b>Saloningizni qo'shing</b><br><small class="muted">Salon egalari uchun bepul</small></span>›</a>{% endif %}
+      {% if tg_link(user) %}<a class="line" href="{{ tg_link(user) }}" target="_blank" rel="noopener">{{ icon('send', 22) }}<span class="grow"><b>Telegramni ulash</b><br><small class="muted">Eslatmalar botga keladi{% if user.ref_due %}, +5 000 taklif bonusi tushadi{% endif %}</small></span>›</a>{% endif %}
       <a class="line" href="https://t.me/AvazCoder_uz" target="_blank" rel="noopener">{{ icon('headset', 22) }}<b class="grow">Yordam va aloqa</b>›</a>
       <a class="line out" href="/chiqish">{{ icon('logout', 22) }}<b class="grow">Chiqish</b></a>
     </section>

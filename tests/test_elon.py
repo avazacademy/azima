@@ -2,7 +2,7 @@
 import io, os, sys, tempfile
 from datetime import datetime, timedelta
 
-os.environ.update(SECRET_KEY="test", ADMIN_PASSWORD="test-admin", SMS_MODE="test", PAYMENT_MODE="live", TELEGRAM_BOT_TOKEN="", DEMO_LOGINS="0",
+os.environ.update(SECRET_KEY="test", ADMIN_PASSWORD="test-admin", PAYMENT_MODE="live", TELEGRAM_BOT_TOKEN="", DEMO_LOGINS="0",
                   CARDPAY_API_KEY="", DATABASE_URL="sqlite:///" + os.path.join(tempfile.mkdtemp(), "t.db"))
 import logging  # noqa: E402
 logging.disable(logging.CRITICAL)

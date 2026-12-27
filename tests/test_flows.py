@@ -4,7 +4,7 @@ import io, os, re, sys, tempfile
 from datetime import date, timedelta
 
 _tmp = tempfile.mkdtemp()
-os.environ.update(SECRET_KEY="test", ADMIN_PASSWORD="test-admin", SMS_MODE="test", TEST_SMS_CODE="1111",
+os.environ.update(SECRET_KEY="test", ADMIN_PASSWORD="test-admin", 
                   PAYMENT_MODE="test", TELEGRAM_BOT_TOKEN="")
 os.environ["DATABASE_URL"] = "sqlite:///" + os.path.join(_tmp, "test.db")
 
@@ -68,11 +68,7 @@ r = c.post("/royxat/1", data={"first_name": "Test", "last_name": "Qiz", "phone":
            follow_redirects=False)
 ok(r.headers["location"] == "/royxat?qadam=2", "1-qadam qabul qilindi")
 r = c.post("/royxat/2", data={"username": "testqiz", "password": "demo1234", "password2": "demo1234"}, follow_redirects=False)
-ok(r.headers["location"] == "/royxat?qadam=3", "2-qadam: login va parol")
-r = c.post("/royxat/3", data={"code": "0000"}, follow_redirects=False)
-ok(r.headers["location"] == "/royxat?qadam=3", "noto'g'ri SMS kod qabul qilinmaydi")
-r = c.post("/royxat/3", data={"code": "1111"}, follow_redirects=False)
-ok(r.headers["location"] == "/royxat/tayyor", "ro'yxatdan o'tish tugadi")
+ok(r.headers["location"] == "/royxat/tayyor", "login va parol yozilgach hisob darrov ochildi")
 s = db()
 u = s.scalar(select(m.User).where(m.User.phone == "+998977770001"))
 ok(sv.user_plan(s, u) == "trial", "7 kunlik sinov ochildi")
@@ -335,11 +331,6 @@ for i in range(sv.FAIL_LIMIT):
     bad.post("/admin/kirish", data={"username": "admin", "password": f"xato{i}"})
 bad.post("/admin/kirish", data={"username": "admin", "password": "test-admin"})
 ok(bad.get("/admin/foydalanuvchilar", follow_redirects=False).status_code == 303, "admin kirishi ham cheklanadi")
-settings.SMS_MODE = "live"
-s = db()
-ok(len({sv.send_sms_code(s, "+998000000000") for _ in range(6)}) > 1, "live rejimda kod tasodifiy")
-s.close()
-settings.SMS_MODE = "test"
 
 print(f"\nNatija: {passed} o'tdi, {failed} xato")
 sys.exit(1 if failed else 0)

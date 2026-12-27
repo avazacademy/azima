@@ -2,7 +2,7 @@
 import base64, hashlib, os, re, sys, tempfile
 from datetime import date, datetime, timedelta
 
-os.environ.update(SECRET_KEY="test", ADMIN_PASSWORD="test-admin", SMS_MODE="test", TEST_SMS_CODE="1111", PAYMENT_MODE="live",
+os.environ.update(SECRET_KEY="test", ADMIN_PASSWORD="test-admin", PAYMENT_MODE="live",
                   TELEGRAM_BOT_TOKEN="", DEMO_LOGINS="0", CLICK_SERVICE_ID="77", CLICK_MERCHANT_ID="88",
                   CLICK_SECRET_KEY="ck", PAYME_MERCHANT_ID="pm", PAYME_KEY="pk",
                   DATABASE_URL="sqlite:///" + os.path.join(tempfile.mkdtemp(), "t.db"))
@@ -76,7 +76,6 @@ ok(get(m.Service).id == x.id, "xizmat o'chirildi")
 cl = TestClient(app)
 post(cl, "/royxat/1", first_name="Madina", phone="+998907654321", agree="1", region="Surxondaryo viloyati", district="Denov")
 post(cl, "/royxat/2", username="madina", password="parol123", password2="parol123")
-post(cl, "/royxat/3", code="1111")
 day = (date.today() + timedelta(days=2)).isoformat()
 ok("Lola" in cl.get("/app/salonlar").text, "salon mijozga ko'rinadi")
 owner = login("dilnoza")
@@ -340,8 +339,7 @@ print("6. Salon egasi o'zi ariza beradi")
 ap = TestClient(app)
 ap.get("/kirish?rol=salon")
 post(ap, "/royxat/1", first_name="Nargiza", phone="+998901112233", agree="1", region="Surxondaryo viloyati", district="Denov")
-post(ap, "/royxat/2", username="nargiza", password="parol123", password2="parol123")
-ok(post(ap, "/royxat/3", code="1111") == "/app/salon-ochish", "ro'yxatdan o'tgach ariza sahifasi ochiladi")
+ok(post(ap, "/royxat/2", username="nargiza", password="parol123", password2="parol123") == "/app/salon-ochish", "ro'yxatdan o'tgach ariza sahifasi ochiladi")
 ok(ap.get("/app/salon-ochish").status_code == 200, "/app/salon-ochish")
 ok(post(ap, "/app/salon-ochish", name="", district="Denov", address="x") == "/app/salon-ochish", "nomsiz ariza qabul qilinmaydi")
 ok(post(ap, "/app/salon-ochish", name="Nargiza Beauty", district="Denov", address="Markaz 5") == "/salon", "ariza yuborildi")
@@ -450,42 +448,63 @@ def bot(uid, **msg):
 
 
 T = "+998901115577"
-nt = TestClient(app)
-post(nt, "/royxat/1", first_name="Sabo", phone=T, agree="1", region="Surxondaryo viloyati", district="Denov")
-post(nt, "/royxat/2", username="sabo", password="parol123", password2="parol123")
-html = nt.get("/royxat?qadam=3").text
-link = lambda h: re.search(r"\?start=(royxat_[\w-]+)", h).group(1)  # noqa: E731
-start = link(html)
-wait = lambda c: c.post("/royxat/holat").json()["url"]  # noqa: E731
-card = lambda uid, ph, own=None: bot(uid, contact={"phone_number": ph, "user_id": own or uid})  # noqa: E731
-known = lambda: get(m.User, m.User.phone == T)  # noqa: E731
-ok('name="code"' not in html and "Telegram orqali tasdiqlash" in html and wait(nt) == "", "kod so'ralmaydi, sahifa botda tasdiqlashni kutadi")
-ok(len("/start " + start) <= 71 and link(nt.get("/royxat?qadam=3").text) == start, "sahifa yangilansa havola o'zgarmaydi")
+R1 = dict(agree="1", region="Surxondaryo viloyati", district="Denov")
+P2 = dict(password="parol123", password2="parol123")
+known = lambda ph=T: get(m.User, m.User.phone == ph)  # noqa: E731
+nt, code_ = TestClient(app), get(m.User, m.User.username == "madina").referral_code
+inv = lambda: (get(m.User, m.User.username == "madina").bonus, SessionLocal().scalar(select(func.max(m.Subscription.expires_at)).where(m.Subscription.user_id == get(m.User, m.User.username == "madina").id)))  # noqa: E731
+was = inv()
+post(nt, "/royxat/1", first_name="Sabo", phone="+12345678901" + "2", **R1)
+ok("Telefon raqamni" in nt.get("/royxat").text, "faqat +998 raqam")
+post(nt, "/royxat/1", first_name="Sabo", phone=T, referral=code_, **R1)
+ok("Hisob yaratish" in nt.get("/royxat?qadam=3").text and "Telegram orqali tasdiqlash" not in nt.get("/royxat?qadam=2").text, "ikki qadam, tasdiqlash yo'q")
+post(nt, "/royxat/2", username="sabo", password="parol123", password2="boshqa12")
+ok(not known(), "parol mos kelmasa ochilmaydi")
+stale = dict(nt.cookies)
+ok(post(nt, "/royxat/2", username="sabo", **P2) == "/royxat/tayyor" and known().username == "sabo" and not known().telegram_id, "login va paroldan keyin hisob Telegramsiz ochildi")
+html = nt.get("/royxat/tayyor").text
+ok("Telegramni ulash (ixtiyoriy)" in html and "Sabo" in nt.get("/app/profil").text and "Telegramni ulash" in nt.get("/app/profil").text, "Telegram ixtiyoriy taklif qilinadi")
+again = TestClient(app, cookies=stale)
+ok(post(again, "/royxat/2", username="sabo", **P2) == "/royxat/tayyor" and SessionLocal().scalar(select(func.count(m.User.id)).where(m.User.phone == T)) == 1, "tugma ikki marta bosilsa ham bitta hisob")
+again = TestClient(app, cookies=stale)
+ok(post(again, "/royxat/2", username="sabo", password="xato1234", password2="xato1234") == "/kirish", "begona parol bilan kirib bo'lmaydi")
+other = TestClient(app)
+post(other, "/royxat/1", first_name="Begona", phone=T, **R1)
+ok("Bu raqamda hisob mavjud" in other.get("/royxat").text, "saytda: bu raqamda hisob mavjud")
+ok(known().bonus == 0 and known().ref_due and inv() == was, "taklif bonusi Telegram ulanmaguncha berilmaydi")
 kb = bot(501, text="/start")[2]["inline_keyboard"]
 ok(kb[0][0]["web_app"]["url"] and kb[1][0]["url"].endswith("/ilova?tur=android"), "/start da ilovani yuklab olish tugmasi")
-card(501, T)
-ok(not known(), "sayt havolasisiz yuborilgan raqam birovning formasini tasdiqlamaydi")
-ok("eskirgan" in bot(501, text="/start royxat_yolgon")[1], "noto'g'ri havola rad etiladi")
-ok("request_contact" in str(bot(502, text="/start " + start)[2]), "bot raqam so'raydi")
-card(502, T, 501)
-bot(502, contact={"phone_number": T})
-ok(not known(), "birovning kontakti qabul qilinmaydi")
-r = card(502, "998907770011")
-ok("mos kelmadi" in r[1] and "request_contact" in str(r[2]) and not known() and wait(nt) == "", "boshqa raqam: hisob ochilmaydi")
-post(nt, "/royxat/3", code="")
-ok(not known(), "bo'sh kod bilan aylanib o'tib bo'lmaydi")
-post(nt, "/royxat/2", username="sabo", password="parol123", password2="parol123")
-ok("eskirgan" in bot(501, text="/start " + start)[1], "forma qayta yuborilsa eski havola ishlamaydi")
-start = link(nt.get("/royxat?qadam=3").text)
-bot(501, text="/start " + start)
-r = card(501, T[1:])
-ok("hisobingiz ochildi" in r[1] and known().telegram_id == 501 and known().username == "sabo", "raqam mos: hisob ochildi, Telegram ulandi")
-ok(get(m.Signup).data == "", "vaqtinchalik ma'lumot tozalandi")
-other = TestClient(app)
-post(other, "/royxat/1", first_name="Begona", phone=T, agree="1", region="Surxondaryo viloyati", district="Denov")
-ok("Bu raqamda hisob mavjud" in other.get("/royxat").text, "saytda: bu raqamda hisob mavjud")
-ok(wait(nt) == "/royxat/tayyor" and nt.get("/royxat/tayyor").status_code == 200 and "Sabo" in nt.get("/app/profil").text, "brauzer o'zi hisobga kirdi")
-ok("Bu raqamda hisob mavjud" in card(501, T)[1], "botda: bu raqamda hisob mavjud")
+ok("shart emas" in bot(501, text="/start royxat_eski")[1] and "shart emas" in bot(501, contact={"phone_number": T, "user_id": 501})[1] and not known().telegram_id, "eski tasdiqlash havolasi tushuntiradi")
+link = lambda h: re.search(r"\?start=(ula_[\w-]+)", h).group(1)  # noqa: E731
+st = link(html)
+ok(len(st) <= 64 and "eskirgan" in bot(501, text="/start " + st[:-1] + ("0" if st[-1] != "0" else "1"))[1] and not known().telegram_id, "buzilgan havola rad etiladi")
+r = bot(501, text="/start " + st)
+ok("ulandi" in r[1] and known().telegram_id == 501, "xohlasa Telegram ulanadi")
+ok(known().bonus == 5000 and not known().ref_due and inv() == (was[0] + 5000, was[1] + timedelta(days=7)), "shunda taklif bonusi ikkalasiga tushadi")
+ok("boshqa Telegram" in bot(502, text="/start " + st)[1] and "allaqachon" in bot(501, text="/start " + st)[1] and inv()[0] == was[0] + 5000, "havola boshqaga o'tmaydi, bonus takrorlanmaydi")
+ok("Telegramni ulash" not in nt.get("/app/profil").text, "ulangach tugma yo'qoladi")
+n2 = TestClient(app)
+post(n2, "/royxat/1", first_name="Soxta", phone="+998901115588", referral=code_, **R1)
+post(n2, "/royxat/2", username="soxta", **P2)
+st2 = link(n2.get("/royxat/tayyor").text)
+ok("boshqa hisobga" in bot(501, text="/start " + st2)[1], "bitta Telegram ikkinchi hisobga ulanmaydi")
+with SessionLocal() as s:
+    f_ = s.scalar(select(m.User).where(m.User.username == "soxta"))
+    sv.link_telegram(s, f_, 501)
+    s.commit()
+    ok(f_.telegram_id == 501 and f_.ref_due and inv()[0] == was[0] + 5000, "ilova ichida ko'chirilsa ham bonus qayta berilmaydi")
+    sv.link_telegram(s, s.scalar(select(m.User).where(m.User.phone == T)), 501)
+    s.delete(s.scalar(select(m.Subscription).where(m.Subscription.user_id == f_.id)))
+    s.query(m.Notification).filter_by(user_id=f_.id).delete()
+    s.flush()
+    s.delete(f_)
+    s.commit()
+with sv._fails_lock:
+    sv._fails.pop(("signup", "testclient"), None)
+got_ = [sv.signup_allowed("testclient") for _ in range(12)]
+ok(got_ == [True] * 10 + [False] * 2 and sv.signup_allowed("1.1.1.1"), "bitta IP'dan 15 daqiqada 10 tagacha hisob")
+with sv._fails_lock:
+    sv._fails.clear()
 ok(isinstance(tg._markup(("A", "https://a")), dict) and tg._markup({"remove_keyboard": True}) == {"remove_keyboard": True}, "bot tugmalari")
 settings.TELEGRAM_BOT_TOKEN = ""
 

@@ -2,7 +2,7 @@
 import os, sys, tempfile, uuid
 from datetime import datetime, timedelta, timezone
 
-os.environ.update(SECRET_KEY="test", ADMIN_PASSWORD="test-admin", SMS_MODE="test", PAYMENT_MODE="live", TELEGRAM_BOT_TOKEN="", DEMO_LOGINS="0",
+os.environ.update(SECRET_KEY="test", ADMIN_PASSWORD="test-admin", PAYMENT_MODE="live", TELEGRAM_BOT_TOKEN="", DEMO_LOGINS="0",
                   CLICK_SERVICE_ID="77", CLICK_MERCHANT_ID="88", CLICK_SECRET_KEY="ck", PAYME_MERCHANT_ID="", PAYME_KEY="", CARDPAY_API_KEY="cp_sinov",
                   CARDPAY_URL="https://pay.test", DATABASE_URL="sqlite:///" + os.path.join(tempfile.mkdtemp(), "t.db"))
 import logging  # noqa: E402

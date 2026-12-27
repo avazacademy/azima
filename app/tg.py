@@ -43,18 +43,37 @@ def webhook_secret() -> str:
     return _sign("azima-webhook")
 
 
-def admin_code(uid: int) -> str:
-    """t.me/bot?start=... uchun 15 daqiqalik kod: admin xabar oladigan chatini ulaydi."""
-    body = f"{uid}-{int(time.time()) + 900}"
-    return f"{body}-{_sign('azima-admin:' + body)[:32]}"
+def _code(kind: str, uid: int, seconds: int) -> str:
+    body = f"{uid}-{int(time.time()) + seconds}"
+    return f"{body}-{_sign(kind + ':' + body)[:32]}"
 
 
-def read_admin_code(code: str) -> int | None:
+def _read_code(kind: str, code: str) -> int | None:
     body, _, sig = code.rpartition("-")
-    if not body or not hmac.compare_digest(_sign("azima-admin:" + body)[:32].encode(), sig.encode()):
+    if not body or not hmac.compare_digest(_sign(kind + ":" + body)[:32].encode(), sig.encode()):
         return None
     uid, exp = body.split("-")
     return int(uid) if int(exp) > time.time() else None
+
+
+def admin_code(uid: int) -> str:
+    """t.me/bot?start=... uchun 15 daqiqalik kod: admin xabar oladigan chatini ulaydi."""
+    return _code("azima-admin", uid, 900)
+
+
+def read_admin_code(code: str) -> int | None:
+    return _read_code("azima-admin", code)
+
+
+def link_url(u) -> str:
+    """Saytdagi «Telegramni ulash» havolasi (bir kunlik). Kerak bo'lmasa bo'sh."""
+    if not settings.TELEGRAM_BOT_TOKEN or u.telegram_id or u.role == "admin":
+        return ""
+    return f"https://t.me/{settings.TELEGRAM_BOT_NAME}?start=ula_{_code('azima-ula', u.id, 86400)}"
+
+
+def read_link_code(code: str) -> int | None:
+    return _read_code("azima-ula", code)
 
 
 def set_webhook() -> str:

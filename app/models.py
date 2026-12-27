@@ -36,6 +36,7 @@ class User(Base):
     bonus: Mapped[int] = mapped_column(Integer, default=0)
     referral_code: Mapped[str] = mapped_column(String(20), default="")
     referred_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    ref_due: Mapped[bool] = mapped_column(Boolean, default=False)  # taklif bonusi Telegram ulanishini kutyapti
     notify_reminders: Mapped[bool] = mapped_column(Boolean, default=True)
     notify_promos: Mapped[bool] = mapped_column(Boolean, default=True)
     hide_photo: Mapped[bool] = mapped_column(Boolean, default=True)
@@ -529,6 +530,7 @@ class AdminMessage(Base):
 
 
 class SmsCode(Base):
+    """Eski ro'yxatdan qolgan, endi yozilmaydi; hisob o'chirilganda tozalash uchun turibdi."""
     __tablename__ = "sms_codes"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     phone: Mapped[str] = mapped_column(String(20), index=True)
@@ -550,7 +552,7 @@ class AppRelease(Base):
 
 
 class Signup(Base):
-    """Saytda to'ldirilgan, Telegramda raqam tasdiqlanishini kutayotgan ro'yxat."""
+    """Eski ro'yxatdan (Telegramda tasdiqlash) qolgan, endi yozilmaydi; hisob o'chirilganda tozalash uchun turibdi."""
     __tablename__ = "signups"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     token: Mapped[str] = mapped_column(String(40), unique=True)  # bot havolasi va brauzer sessiyasini bog'laydi
